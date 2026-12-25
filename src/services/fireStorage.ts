@@ -851,7 +851,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
           0.95
         ),
         trialCount: Math.round(
-          num(rawModeling.trialCount, DEFAULT_FIRE_MODELING_SETTINGS.trialCount, 100, 3000)
+          num(rawModeling.trialCount, DEFAULT_FIRE_MODELING_SETTINGS.trialCount, 100, 10000)
         ),
         seed: Math.round(
           num(rawModeling.seed, DEFAULT_FIRE_MODELING_SETTINGS.seed, 1, 2147483647)

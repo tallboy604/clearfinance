@@ -35,7 +35,7 @@ export const DEFAULT_FIRE_MODELING_SETTINGS: FireModelingSettings = {
 };
 
 export interface MarketRegimePreset {
-  id: 'historical' | 'balanced' | 'stagflation';
+  id: 'pessimistic' | 'moderate' | 'optimistic' | 'historical' | 'balanced' | 'stagflation';
   label: string;
   description: string;
   patch: Pick<
@@ -52,6 +52,51 @@ export interface MarketRegimePreset {
 }
 
 export const MODELING_REGIME_PRESETS: ReadonlyArray<MarketRegimePreset> = [
+  {
+    id: 'pessimistic',
+    label: 'Pessimistic',
+    description: '5.5% equity / 3.0% bond nominal returns with 21.0% equity volatility & 2.5% inflation swings',
+    patch: {
+      equityMeanPct: 5.5,
+      equityStdDevPct: 21.0,
+      bondMeanPct: 3.0,
+      bondStdDevPct: 8.0,
+      cashMeanPct: 2.0,
+      cashStdDevPct: 1.5,
+      inflationStdDevPct: 2.5,
+      equityBondCorr: 0.3,
+    },
+  },
+  {
+    id: 'moderate',
+    label: 'Moderate',
+    description: '7.5% equity / 4.0% bond nominal returns with 16.0% equity volatility & 1.5% inflation swings',
+    patch: {
+      equityMeanPct: 7.5,
+      equityStdDevPct: 16.0,
+      bondMeanPct: 4.0,
+      bondStdDevPct: 6.0,
+      cashMeanPct: 2.5,
+      cashStdDevPct: 1.0,
+      inflationStdDevPct: 1.5,
+      equityBondCorr: 0.15,
+    },
+  },
+  {
+    id: 'optimistic',
+    label: 'Optimistic',
+    description: '10.0% equity / 5.0% bond nominal returns with 14.5% equity volatility & 1.0% inflation swings',
+    patch: {
+      equityMeanPct: 10.0,
+      equityStdDevPct: 14.5,
+      bondMeanPct: 5.0,
+      bondStdDevPct: 5.0,
+      cashMeanPct: 3.2,
+      cashStdDevPct: 0.8,
+      inflationStdDevPct: 1.0,
+      equityBondCorr: 0.05,
+    },
+  },
   {
     id: 'historical',
     label: 'Long-Term Average',
@@ -535,7 +580,7 @@ export function runMonteCarloSimulation(
   const schedule = buildAnnualCashflowSchedule(fireDoc, baseYear);
   const { slots, fiTargetToday, currentAge, lifeExpectancyAge, inflationMeanPct } = schedule;
   const yearsCount = slots.length;
-  const trialCount = Math.min(3000, Math.max(100, Math.round(settings.trialCount || 1000)));
+  const trialCount = Math.min(10000, Math.max(100, Math.round(settings.trialCount || 1000)));
   const startBal = Math.max(0, startingPortfolio);
 
   const weights = resolveEffectiveWeights(settings, derivedMix);

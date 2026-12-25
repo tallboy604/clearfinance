@@ -2000,10 +2000,6 @@ export default function App() {
               setSuiteApp('fire');
             })
           }
-          onLoadSampleFire={() => {
-            handleLoadSampleFirePortfolio();
-            setSuiteApp('fire');
-          }}
         />
       ) : suiteApp === 'fire' ? (
         isHydratingFire || !hasEnteredFire ? (

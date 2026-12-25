@@ -3,10 +3,8 @@ import {
   ArrowUpRight,
   Banknote,
   Check,
-  Coins,
   Flame,
   HelpCircle,
-  Landmark,
   Pencil,
   ReceiptText,
   RotateCcw,
@@ -58,12 +56,10 @@ interface DraftWorldAssumptions {
   preRetirementReturnPct: number;
   postRetirementReturnPct: number;
   matchPreRetirementReturn: boolean;
-  safeWithdrawalRatePct: number;
   retirementExpenseRatioPct: number;
   incomeGrowthRatePct: number;
   annualIncomeOverride: number | null;
   annualExpensesOverride: number | null;
-  startingPortfolioOverride: number | null;
 }
 
 const ASSUMPTION_EXPLANATIONS: Record<string, AssumptionExplanation> = {
@@ -163,13 +159,6 @@ function getGrowthLabel(pct: number): string {
   return 'Aggressive';
 }
 
-function getSwrLabel(pct: number): string {
-  if (pct <= 3.2) return 'Ultra Safe';
-  if (pct <= 3.8) return 'Conservative';
-  if (pct <= 4.2) return 'Trinity';
-  return 'Aggressive';
-}
-
 function getExpenseRatioLabel(pct: number): string {
   if (pct <= 75) return 'Downsized';
   if (pct <= 89) return 'Standard';
@@ -182,7 +171,6 @@ function detectPreset(values: {
   preRetirementReturnPct: number;
   postRetirementReturnPct: number;
   matchPreRetirementReturn: boolean;
-  safeWithdrawalRatePct: number;
   retirementExpenseRatioPct: number;
 }): WorldAssumptionPresetId | 'custom' {
   const ids: WorldAssumptionPresetId[] = ['pessimistic', 'realistic', 'optimistic'];
@@ -195,7 +183,6 @@ function detectPreset(values: {
       Math.abs(values.inflationRatePct - p.inflationRatePct) < 0.06 &&
       Math.abs(values.preRetirementReturnPct - p.preRetirementReturnPct) < 0.06 &&
       postMatch &&
-      Math.abs(values.safeWithdrawalRatePct - p.safeWithdrawalRatePct) < 0.06 &&
       Math.abs(values.retirementExpenseRatioPct - p.retirementExpenseRatioPct) < 1
     ) {
       return id;
@@ -236,7 +223,6 @@ const PRESET_ORDER: WorldAssumptionPresetId[] = ['pessimistic', 'realistic', 'op
 interface FireWorldAssumptionsSectionProps {
   fireDoc: FireDocument;
   effectiveAssumptions: FireAssumptions;
-  portfolioBalance: number;
   sources: {
     incomeFromEmployment: boolean;
     hasEmploymentWorksheet: boolean;
@@ -267,7 +253,6 @@ interface FireWorldAssumptionsSectionProps {
 export function FireWorldAssumptionsSection({
   fireDoc,
   effectiveAssumptions,
-  portfolioBalance,
   sources,
   headerExtra,
   onUpdateAssumptions,
@@ -295,13 +280,11 @@ export function FireWorldAssumptionsSection({
         preRetirementReturnPct: effectiveAssumptions.preRetirementReturnPct,
         postRetirementReturnPct: effectiveAssumptions.postRetirementReturnPct,
         matchPreRetirementReturn: isCurrentPostReturnMatched,
-        safeWithdrawalRatePct: assumptions.safeWithdrawalRatePct,
         retirementExpenseRatioPct: assumptions.retirementExpenseRatioPct,
       }),
     [
       assumptions.inflationRatePct,
       assumptions.retirementExpenseRatioPct,
-      assumptions.safeWithdrawalRatePct,
       effectiveAssumptions.postRetirementReturnPct,
       effectiveAssumptions.preRetirementReturnPct,
       isCurrentPostReturnMatched,
@@ -316,12 +299,10 @@ export function FireWorldAssumptionsSection({
         ? effectiveAssumptions.preRetirementReturnPct
         : effectiveAssumptions.postRetirementReturnPct,
       matchPreRetirementReturn: isCurrentPostReturnMatched,
-      safeWithdrawalRatePct: assumptions.safeWithdrawalRatePct,
       retirementExpenseRatioPct: assumptions.retirementExpenseRatioPct,
       incomeGrowthRatePct: effectiveAssumptions.incomeGrowthRatePct,
       annualIncomeOverride: assumptions.annualIncomeOverride ?? null,
       annualExpensesOverride: assumptions.annualExpensesOverride ?? null,
-      startingPortfolioOverride: assumptions.startingPortfolioOverride,
     });
     setActiveHelpKey(null);
     setIsModalOpen(true);
@@ -362,7 +343,6 @@ export function FireWorldAssumptionsSection({
             preRetirementReturnPct: preset.preRetirementReturnPct,
             postRetirementReturnPct: preset.postRetirementReturnPct,
             matchPreRetirementReturn: preset.matchPreRetirementReturn ?? true,
-            safeWithdrawalRatePct: preset.safeWithdrawalRatePct,
             retirementExpenseRatioPct: preset.retirementExpenseRatioPct,
             incomeGrowthRatePct:
               sources.hasEmploymentWorksheet && prev.annualIncomeOverride === null
@@ -440,7 +420,6 @@ export function FireWorldAssumptionsSection({
           ? draft.preRetirementReturnPct
           : draft.postRetirementReturnPct,
         matchPreRetirementReturn: draft.matchPreRetirementReturn,
-        safeWithdrawalRatePct: Math.round(draft.safeWithdrawalRatePct * 100) / 100,
         retirementExpenseRatioPct: Math.round(draft.retirementExpenseRatioPct * 10) / 10,
         incomeGrowthRatePct:
           sources.hasEmploymentWorksheet && draft.annualIncomeOverride === null
@@ -454,10 +433,6 @@ export function FireWorldAssumptionsSection({
           draft.annualExpensesOverride === null
             ? null
             : Math.max(0, draft.annualExpensesOverride),
-        startingPortfolioOverride:
-          draft.startingPortfolioOverride === null
-            ? null
-            : Math.max(0, draft.startingPortfolioOverride),
       }),
       label
     );
@@ -605,14 +580,9 @@ export function FireWorldAssumptionsSection({
       ? 'Custom'
       : WORLD_ASSUMPTION_PRESETS[currentPreset].label;
 
-  const balanceOverridden = assumptions.startingPortfolioOverride !== null;
   const activeOverrideCount =
     (sources.incomeOverridden ? 1 : 0) +
-    (sources.expensesOverridden ? 1 : 0) +
-    (balanceOverridden ? 1 : 0);
-  const displayedStartingBalance = balanceOverridden
-    ? assumptions.startingPortfolioOverride!
-    : portfolioBalance;
+    (sources.expensesOverridden ? 1 : 0);
 
   return (
     <>
@@ -653,8 +623,8 @@ export function FireWorldAssumptionsSection({
         </div>
 
         <div className="p-2.5 sm:p-3 space-y-2">
-          {/* 5 World Assumption Scales */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-1.5 sm:gap-2">
+          {/* 4 World Assumption Scales */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
             <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-4 h-4 rounded bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
@@ -708,23 +678,6 @@ export function FireWorldAssumptionsSection({
 
             <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <Coins className="w-2.5 h-2.5" />
-                </span>
-                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Safe Withdrawal
-                </p>
-              </div>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
-                {assumptions.safeWithdrawalRatePct}%
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {getSwrLabel(assumptions.safeWithdrawalRatePct)}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
                 <span className="w-4 h-4 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
                   <ShoppingBag className="w-2.5 h-2.5" />
                 </span>
@@ -741,8 +694,8 @@ export function FireWorldAssumptionsSection({
             </div>
           </div>
 
-          {/* 3 Overridable Plan Baseline Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 sm:gap-2">
+          {/* 2 Overridable Plan Baseline Inputs */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
             {/* Annual Income */}
             <div
               className={`rounded-lg border px-2.5 py-1.5 min-w-0 ${
@@ -838,52 +791,6 @@ export function FireWorldAssumptionsSection({
                 )}
               </p>
             </div>
-
-            {/* Starting Balance */}
-            <div
-              className={`rounded-lg border px-2.5 py-1.5 min-w-0 ${
-                balanceOverridden
-                  ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                  : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-4 h-4 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                    <Landmark className="w-2.5 h-2.5" />
-                  </span>
-                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                    Starting Balance
-                  </p>
-                </div>
-                {balanceOverridden && (
-                  <span className="px-1.5 py-0.25 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0">
-                    Override
-                  </span>
-                )}
-              </div>
-              <p
-                className={`font-mono tabular-nums text-xs sm:text-sm font-semibold truncate mt-0.5 ${
-                  balanceOverridden
-                    ? 'text-amber-900 dark:text-amber-200'
-                    : 'text-slate-900 dark:text-slate-100'
-                }`}
-              >
-                {fmt(displayedStartingBalance)}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {balanceOverridden ? (
-                  <>
-                    Normal:{' '}
-                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                      {fmt(portfolioBalance)}
-                    </span>
-                  </>
-                ) : (
-                  'Live portfolio'
-                )}
-              </p>
-            </div>
           </div>
         </div>
       </div>
@@ -963,7 +870,7 @@ export function FireWorldAssumptionsSection({
 
             {/* Scrollable Body: Scales + Baseline Overrides */}
             <div className={`${MODAL_BODY} !p-3 sm:!p-4 space-y-3`}>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
                 {renderScaleCard({
                   helpKey: 'inflationRate',
                   title: 'Inflation Rate',
@@ -1066,31 +973,6 @@ export function FireWorldAssumptionsSection({
                 })}
 
                 {renderScaleCard({
-                  helpKey: 'swr',
-                  title: 'Safe Withdrawal',
-                  icon: (
-                    <span className="w-5 h-5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <Coins className="w-3 h-3" />
-                    </span>
-                  ),
-                  unit: '%',
-                  currentValue: draft.safeWithdrawalRatePct,
-                  sliderMin: 2.5,
-                  sliderMax: 5.5,
-                  sliderStep: 0.05,
-                  min: 0.5,
-                  max: 20,
-                  presets: [
-                    { label: 'Ultra Safe', shortLabel: 'Safe', value: 3.0, displayValue: '3.0%' },
-                    { label: 'Conservative', shortLabel: 'Cons', value: 3.5, displayValue: '3.5%' },
-                    { label: 'Trinity', value: 4.0, displayValue: '4.0%' },
-                    { label: 'Aggressive', shortLabel: 'Aggr', value: 4.5, displayValue: '4.5%' },
-                  ],
-                  onChangeValue: (val) =>
-                    setDraft((prev) => (prev ? { ...prev, safeWithdrawalRatePct: val } : prev)),
-                })}
-
-                {renderScaleCard({
                   helpKey: 'retireExpenseRatio',
                   title: 'Retire Spending',
                   icon: (
@@ -1126,7 +1008,7 @@ export function FireWorldAssumptionsSection({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   {/* Income Override */}
                   <div
                     className={`border rounded-xl p-2 sm:p-2.5 space-y-1 ${
@@ -1259,61 +1141,6 @@ export function FireWorldAssumptionsSection({
                       Normal:{' '}
                       <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
                         {fmt(sources.normalAnnualExpenses)}
-                      </span>
-                    </p>
-                  </div>
-
-                  {/* Starting Balance Override */}
-                  <div
-                    className={`border rounded-xl p-2 sm:p-2.5 space-y-1 ${
-                      draft.startingPortfolioOverride !== null
-                        ? 'bg-amber-50/60 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800'
-                        : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="w-4 h-4 rounded bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                          <Landmark className="w-2.5 h-2.5" />
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          Starting Balance
-                        </span>
-                        {renderHelpButton('startPortfolioOverride')}
-                      </div>
-                      {draft.startingPortfolioOverride !== null && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) =>
-                              prev ? { ...prev, startingPortfolioOverride: null } : prev
-                            )
-                          }
-                          className="text-[10px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                        >
-                          <RotateCcw className="w-2.5 h-2.5" />
-                          <span>Reset</span>
-                        </button>
-                      )}
-                    </div>
-                    <NumericInput
-                      value={draft.startingPortfolioOverride}
-                      onChange={(val) =>
-                        setDraft((prev) =>
-                          prev ? { ...prev, startingPortfolioOverride: Math.max(0, val) } : prev
-                        )
-                      }
-                      min={0}
-                      step={5000}
-                      placeholder={fmt(portfolioBalance)}
-                      className="w-full"
-                      inputClassName="min-h-[28px] h-7 text-right"
-                      ariaLabel="Starting Balance Override"
-                    />
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                      Normal:{' '}
-                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                        {fmt(portfolioBalance)}
                       </span>
                     </p>
                   </div>

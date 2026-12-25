@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Flame,
   HelpCircle,
   Info,
-  PieChart,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
@@ -15,6 +15,7 @@ import {
 } from '../types/fire';
 import { formatCompactAxis, niceCeiling } from '../utils/chartHelpers';
 import { formatCurrency } from '../utils/defaults';
+import { calculateAgeFromBirthYear } from '../utils/fireIncomeWorksheet';
 import {
   DEFAULT_FIRE_MODELING_SETTINGS,
   DerivedPortfolioMix,
@@ -57,10 +58,247 @@ interface FireModelingTabProps {
     label?: string
   ) => void;
   onGoToPortfolio: () => void;
+  onCelebrate?: () => void;
 }
 
 type CohortFilterMode = 'all' | 'failed' | 'survived';
 type CohortSortField = 'startYear' | 'fiYear' | 'ending' | 'first5';
+type ModelingInfoTopic =
+  | 'marketRegime'
+  | 'fanChart'
+  | 'milestoneCurve'
+  | 'milestoneTargetRetirement'
+  | 'milestoneHorizonAge'
+  | 'percentiles'
+  | 'histKpiSuccess'
+  | 'histKpiFiYear'
+  | 'histKpiMedian'
+  | 'histKpiWorst'
+  | 'histChart';
+
+type NormalCurveKey = 'mc-retirement' | 'mc-horizon' | 'hist-retirement' | 'hist-horizon';
+
+function normalCdf(z: number): number {
+  const sign = z < 0 ? -1 : 1;
+  const x = Math.abs(z) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * x);
+  const erf =
+    1 -
+    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
+      0.254829592) *
+      t) *
+      Math.exp(-x * x);
+  return 0.5 * (1 + sign * erf);
+}
+
+interface MilestoneCurveData {
+  width: number;
+  height: number;
+  padL: number;
+  padR: number;
+  padT: number;
+  padB: number;
+  plotW: number;
+  baseY: number;
+  degenerate: boolean;
+  v10: number;
+  v25: number;
+  v50: number;
+  v75: number;
+  v90: number;
+  fullOutline: string;
+  areaLeftTail: string;
+  areaOuterBand: string;
+  areaInnerBand: string;
+  areaRightTail: string;
+  xTicks: Array<{ val: number; x: number }>;
+  markers: Array<{
+    key: 'p10' | 'p25' | 'p50' | 'p75' | 'p90';
+    label: string;
+    val: number;
+    x: number;
+    y: number;
+  }>;
+  fiTargetX: number | null;
+  highlightX: number | null;
+  highlightY: number | null;
+  evalAtRatio: (ratio: number) => {
+    val: number;
+    x: number;
+    y: number;
+    approxPct: number;
+  };
+}
+
+function buildMilestoneCurveData(
+  p10: number,
+  p25: number,
+  p50: number,
+  p75: number,
+  p90: number,
+  fiTarget: number | null,
+  highlightValue: number | null = null
+): MilestoneCurveData {
+  const width = 460;
+  const height = 168;
+  const padL = 16;
+  const padR = 16;
+  const padT = 26;
+  const padB = 28;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const baseY = padT + plotH;
+
+  const v10 = Math.max(0, p10);
+  const v25 = Math.max(v10, p25);
+  const v50 = Math.max(v25, p50);
+  const v75 = Math.max(v50, p75);
+  const v90 = Math.max(v75, p90);
+
+  const spread = v90 - v10;
+  if (spread <= 1) {
+    const xPos = padL + plotW * 0.5;
+    return {
+      width,
+      height,
+      padL,
+      padR,
+      padT,
+      padB,
+      plotW,
+      baseY,
+      degenerate: true,
+      v10,
+      v25,
+      v50,
+      v75,
+      v90,
+      fullOutline: `M ${padL} ${baseY} L ${width - padR} ${baseY}`,
+      areaLeftTail: '',
+      areaOuterBand: '',
+      areaInnerBand: '',
+      areaRightTail: '',
+      xTicks: [{ val: v50, x: xPos }],
+      markers: [
+        { key: 'p10', label: 'P10', val: v10, x: xPos, y: baseY },
+        { key: 'p25', label: 'P25', val: v25, x: xPos, y: baseY },
+        { key: 'p50', label: 'P50', val: v50, x: xPos, y: baseY - 24 },
+        { key: 'p75', label: 'P75', val: v75, x: xPos, y: baseY },
+        { key: 'p90', label: 'P90', val: v90, x: xPos, y: baseY },
+      ],
+      fiTargetX: null,
+      highlightX: null,
+      highlightY: null,
+      evalAtRatio: () => ({
+        val: v50,
+        x: xPos,
+        y: baseY - 24,
+        approxPct: 50,
+      }),
+    };
+  }
+
+  // Asymmetric split-normal fit anchored directly to the simulated percentiles
+  const fallbackSigma = spread / 2.5632;
+  const rawSigmaL = (v50 - v10) / 1.2816;
+  const rawSigmaR = (v90 - v50) / 1.2816;
+  const sigmaL = rawSigmaL > 0 ? rawSigmaL : fallbackSigma * 0.25;
+  const sigmaR = rawSigmaR > 0 ? rawSigmaR : fallbackSigma * 0.45;
+
+  const xMin = Math.max(0, Math.min(v10 - sigmaL * 0.9, v50 - sigmaL * 2.2));
+  const xMax = Math.max(v90 + sigmaR * 0.9, v50 + sigmaR * 2.2, xMin + 1);
+  const domainSpan = Math.max(1, xMax - xMin);
+
+  const toX = (val: number) => padL + ((val - xMin) / domainSpan) * plotW;
+  const pdf = (val: number) => {
+    const s = val <= v50 ? Math.max(sigmaL, 1e-6) : Math.max(sigmaR, 1e-6);
+    const z = (val - v50) / s;
+    return Math.exp(-0.5 * z * z);
+  };
+  const toY = (val: number) => baseY - pdf(val) * (plotH - 4);
+
+  const buildArea = (a: number, b: number, steps = 28) => {
+    const start = Math.max(xMin, Math.min(xMax, a));
+    const end = Math.max(start, Math.min(xMax, b));
+    if (end - start <= 1e-6) return '';
+    let d = `M ${toX(start).toFixed(1)} ${baseY.toFixed(1)}`;
+    for (let i = 0; i <= steps; i += 1) {
+      const xVal = start + ((end - start) * i) / steps;
+      d += ` L ${toX(xVal).toFixed(1)} ${toY(xVal).toFixed(1)}`;
+    }
+    d += ` L ${toX(end).toFixed(1)} ${baseY.toFixed(1)} Z`;
+    return d;
+  };
+
+  const outlineSteps = 96;
+  let fullOutline = '';
+  for (let i = 0; i <= outlineSteps; i += 1) {
+    const xVal = xMin + (domainSpan * i) / outlineSteps;
+    fullOutline += `${i === 0 ? 'M' : ' L'} ${toX(xVal).toFixed(1)} ${toY(xVal).toFixed(1)}`;
+  }
+
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
+    const val = xMin + domainSpan * t;
+    return { val, x: toX(val) };
+  });
+
+  const markers: MilestoneCurveData['markers'] = [
+    { key: 'p10', label: 'P10', val: v10, x: toX(v10), y: toY(v10) },
+    { key: 'p25', label: 'P25', val: v25, x: toX(v25), y: toY(v25) },
+    { key: 'p50', label: 'P50', val: v50, x: toX(v50), y: toY(v50) },
+    { key: 'p75', label: 'P75', val: v75, x: toX(v75), y: toY(v75) },
+    { key: 'p90', label: 'P90', val: v90, x: toX(v90), y: toY(v90) },
+  ];
+
+  const fiTargetX =
+    fiTarget !== null && fiTarget >= xMin && fiTarget <= xMax ? toX(fiTarget) : null;
+  const clampedHighlight =
+    highlightValue !== null && Number.isFinite(highlightValue)
+      ? Math.max(xMin, Math.min(xMax, Math.max(0, highlightValue)))
+      : null;
+  const highlightX = clampedHighlight !== null ? toX(clampedHighlight) : null;
+  const highlightY = clampedHighlight !== null ? toY(clampedHighlight) : null;
+
+  return {
+    width,
+    height,
+    padL,
+    padR,
+    padT,
+    padB,
+    plotW,
+    baseY,
+    degenerate: false,
+    v10,
+    v25,
+    v50,
+    v75,
+    v90,
+    fullOutline,
+    areaLeftTail: buildArea(xMin, v10, 18),
+    areaOuterBand: `${buildArea(v10, v25, 16)} ${buildArea(v75, v90, 16)}`.trim(),
+    areaInnerBand: buildArea(v25, v75, 36),
+    areaRightTail: buildArea(v90, xMax, 18),
+    xTicks,
+    markers,
+    fiTargetX,
+    highlightX,
+    highlightY,
+    evalAtRatio: (ratio: number) => {
+      const clampedRatio = Math.max(0, Math.min(1, ratio));
+      const val = xMin + clampedRatio * domainSpan;
+      const s = val <= v50 ? Math.max(sigmaL, 1e-6) : Math.max(sigmaR, 1e-6);
+      const z = (val - v50) / s;
+      const approxPct = Math.max(0.5, Math.min(99.5, normalCdf(z) * 100));
+      return {
+        val,
+        x: toX(val),
+        y: toY(val),
+        approxPct,
+      };
+    },
+  };
+}
 
 export function FireModelingTab({
   mode,
@@ -74,6 +312,7 @@ export function FireModelingTab({
   precomputedHistorical,
   onUpdateModelingSettings,
   onGoToPortfolio,
+  onCelebrate,
 }: FireModelingTabProps) {
   const settings: FireModelingSettings = useMemo(
     () => ({
@@ -90,21 +329,39 @@ export function FireModelingTab({
   const [showSamplePaths, setShowSamplePaths] = useState(true);
   const [showControls, setShowControls] = useState(true);
   const [showMethodModal, setShowMethodModal] = useState(false);
+  const [activeInfoTopic, setActiveInfoTopic] = useState<ModelingInfoTopic | null>(null);
   const [mcHoveredIdx, setMcHoveredIdx] = useState<number | null>(null);
   const [histHoveredIdx, setHistHoveredIdx] = useState<number | null>(null);
+  const [curveHover, setCurveHover] = useState<{ key: NormalCurveKey; ratio: number } | null>(null);
   const [selectedCohortYear, setSelectedCohortYear] = useState<number | null>(null);
   const [cohortFilter, setCohortFilter] = useState<CohortFilterMode>('all');
   const [cohortSortField, setCohortSortField] = useState<CohortSortField>('ending');
   const [cohortSortAsc, setCohortSortAsc] = useState(true);
 
+  const handleCurvePointer = (
+    key: NormalCurveKey,
+    clientX: number,
+    svgEl: SVGSVGElement,
+    curve: MilestoneCurveData
+  ) => {
+    const rect = svgEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((clientX - rect.left) / rect.width) * curve.width;
+    const ratio = Math.max(0, Math.min(1, (svgX - curve.padL) / Math.max(1, curve.plotW)));
+    setCurveHover({ key, ratio });
+  };
+
   useEffect(() => {
-    if (!showMethodModal) return;
+    if (!showMethodModal && !activeInfoTopic) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowMethodModal(false);
+      if (e.key === 'Escape') {
+        setShowMethodModal(false);
+        setActiveInfoTopic(null);
+      }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [showMethodModal]);
+  }, [activeInfoTopic, showMethodModal]);
 
   const fallbackDerivedMix = useMemo(
     () => (precomputedDerivedMix ? null : derivePortfolioAssetMix(fireDoc.portfolio)),
@@ -147,6 +404,38 @@ export function FireModelingTab({
   );
   const historical = precomputedHistorical ?? fallbackHistorical!;
 
+  const householdPartners = useMemo(() => {
+    const people = fireDoc.incomeWorksheet?.people ?? [];
+    const primary = people.find((p) => p.role === 'primary');
+    const spouse = people.find((p) => p.role === 'spouse');
+    const currentAge = Math.round(effectiveAssumptions.currentAge);
+    const primaryFull = primary?.name.trim() || 'Primary';
+    const primaryShort = primaryFull.split(/\s+/)[0];
+    const primaryBirthYear = primary?.birthYear ?? baseYear - currentAge;
+    const primaryAgeNow = calculateAgeFromBirthYear(primaryBirthYear, baseYear);
+    const spouseFull = spouse ? spouse.name.trim() || 'Spouse' : null;
+    const spouseShort = spouseFull ? spouseFull.split(/\s+/)[0] : null;
+    const spouseAgeNow = spouse ? calculateAgeFromBirthYear(spouse.birthYear, baseYear) : null;
+    const targetYearsToRetire = Math.max(
+      0,
+      Math.round(effectiveAssumptions.targetRetirementAge - effectiveAssumptions.currentAge)
+    );
+    return {
+      primaryFull,
+      primaryShort,
+      primaryAgeNow,
+      spouseFull,
+      spouseShort,
+      spouseAgeNow,
+      targetYearsToRetire,
+    };
+  }, [
+    baseYear,
+    effectiveAssumptions.currentAge,
+    effectiveAssumptions.targetRetirementAge,
+    fireDoc.incomeWorksheet?.people,
+  ]);
+
   const updateSettings = (
     updater: (prev: FireModelingSettings) => FireModelingSettings,
     label = 'Update modeling settings'
@@ -166,11 +455,20 @@ export function FireModelingTab({
 
   const handleResetDefaults = () => {
     updateSettings(
-      () => ({
-        ...DEFAULT_FIRE_MODELING_SETTINGS,
+      (prev) => ({
+        ...prev,
+        equityMeanPct: DEFAULT_FIRE_MODELING_SETTINGS.equityMeanPct,
+        equityStdDevPct: DEFAULT_FIRE_MODELING_SETTINGS.equityStdDevPct,
+        bondMeanPct: DEFAULT_FIRE_MODELING_SETTINGS.bondMeanPct,
+        bondStdDevPct: DEFAULT_FIRE_MODELING_SETTINGS.bondStdDevPct,
+        cashMeanPct: DEFAULT_FIRE_MODELING_SETTINGS.cashMeanPct,
+        cashStdDevPct: DEFAULT_FIRE_MODELING_SETTINGS.cashStdDevPct,
+        inflationStdDevPct: DEFAULT_FIRE_MODELING_SETTINGS.inflationStdDevPct,
+        equityBondCorr: DEFAULT_FIRE_MODELING_SETTINGS.equityBondCorr,
+        trialCount: DEFAULT_FIRE_MODELING_SETTINGS.trialCount,
         seed: DEFAULT_FIRE_MODELING_SETTINGS.seed,
       }),
-      'Reset modeling settings to defaults'
+      'Reset market conditions to defaults'
     );
   };
 
@@ -250,12 +548,12 @@ export function FireModelingTab({
   const mcChart = useMemo(() => {
     const pts = monteCarlo.yearlyPercentiles;
     if (pts.length === 0) return null;
-    const width = 760;
-    const height = 308;
-    const padL = 62;
+    const width = 920;
+    const height = 292;
+    const padL = 58;
     const padR = 18;
-    const padT = 22;
-    const padB = 44;
+    const padT = 20;
+    const padB = 40;
     const innerW = width - padL - padR;
     const innerH = height - padT - padB;
 
@@ -299,7 +597,7 @@ export function FireModelingTab({
       y: yAt(yMax * t),
     }));
 
-    const xStep = Math.max(1, Math.ceil(pts.length / 8));
+    const xStep = Math.max(1, Math.ceil(pts.length / 9));
     const xTicks: number[] = [];
     for (let i = 0; i < pts.length; i += 1) {
       if (
@@ -367,10 +665,10 @@ export function FireModelingTab({
   const histChart = useMemo(() => {
     const pts = historical.yearlyPercentiles;
     if (pts.length === 0 || historical.cohorts.length === 0) return null;
-    const width = 760;
-    const height = 300;
+    const width = 920;
+    const height = 292;
     const padL = 56;
-    const padR = 16;
+    const padR = 18;
     const padT = 20;
     const padB = 40;
     const innerW = width - padL - padR;
@@ -402,13 +700,13 @@ export function FireModelingTab({
       y: yAt(yMax * t),
     }));
 
-    const xStep = Math.max(1, Math.ceil(pts.length / 8));
+    const xStep = Math.max(1, Math.ceil(pts.length / 9));
     const xTicks: number[] = [];
     for (let i = 0; i < pts.length; i += 1) {
       if (
         i === 0 ||
         i === pts.length - 1 ||
-        (i % xStep === 0 && pts.length - 1 - i >= Math.ceil(xStep * 0.55))
+        (i % xStep === 0 && pts.length - 1 - i >= Math.ceil(xStep * 0.6))
       ) {
         xTicks.push(i);
       }
@@ -492,6 +790,18 @@ export function FireModelingTab({
   const horizonMilestoneRow =
     monteCarlo.yearlyPercentiles[monteCarlo.yearlyPercentiles.length - 1] ?? null;
 
+  const histRetirementMilestoneRow = useMemo(() => {
+    const targetAge = Math.round(effectiveAssumptions.targetRetirementAge);
+    return (
+      historical.yearlyPercentiles.find((p) => p.age >= targetAge) ??
+      historical.yearlyPercentiles[historical.yearlyPercentiles.length - 1] ??
+      null
+    );
+  }, [effectiveAssumptions.targetRetirementAge, historical.yearlyPercentiles]);
+
+  const histHorizonMilestoneRow =
+    historical.yearlyPercentiles[historical.yearlyPercentiles.length - 1] ?? null;
+
   const activeMcHoverRow =
     mcHoveredIdx !== null && monteCarlo.yearlyPercentiles[mcHoveredIdx]
       ? monteCarlo.yearlyPercentiles[mcHoveredIdx]
@@ -502,7 +812,6 @@ export function FireModelingTab({
       ? historical.yearlyPercentiles[histHoveredIdx]
       : null;
 
-  const customMixRawSum = settings.customEquityPct + settings.customBondPct + settings.customCashPct;
   const isEmptyPlan =
     effectiveStartingPortfolio <= 0 && effectiveAssumptions.annualExpenses <= 0;
 
@@ -562,7 +871,18 @@ export function FireModelingTab({
                 {monteCarlo.trialCount.toLocaleString()} trials
               </span>
             </div>
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex items-center gap-2">
+              {monteCarlo.successRatePct >= 70 && (
+                <button
+                  type="button"
+                  onClick={() => onCelebrate?.()}
+                  aria-label="Celebrate Monte Carlo success"
+                  title="Celebrate!"
+                  className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                </button>
+              )}
               <p
                 className={`font-mono tabular-nums font-bold text-2xl leading-tight ${successToneClass(
                   monteCarlo.successRatePct
@@ -570,7 +890,7 @@ export function FireModelingTab({
               >
                 {monteCarlo.successRatePct.toFixed(1)}%
               </p>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums self-baseline">
                 Monte Carlo
               </span>
             </div>
@@ -643,35 +963,57 @@ export function FireModelingTab({
           </div>
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-3">
+        <div className="bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-2 xl:grid-cols-4 gap-px">
           {/* Card 1: Historical Success Rate through Horizon Age */}
-          <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Historical Success through Age {historical.horizonAge} ({historical.horizonYear})
-              </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
+                <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  <span className="sm:hidden">Success (Age {historical.horizonAge})</span>
+                  <span className="hidden sm:inline">
+                    Historical Success (Age {historical.horizonAge})
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('histKpiSuccess')}
+                  aria-label="About Historical Success"
+                  title="About Historical Success"
+                  className="p-0.5 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+              <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                 {historical.totalCohorts} cohorts
               </span>
             </div>
-            <div className="flex items-baseline gap-2.5">
+            <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+              {historical.successRatePct >= 70 && (
+                <button
+                  type="button"
+                  onClick={() => onCelebrate?.()}
+                  aria-label="Celebrate Historical Backtest success"
+                  title="Celebrate!"
+                  className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+                >
+                  <Flame className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                </button>
+              )}
               <p
-                className={`font-mono tabular-nums font-bold text-2xl leading-tight ${successToneClass(
+                className={`font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight ${successToneClass(
                   historical.successRatePct
                 )}`}
               >
                 {historical.successRatePct.toFixed(1)}%
               </p>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                {historical.survivedCount}/{historical.totalCohorts} survived
+              <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate self-baseline">
+                {historical.survivedCount}/{historical.totalCohorts}
+                <span className="hidden sm:inline"> survived</span>
               </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-              {historical.fullCohortsCount} sequential
-              {historical.wrappedCohortsCount > 0
-                ? ` · ${historical.wrappedCohortsCount} wrapped`
-                : ''}{' '}
-              · {effectiveAssumptions.safeWithdrawalRatePct}% SWR:{' '}
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+              {effectiveAssumptions.safeWithdrawalRatePct}% SWR:{' '}
               <span
                 className={
                   baselineFundedToHorizon
@@ -687,41 +1029,67 @@ export function FireModelingTab({
           </div>
 
           {/* Card 2: Historical FI Year Range */}
-          <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Historical FI Year Range (10th – 90th Pct)
-              </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 privacy-blur">
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
+                <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  <span className="sm:hidden">FI Year</span>
+                  <span className="hidden sm:inline">Historical FI Year (P10–P90)</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('histKpiFiYear')}
+                  aria-label="About Historical FI Year"
+                  title="About Historical FI Year"
+                  className="p-0.5 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+              <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 privacy-blur shrink-0">
                 Target {formatCompactAxis(deterministicProjection.fiTargetToday, currency)}
               </span>
             </div>
-            <div className="flex items-baseline gap-2.5">
-              <p className="font-mono tabular-nums font-bold text-2xl leading-tight text-slate-900 dark:text-slate-50">
+            <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
+              <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate">
                 {histFiSummary.headline}
               </p>
               {!historical.fiReachedNow && histFiAgeP10 !== null && histFiAgeP90 !== null && (
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
                   Age {histFiAgeP10 === histFiAgeP90 ? histFiAgeP10 : `${histFiAgeP10}–${histFiAgeP90}`}
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
               {histFiSummary.detail}
             </p>
           </div>
 
           {/* Card 3: Historical Terminal Balance */}
-          <div className="px-4 py-3.5 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Median Terminal Balance ({isReal ? "Today's $" : 'Nominal'})
-              </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
+                <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  <span className="sm:hidden">Median</span>
+                  <span className="hidden sm:inline">
+                    Median Terminal ({isReal ? "Today's $" : 'Nominal'})
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('histKpiMedian')}
+                  aria-label="About Median Terminal Balance"
+                  title="About Median Terminal Balance"
+                  className="p-0.5 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                 Age {historical.horizonAge}
               </span>
             </div>
-            <p className="font-mono tabular-nums font-bold text-2xl leading-tight text-slate-900 dark:text-slate-50 privacy-blur">
+            <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate privacy-blur">
               {fmt(
                 histTerminalRow
                   ? isReal
@@ -730,8 +1098,8 @@ export function FireModelingTab({
                   : historical.medianEndingReal
               )}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
-              P10 downside:{' '}
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
+              P10:{' '}
               {formatCompactAxis(
                 histTerminalRow
                   ? isReal
@@ -740,7 +1108,7 @@ export function FireModelingTab({
                   : historical.p10EndingReal,
                 currency
               )}{' '}
-              · P90 upside:{' '}
+              · P90:{' '}
               {formatCompactAxis(
                 histTerminalRow
                   ? isReal
@@ -751,474 +1119,464 @@ export function FireModelingTab({
               )}
             </p>
           </div>
+
+          {/* Card 4: Worst Case Balance */}
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
+                <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                  <span className="sm:hidden">Worst Case</span>
+                  <span className="hidden sm:inline">
+                    Worst Case Balance ({isReal ? "Today's $" : 'Nominal'})
+                  </span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('histKpiWorst')}
+                  aria-label="About Worst Case Balance"
+                  title="About Worst Case Balance"
+                  className="p-0.5 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                >
+                  <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                </button>
+              </div>
+              <span className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                {historical.worstCohort ? (
+                  <>
+                    <span className="sm:hidden">{historical.worstCohort.startYear}</span>
+                    <span className="hidden sm:inline">
+                      {historical.worstCohort.startYear} cohort
+                    </span>
+                  </>
+                ) : (
+                  '—'
+                )}
+              </span>
+            </div>
+            <button
+              type="button"
+              disabled={!historical.worstCohort}
+              onClick={() =>
+                historical.worstCohort && setSelectedCohortYear(historical.worstCohort.startYear)
+              }
+              className="w-full text-left space-y-0.5 sm:space-y-1 disabled:cursor-default cursor-pointer min-w-0"
+            >
+              <p
+                className={`font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight truncate privacy-blur ${
+                  historical.worstCohort && !historical.worstCohort.survived
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-amber-600 dark:text-amber-400'
+                }`}
+              >
+                {historical.worstCohort
+                  ? fmt(
+                      isReal
+                        ? historical.worstCohort.endingReal
+                        : historical.worstCohort.endingNominal
+                    )
+                  : '—'}
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                {historical.worstCohort ? (
+                  !historical.worstCohort.survived && historical.worstCohort.depletionAge !== null ? (
+                    <>
+                      <span className="sm:hidden">
+                        Depl. Age {historical.worstCohort.depletionAge}
+                      </span>
+                      <span className="hidden sm:inline">
+                        Depleted Age {historical.worstCohort.depletionAge} (
+                        {historical.worstCohort.depletionYear})
+                        {historical.worstCohort.notableEventShort
+                          ? ` · ${historical.worstCohort.notableEventShort}`
+                          : ''}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="sm:hidden">
+                        Survived · {historical.worstCohort.first5YrRealCagrPct.toFixed(1)}%/yr
+                      </span>
+                      <span className="hidden sm:inline">
+                        Survived · 1st 5yr {historical.worstCohort.first5YrRealCagrPct.toFixed(1)}
+                        %/yr
+                        {historical.worstCohort.notableEventShort
+                          ? ` · ${historical.worstCohort.notableEventShort}`
+                          : ''}
+                      </span>
+                    </>
+                  )
+                ) : (
+                  'No cohorts evaluated'
+                )}
+              </p>
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Portfolio Asset Mix & Volatility Overrides Card */}
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-200 dark:border-slate-800">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <PieChart className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-              <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
-                {mode === 'montecarlo' ? 'Asset Mix & Market Volatility' : 'Backtest Asset Mix'}
-              </h2>
-              <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
-                {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
-                {effectiveWeights.cashPct.toFixed(0)}% Cash
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              {settings.usePortfolioMix
-                ? derivedMix.sourceDescription
-                : 'Using custom mix override'}
-              {mode === 'montecarlo' ? (
-                <>
-                  {' · '}
-                  <span className="font-mono tabular-nums">
-                    Model E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
+      {/* Market Conditions & Trial Controls (Monte Carlo only; Asset Mix lives in Life Horizon Controls) */}
+      {mode === 'montecarlo' && (
+        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+          <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 border-b border-slate-200 dark:border-slate-800">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                  <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <h2 className="font-display font-semibold text-[13px] sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+                    Market Conditions &amp; Trials
+                  </h2>
+                  <span className="hidden sm:inline text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
                     {monteCarlo.expectedRealReturnPct.toFixed(1)}% real · σ:{' '}
                     {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}%
                   </span>
-                </>
-              ) : (
-                ' · Evaluated against 1928–2024 historical equities, bonds & inflation'
-              )}
-            </p>
-          </div>
+                </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="Asset mix source"
-              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl"
-            >
-              <button
-                type="button"
-                onClick={() =>
-                  updateSettings(
-                    (prev) => ({ ...prev, usePortfolioMix: true }),
-                    'Link modeling to Portfolio asset mix'
-                  )
-                }
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  settings.usePortfolioMix
-                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                Portfolio Mix
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  updateSettings(
-                    (prev) => ({
-                      ...prev,
-                      usePortfolioMix: false,
-                      customEquityPct: prev.usePortfolioMix ? derivedMix.equityPct : prev.customEquityPct,
-                      customBondPct: prev.usePortfolioMix ? derivedMix.bondPct : prev.customBondPct,
-                      customCashPct: prev.usePortfolioMix ? derivedMix.cashPct : prev.customCashPct,
-                    }),
-                    'Use custom asset mix override'
-                  )
-                }
-                className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                  !settings.usePortfolioMix
-                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
-                }`}
-              >
-                Custom Mix
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setShowControls((v) => !v)}
+                  className="sm:hidden min-h-[26px] px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
+                >
+                  <SlidersHorizontal className="w-3 h-3" />
+                  {showControls ? 'Hide' : 'Tune'}
+                </button>
+              </div>
+              <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums leading-tight">
+                <span className="sm:hidden">
+                  E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
+                  {monteCarlo.expectedRealReturnPct.toFixed(1)}% real · σ:{' '}
+                  {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}% · Mix:{' '}
+                  {effectiveWeights.equityPct.toFixed(0)}/{effectiveWeights.bondPct.toFixed(0)}/
+                  {effectiveWeights.cashPct.toFixed(0)}
+                </span>
+                <span className="hidden sm:inline">
+                  Mix from Life Horizon: {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
+                  {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
+                  {effectiveWeights.cashPct.toFixed(0)}% Cash
+                </span>
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => setShowControls((v) => !v)}
-              className="min-h-[30px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="hidden sm:inline-flex min-h-[30px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 items-center gap-1.5 cursor-pointer transition-colors shrink-0"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               {showControls ? 'Hide Controls' : 'Tune Parameters'}
             </button>
           </div>
-        </div>
 
-        {showControls && (
-          <div className="p-4 space-y-4 bg-slate-50/40 dark:bg-[#11161A]/60">
-            {/* Portfolio Allocation Bar + Custom Sliders */}
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">
-                  {settings.usePortfolioMix
-                    ? 'Linked Portfolio Weights'
-                    : 'Custom Simulation Weights'}
-                  {!settings.usePortfolioMix && Math.abs(customMixRawSum - 100) > 0.5 && (
-                    <span className="ml-2 text-amber-600 dark:text-amber-400 font-mono tabular-nums">
-                      (Raw sum {customMixRawSum.toFixed(0)}% · auto-normalized to 100%)
+          {showControls && (
+            <div className="p-2.5 sm:p-4 space-y-2.5 sm:space-y-4 bg-slate-50/40 dark:bg-[#11161A]/60">
+              {/* Expected Return & Volatility Sliders Grid */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <span className="sm:hidden">Equity Ret.</span>
+                      <span className="hidden sm:inline">Equity Return</span>
                     </span>
-                  )}
-                </span>
-                <button
-                  type="button"
-                  onClick={onGoToPortfolio}
-                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                >
-                  Edit Asset Allocations
-                </button>
-              </div>
+                    <span className="font-mono tabular-nums font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
+                      {settings.equityMeanPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-5}
+                    max={20}
+                    step={0.1}
+                    value={settings.equityMeanPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, equityMeanPct: Number(e.target.value) }),
+                        'Adjust expected equity return'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-indigo-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>-5%</span>
+                    <span>20%</span>
+                  </div>
+                </label>
 
-              <div className="w-full h-2.5 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 flex">
-                {effectiveWeights.equityPct > 0 && (
-                  <div
-                    className="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-200"
-                    style={{ width: `${effectiveWeights.equityPct}%` }}
-                    title={`Equities: ${effectiveWeights.equityPct.toFixed(1)}%`}
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <span className="sm:hidden">Eq. Vol (σ)</span>
+                      <span className="hidden sm:inline">Equity Vol (σ)</span>
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-indigo-700 dark:text-indigo-300 shrink-0">
+                      {settings.equityStdDevPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={45}
+                    step={0.5}
+                    value={settings.equityStdDevPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, equityStdDevPct: Math.max(0, Number(e.target.value)) }),
+                        'Adjust equity volatility'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-indigo-600 cursor-pointer"
                   />
-                )}
-                {effectiveWeights.bondPct > 0 && (
-                  <div
-                    className="h-full bg-teal-500 dark:bg-teal-400 transition-all duration-200"
-                    style={{ width: `${effectiveWeights.bondPct}%` }}
-                    title={`Bonds: ${effectiveWeights.bondPct.toFixed(1)}%`}
-                  />
-                )}
-                {effectiveWeights.cashPct > 0 && (
-                  <div
-                    className="h-full bg-slate-400 dark:bg-slate-500 transition-all duration-200"
-                    style={{ width: `${effectiveWeights.cashPct}%` }}
-                    title={`Cash: ${effectiveWeights.cashPct.toFixed(1)}%`}
-                  />
-                )}
-              </div>
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>0%</span>
+                    <span>45%</span>
+                  </div>
+                </label>
 
-              {settings.usePortfolioMix && derivedMix.geographyMix.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">
-                    Geography Mix:
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <span className="sm:hidden">Bond Ret.</span>
+                      <span className="hidden sm:inline">Bond Return</span>
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-teal-700 dark:text-teal-300 shrink-0">
+                      {settings.bondMeanPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-5}
+                    max={15}
+                    step={0.1}
+                    value={settings.bondMeanPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, bondMeanPct: Number(e.target.value) }),
+                        'Adjust expected bond return'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-teal-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>-5%</span>
+                    <span>15%</span>
+                  </div>
+                </label>
+
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      Bond Vol (σ)
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-teal-700 dark:text-teal-300 shrink-0">
+                      {settings.bondStdDevPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={30}
+                    step={0.1}
+                    value={settings.bondStdDevPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, bondStdDevPct: Math.max(0, Number(e.target.value)) }),
+                        'Adjust bond volatility'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-teal-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>0%</span>
+                    <span>30%</span>
+                  </div>
+                </label>
+
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <span className="sm:hidden">Cash Ret.</span>
+                      <span className="hidden sm:inline">Cash Return</span>
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200 shrink-0">
+                      {settings.cashMeanPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-2}
+                    max={12}
+                    step={0.1}
+                    value={settings.cashMeanPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, cashMeanPct: Number(e.target.value) }),
+                        'Adjust cash return'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-slate-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>-2%</span>
+                    <span>12%</span>
+                  </div>
+                </label>
+
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      <span className="sm:hidden">Infl. Vol (σ)</span>
+                      <span className="hidden sm:inline">Inflation Vol (σ)</span>
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-300 shrink-0">
+                      {settings.inflationStdDevPct.toFixed(1)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={10}
+                    step={0.1}
+                    value={settings.inflationStdDevPct}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, inflationStdDevPct: Math.max(0, Number(e.target.value)) }),
+                        'Adjust inflation volatility'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-amber-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>0%</span>
+                    <span>10%</span>
+                  </div>
+                </label>
+
+                <label className="space-y-0.5 sm:space-y-1 block bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <div className="flex items-center justify-between gap-1 text-[10.5px] sm:text-[11px]">
+                    <span className="font-medium text-slate-700 dark:text-slate-300 truncate">
+                      Eq–Bond Corr
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200 shrink-0">
+                      {settings.equityBondCorr >= 0 ? '+' : ''}
+                      {settings.equityBondCorr.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={-0.9}
+                    max={0.9}
+                    step={0.05}
+                    value={settings.equityBondCorr}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, equityBondCorr: Number(e.target.value) }),
+                        'Adjust equity-bond correlation'
+                      )
+                    }
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-indigo-600 cursor-pointer"
+                  />
+                  <div className="hidden sm:flex justify-between text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                    <span>-0.9</span>
+                    <span>+0.9</span>
+                  </div>
+                </label>
+
+                <label className="space-y-1 sm:space-y-1.5 flex flex-col justify-between bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2.5 min-w-0">
+                  <span className="block text-[10.5px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                    Trials (N)
                   </span>
-                  {derivedMix.geographyMix.map((g) => (
-                    <span
-                      key={g.id}
-                      className="inline-flex items-center gap-1 font-mono tabular-nums"
-                    >
-                      <span
-                        className="w-2 h-2 rounded-xs shrink-0"
-                        style={{ backgroundColor: g.color }}
-                      />
-                      <span className="font-sans text-slate-600 dark:text-slate-300">
-                        {g.shortName}
-                      </span>
-                      <span className="text-slate-800 dark:text-slate-100 font-medium">
-                        {g.pct.toFixed(0)}%
-                      </span>
+                  <select
+                    value={settings.trialCount}
+                    onChange={(e) =>
+                      updateSettings(
+                        (p) => ({ ...p, trialCount: Number(e.target.value) }),
+                        'Change Monte Carlo trial count'
+                      )
+                    }
+                    className="w-full min-h-[26px] sm:min-h-[32px] bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-0.5 sm:py-1 text-[11px] sm:text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
+                  >
+                    <option value={500}>500</option>
+                    <option value={1000}>1,000</option>
+                    <option value={2000}>2,000</option>
+                    <option value={2500}>2,500</option>
+                    <option value={5000}>5,000</option>
+                    <option value={10000}>10,000</option>
+                  </select>
+                </label>
+              </div>
+
+              {/* Regime Presets & Action Row */}
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between pt-2 border-t border-slate-200/80 dark:border-slate-800">
+                <div className="flex items-center gap-1.5 overflow-x-auto thin-scrollbar pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0 min-w-0">
+                  <span className="inline-flex items-center gap-0.5 sm:gap-1 mr-0.5 sm:mr-1 shrink-0 whitespace-nowrap">
+                    <span className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      <span className="sm:hidden">Regime:</span>
+                      <span className="hidden sm:inline">Market Regime:</span>
                     </span>
-                  ))}
-                  {derivedMix.geographyClassifiedPct < 99.5 && (
-                    <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                      ({(100 - derivedMix.geographyClassifiedPct).toFixed(0)}% unspecified)
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {!settings.usePortfolioMix && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                  <label className="space-y-1 block">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-xs bg-indigo-600 inline-block" />
-                        Equities %
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                        {settings.customEquityPct}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={settings.customEquityPct}
-                      onChange={(e) =>
-                        updateSettings(
-                          (prev) => ({
-                            ...prev,
-                            customEquityPct: Number(e.target.value),
-                          }),
-                          'Adjust custom equity weight'
-                        )
-                      }
-                      className="w-full accent-indigo-600 cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="space-y-1 block">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-xs bg-teal-500 inline-block" />
-                        Bonds / Fixed Income %
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                        {settings.customBondPct}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={settings.customBondPct}
-                      onChange={(e) =>
-                        updateSettings(
-                          (prev) => ({
-                            ...prev,
-                            customBondPct: Number(e.target.value),
-                          }),
-                          'Adjust custom bond weight'
-                        )
-                      }
-                      className="w-full accent-teal-600 cursor-pointer"
-                    />
-                  </label>
-
-                  <label className="space-y-1 block">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-xs bg-slate-400 inline-block" />
-                        Cash / T-Bills %
-                      </span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                        {settings.customCashPct}%
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={5}
-                      value={settings.customCashPct}
-                      onChange={(e) =>
-                        updateSettings(
-                          (prev) => ({
-                            ...prev,
-                            customCashPct: Number(e.target.value),
-                          }),
-                          'Adjust custom cash weight'
-                        )
-                      }
-                      className="w-full accent-slate-600 cursor-pointer"
-                    />
-                  </label>
-                </div>
-              )}
-            </div>
-
-            {/* Expected Return & Volatility Override Grid (Monte Carlo only) */}
-            {mode === 'montecarlo' && (
-            <>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-1 border-t border-slate-200/80 dark:border-slate-800">
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Equity Return %
-                </span>
-                <input
-                  type="number"
-                  step={0.25}
-                  min={-5}
-                  max={20}
-                  value={settings.equityMeanPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, equityMeanPct: Number(e.target.value) || 0 }),
-                      'Adjust expected equity return'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Equity Vol (σ%)
-                </span>
-                <input
-                  type="number"
-                  step={0.5}
-                  min={0}
-                  max={45}
-                  value={settings.equityStdDevPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, equityStdDevPct: Math.max(0, Number(e.target.value) || 0) }),
-                      'Adjust equity volatility'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Bond Return %
-                </span>
-                <input
-                  type="number"
-                  step={0.25}
-                  min={-5}
-                  max={15}
-                  value={settings.bondMeanPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, bondMeanPct: Number(e.target.value) || 0 }),
-                      'Adjust expected bond return'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Bond Vol (σ%)
-                </span>
-                <input
-                  type="number"
-                  step={0.5}
-                  min={0}
-                  max={30}
-                  value={settings.bondStdDevPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, bondStdDevPct: Math.max(0, Number(e.target.value) || 0) }),
-                      'Adjust bond volatility'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Cash Return %
-                </span>
-                <input
-                  type="number"
-                  step={0.25}
-                  min={-2}
-                  max={12}
-                  value={settings.cashMeanPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, cashMeanPct: Number(e.target.value) || 0 }),
-                      'Adjust cash return'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Inflation Vol (σ%)
-                </span>
-                <input
-                  type="number"
-                  step={0.25}
-                  min={0}
-                  max={10}
-                  value={settings.inflationStdDevPct}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, inflationStdDevPct: Math.max(0, Number(e.target.value) || 0) }),
-                      'Adjust inflation volatility'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                />
-              </label>
-
-              <label className="space-y-1">
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Trials (N)
-                </span>
-                <select
-                  value={settings.trialCount}
-                  onChange={(e) =>
-                    updateSettings(
-                      (p) => ({ ...p, trialCount: Number(e.target.value) }),
-                      'Change Monte Carlo trial count'
-                    )
-                  }
-                  className="w-full min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100"
-                >
-                  <option value={500}>500</option>
-                  <option value={1000}>1,000</option>
-                  <option value={2000}>2,000</option>
-                  <option value={2500}>2,500</option>
-                </select>
-              </label>
-            </div>
-
-            {/* Regime Presets & Action Row */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/80 dark:border-slate-800">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mr-1">
-                  Market Regime:
-                </span>
-                {MODELING_REGIME_PRESETS.map((preset) => {
-                  const isActive =
-                    Math.abs(settings.equityMeanPct - preset.patch.equityMeanPct) < 0.05 &&
-                    Math.abs(settings.equityStdDevPct - preset.patch.equityStdDevPct) < 0.1 &&
-                    Math.abs(settings.bondMeanPct - preset.patch.bondMeanPct) < 0.05;
-                  return (
                     <button
-                      key={preset.id}
                       type="button"
-                      title={preset.description}
-                      onClick={() =>
-                        updateSettings(
-                          (prev) => ({ ...prev, ...preset.patch }),
-                          `Apply ${preset.label} volatility preset`
-                        )
-                      }
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors cursor-pointer ${
-                        isActive
-                          ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
-                          : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                      }`}
+                      onClick={() => setActiveInfoTopic('marketRegime')}
+                      aria-label="About Market Regime presets"
+                      title="About Market Regime presets"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                     >
-                      {preset.label}
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
-                  );
-                })}
-              </div>
+                  </span>
+                  {MODELING_REGIME_PRESETS.map((preset) => {
+                    const isActive =
+                      Math.abs(settings.equityMeanPct - preset.patch.equityMeanPct) < 0.05 &&
+                      Math.abs(settings.equityStdDevPct - preset.patch.equityStdDevPct) < 0.1 &&
+                      Math.abs(settings.bondMeanPct - preset.patch.bondMeanPct) < 0.05 &&
+                      Math.abs(settings.bondStdDevPct - preset.patch.bondStdDevPct) < 0.1 &&
+                      Math.abs(settings.cashMeanPct - preset.patch.cashMeanPct) < 0.05 &&
+                      Math.abs(settings.inflationStdDevPct - preset.patch.inflationStdDevPct) < 0.05 &&
+                      Math.abs(settings.equityBondCorr - preset.patch.equityBondCorr) < 0.03;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        title={preset.description}
+                        onClick={() =>
+                          updateSettings(
+                            (prev) => ({ ...prev, ...preset.patch }),
+                            `Apply ${preset.label} volatility preset`
+                          )
+                        }
+                        className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-lg text-[10.5px] sm:text-[11px] font-medium border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
+                          isActive
+                            ? 'bg-indigo-50 dark:bg-indigo-950/50 border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300'
+                            : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  onClick={handleRerunTrials}
-                  className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Re-run Trials
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetDefaults}
-                  className="min-h-[30px] px-2.5 py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reset
-                </button>
+                <div className="flex items-center justify-end gap-1.5 sm:gap-2 sm:ml-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleRerunTrials}
+                    className="min-h-[26px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer transition-colors"
+                  >
+                    <RefreshCw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    Re-run Trials
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetDefaults}
+                    className="min-h-[26px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  >
+                    <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    Reset
+                  </button>
+                </div>
               </div>
             </div>
-            </>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </div>
+      )}
 
       {/* VIEW 1: MONTE CARLO PERCENTILE BANDS */}
       {mode === 'montecarlo' && mcChart && (
@@ -1226,9 +1584,20 @@ export function FireModelingTab({
           <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-                  Monte Carlo Portfolio Percentile Fan ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
-                </h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
+                    Monte Carlo Portfolio Percentile Fan ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoTopic('fanChart')}
+                    aria-label="About the Monte Carlo Percentile Fan chart"
+                    title="About this chart"
+                    className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Info className="w-4 h-4" />
+                  </button>
+                </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums privacy-blur">
                   {activeMcHoverRow
                     ? `${activeMcHoverRow.year} (Age ${activeMcHoverRow.age}) · P10: ${fmt(
@@ -1259,7 +1628,7 @@ export function FireModelingTab({
             <div className="w-full overflow-x-auto thin-scrollbar pb-1">
               <svg
                 viewBox={`0 0 ${mcChart.width} ${mcChart.height}`}
-                className="w-full min-w-[640px] h-auto block select-none"
+                className="w-full min-w-[560px] h-auto block select-none"
                 onMouseLeave={() => setMcHoveredIdx(null)}
               >
                 {/* Y Grid */}
@@ -1276,9 +1645,9 @@ export function FireModelingTab({
                     />
                     <text
                       x={mcChart.padL - 8}
-                      y={tick.y + 4}
+                      y={tick.y + 3.5}
                       textAnchor="end"
-                      className="fill-slate-400 dark:fill-slate-500 text-[12px] font-mono tabular-nums"
+                      className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
                     >
                       {formatCompactAxis(tick.val, currency)}
                     </text>
@@ -1300,7 +1669,7 @@ export function FireModelingTab({
                       fill="none"
                       stroke="#6366f1"
                       strokeOpacity="0.18"
-                      strokeWidth="1"
+                      strokeWidth="0.85"
                     />
                   ))}
 
@@ -1309,7 +1678,7 @@ export function FireModelingTab({
                   d={mcChart.targetPath}
                   fill="none"
                   stroke="#d97706"
-                  strokeWidth="1.5"
+                  strokeWidth="1.25"
                   strokeDasharray="5 4"
                 />
 
@@ -1319,7 +1688,7 @@ export function FireModelingTab({
                     d={mcChart.baselinePath}
                     fill="none"
                     stroke="#059669"
-                    strokeWidth="1.75"
+                    strokeWidth="1.35"
                     strokeDasharray="4 3"
                   />
                 )}
@@ -1329,7 +1698,7 @@ export function FireModelingTab({
                   d={mcChart.medianPath}
                   fill="none"
                   stroke="#4f46e5"
-                  strokeWidth="2.5"
+                  strokeWidth="1.75"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 />
@@ -1343,7 +1712,7 @@ export function FireModelingTab({
                       y1={mcChart.padT}
                       y2={mcChart.padT + mcChart.innerH}
                       stroke="#dc2626"
-                      strokeWidth="1.5"
+                      strokeWidth="1.25"
                       strokeDasharray="3 3"
                     />
                     <text
@@ -1352,13 +1721,13 @@ export function FireModelingTab({
                           ? mcChart.xAt(mcChart.fiMedianIdx) - 5
                           : mcChart.xAt(mcChart.fiMedianIdx) + 5
                       }
-                      y={mcChart.padT + 12}
+                      y={mcChart.padT + 11}
                       textAnchor={
                         mcChart.fiMedianIdx > monteCarlo.yearlyPercentiles.length * 0.72
                           ? 'end'
                           : 'start'
                       }
-                      className="fill-red-600 dark:fill-red-400 text-[11px] font-semibold"
+                      className="fill-red-600 dark:fill-red-400 text-[10px] font-semibold"
                     >
                       Median FI ({monteCarlo.fiYearMedian})
                     </text>
@@ -1372,17 +1741,17 @@ export function FireModelingTab({
                     <g key={pt.year}>
                       <text
                         x={mcChart.xAt(i)}
-                        y={mcChart.height - 22}
+                        y={mcChart.height - 20}
                         textAnchor="middle"
-                        className="fill-slate-600 dark:fill-slate-300 text-[12px] font-mono tabular-nums font-medium"
+                        className="fill-slate-600 dark:fill-slate-300 text-[10.5px] font-mono tabular-nums font-medium"
                       >
                         {pt.year}
                       </text>
                       <text
                         x={mcChart.xAt(i)}
-                        y={mcChart.height - 7}
+                        y={mcChart.height - 6}
                         textAnchor="middle"
-                        className="fill-slate-400 dark:fill-slate-500 text-[11px] font-mono tabular-nums"
+                        className="fill-slate-400 dark:fill-slate-500 text-[9.5px] font-mono tabular-nums"
                       >
                         Age {pt.age}
                       </text>
@@ -1405,21 +1774,21 @@ export function FireModelingTab({
                     <circle
                       cx={mcChart.xAt(mcHoveredIdx)}
                       cy={mcChart.yAt(mcChart.p90[mcHoveredIdx])}
-                      r="3.5"
+                      r="2.75"
                       fill="#6366f1"
                     />
                     <circle
                       cx={mcChart.xAt(mcHoveredIdx)}
                       cy={mcChart.yAt(mcChart.p50[mcHoveredIdx])}
-                      r="5"
+                      r="3.5"
                       fill="#4f46e5"
                       stroke="#ffffff"
-                      strokeWidth="2"
+                      strokeWidth="1.5"
                     />
                     <circle
                       cx={mcChart.xAt(mcHoveredIdx)}
                       cy={mcChart.yAt(mcChart.p10[mcHoveredIdx])}
-                      r="3.5"
+                      r="2.75"
                       fill="#6366f1"
                     />
                   </g>
@@ -1475,155 +1844,464 @@ export function FireModelingTab({
             </div>
           </div>
 
-          {/* Percentile Milestone Breakdown */}
+          {/* Percentile Milestone Normal Curve Breakdown */}
           {retirementMilestoneRow && horizonMilestoneRow && (
             <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
-                <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
-                  Distribution Milestones ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
-                </h3>
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+                    Distribution Milestones ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoTopic('milestoneCurve')}
+                    aria-label="About the Distribution Milestones normal curve chart"
+                    title="Explain the normal curve chart"
+                    className="p-1 rounded-md text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('percentiles')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  <span>About percentiles</span>
+                </button>
               </div>
 
-              {/* Mobile Stacked Milestone Cards */}
-              <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
                 {[
                   {
+                    curveKey: 'mc-retirement' as NormalCurveKey,
+                    infoTopic: 'milestoneTargetRetirement' as ModelingInfoTopic,
                     title: 'Target Retirement',
                     subtitle: `Age ${retirementMilestoneRow.age} · ${retirementMilestoneRow.year}`,
                     row: retirementMilestoneRow,
                   },
                   {
+                    curveKey: 'mc-horizon' as NormalCurveKey,
+                    infoTopic: 'milestoneHorizonAge' as ModelingInfoTopic,
                     title: 'Horizon Age',
                     subtitle: `Age ${horizonMilestoneRow.age} · ${horizonMilestoneRow.year}`,
                     row: horizonMilestoneRow,
                   },
-                ].map((item) => (
-                  <div key={item.title} className="p-4 space-y-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                          {item.title}
+                ].map((item) => {
+                  const p10 = isReal ? item.row.p10Real : item.row.p10Nominal;
+                  const p25 = isReal ? item.row.p25Real : item.row.p25Nominal;
+                  const p50 = isReal ? item.row.p50Real : item.row.p50Nominal;
+                  const p75 = isReal ? item.row.p75Real : item.row.p75Nominal;
+                  const p90 = isReal ? item.row.p90Real : item.row.p90Nominal;
+                  const inflationFactor = isReal
+                    ? 1
+                    : Math.pow(
+                        1 + Math.max(0, effectiveAssumptions.inflationRatePct) / 100,
+                        Math.max(0, item.row.yearIndex)
+                      );
+                  const fiTargetForMilestone =
+                    deterministicProjection.fiTargetToday > 0
+                      ? deterministicProjection.fiTargetToday * inflationFactor
+                      : null;
+
+                  const curve = buildMilestoneCurveData(
+                    p10,
+                    p25,
+                    p50,
+                    p75,
+                    p90,
+                    fiTargetForMilestone
+                  );
+                  const hoveredPoint =
+                    curveHover?.key === item.curveKey
+                      ? curve.evalAtRatio(curveHover.ratio)
+                      : null;
+                  const hoveredZone = hoveredPoint
+                    ? hoveredPoint.val < curve.v10
+                      ? 'Bottom 10%'
+                      : hoveredPoint.val < curve.v25
+                      ? 'P10–P25'
+                      : hoveredPoint.val <= curve.v75
+                      ? 'Middle 50%'
+                      : hoveredPoint.val <= curve.v90
+                      ? 'P75–P90'
+                      : 'Top 10%'
+                    : null;
+
+                  const percentileCells = [
+                    {
+                      label: '10th Pct',
+                      sub: 'Downside',
+                      val: p10,
+                      tone: 'text-rose-700 dark:text-rose-400',
+                    },
+                    {
+                      label: '25th Pct',
+                      sub: 'Below avg',
+                      val: p25,
+                      tone: 'text-slate-700 dark:text-slate-300',
+                    },
+                    {
+                      label: 'Median (50th)',
+                      sub: 'Typical',
+                      val: p50,
+                      tone: 'text-indigo-600 dark:text-indigo-400 font-bold',
+                      highlight: true,
+                    },
+                    {
+                      label: '75th Pct',
+                      sub: 'Above avg',
+                      val: p75,
+                      tone: 'text-slate-700 dark:text-slate-300',
+                    },
+                    {
+                      label: '90th Pct',
+                      sub: 'Upside',
+                      val: p90,
+                      tone: 'text-emerald-700 dark:text-emerald-400',
+                    },
+                  ];
+
+                  return (
+                    <div key={item.title} className="p-4 space-y-3 min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              {item.title}
+                            </h4>
+                            <button
+                              type="button"
+                              onClick={() => setActiveInfoTopic(item.infoTopic)}
+                              aria-label={`Explain the ${item.title} milestone`}
+                              title={`Explain ${item.title}`}
+                              className="p-0.5 rounded-md text-slate-400 hover:text-indigo-600 dark:text-slate-500 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            {item.subtitle}
+                          </p>
                         </div>
-                        <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                          {item.subtitle}
+                        <div className="text-right shrink-0">
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Funded Odds
+                          </p>
+                          <p
+                            className={`text-sm font-mono font-semibold tabular-nums ${successToneClass(
+                              item.row.survivalPct
+                            )}`}
+                          >
+                            {item.row.survivalPct.toFixed(1)}%
+                          </p>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Funded Odds
-                        </div>
-                        <div
-                          className={`text-sm font-mono font-semibold tabular-nums ${successToneClass(
-                            item.row.survivalPct
-                          )}`}
+
+                      {/* Normal / Bell Curve SVG */}
+                      <div className="bg-slate-50/70 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 space-y-1.5">
+                        <svg
+                          viewBox={`0 0 ${curve.width} ${curve.height}`}
+                          className="w-full h-auto block select-none cursor-crosshair"
+                          role="img"
+                          aria-label={`${item.title} portfolio outcome distribution curve showing 10th to 90th percentile balances`}
+                          onMouseMove={(e) =>
+                            handleCurvePointer(item.curveKey, e.clientX, e.currentTarget, curve)
+                          }
+                          onMouseLeave={() =>
+                            setCurveHover((prev) => (prev?.key === item.curveKey ? null : prev))
+                          }
+                          onClick={(e) =>
+                            handleCurvePointer(item.curveKey, e.clientX, e.currentTarget, curve)
+                          }
+                          onTouchStart={(e) => {
+                            const touch = e.touches[0];
+                            if (touch) {
+                              handleCurvePointer(
+                                item.curveKey,
+                                touch.clientX,
+                                e.currentTarget,
+                                curve
+                              );
+                            }
+                          }}
+                          onTouchMove={(e) => {
+                            const touch = e.touches[0];
+                            if (touch) {
+                              handleCurvePointer(
+                                item.curveKey,
+                                touch.clientX,
+                                e.currentTarget,
+                                curve
+                              );
+                            }
+                          }}
                         >
-                          {item.row.survivalPct.toFixed(1)}%
-                        </div>
-                      </div>
-                    </div>
+                          {/* Shaded density regions */}
+                          {!curve.degenerate && (
+                            <>
+                              {curve.areaLeftTail && (
+                                <path d={curve.areaLeftTail} fill="#f43f5e" fillOpacity="0.14" />
+                              )}
+                              {curve.areaOuterBand && (
+                                <path d={curve.areaOuterBand} fill="#4f46e5" fillOpacity="0.14" />
+                              )}
+                              {curve.areaInnerBand && (
+                                <path d={curve.areaInnerBand} fill="#4f46e5" fillOpacity="0.28" />
+                              )}
+                              {curve.areaRightTail && (
+                                <path d={curve.areaRightTail} fill="#10b981" fillOpacity="0.16" />
+                              )}
+                            </>
+                          )}
 
-                    <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800">
-                      <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                        Median (50th Pct)
-                      </span>
-                      <span className="text-sm font-mono font-semibold tabular-nums text-indigo-600 dark:text-indigo-400 privacy-blur">
-                        {fmt(isReal ? item.row.p50Real : item.row.p50Nominal)}
-                      </span>
-                    </div>
+                          {/* Optional FI Target vertical dashed marker */}
+                          {curve.fiTargetX !== null && (
+                            <g>
+                              <line
+                                x1={curve.fiTargetX}
+                                x2={curve.fiTargetX}
+                                y1={curve.padT - 6}
+                                y2={curve.baseY}
+                                stroke="#10b981"
+                                strokeWidth="1.25"
+                                strokeDasharray="3 3"
+                              />
+                              <text
+                                x={curve.fiTargetX}
+                                y={curve.padT - 10}
+                                textAnchor={
+                                  curve.fiTargetX < curve.padL + 42
+                                    ? 'start'
+                                    : curve.fiTargetX > curve.width - curve.padR - 42
+                                    ? 'end'
+                                    : 'middle'
+                                }
+                                className="fill-emerald-600 dark:fill-emerald-400 text-[9.5px] font-semibold"
+                              >
+                                FI Target
+                              </text>
+                            </g>
+                          )}
 
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-[#13191D]/70 border border-slate-100 dark:border-slate-800/80">
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          10th Pct (Downside)
-                        </div>
-                        <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5 privacy-blur">
-                          {fmt(isReal ? item.row.p10Real : item.row.p10Nominal)}
+                          {/* Baseline axis */}
+                          <line
+                            x1={curve.padL}
+                            x2={curve.width - curve.padR}
+                            y1={curve.baseY}
+                            y2={curve.baseY}
+                            stroke="currentColor"
+                            className="text-slate-300 dark:text-slate-700"
+                            strokeWidth="1"
+                          />
+
+                          {/* Bell curve stroke */}
+                          <path
+                            d={curve.fullOutline}
+                            fill="none"
+                            stroke="#4f46e5"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+
+                          {/* Vertical percentile marker lines & dots */}
+                          {curve.markers.map((m) => {
+                            const isMedian = m.key === 'p50';
+                            const isDownside = m.key === 'p10';
+                            const isUpside = m.key === 'p90';
+                            const color = isMedian
+                              ? '#4f46e5'
+                              : isDownside
+                              ? '#e11d48'
+                              : isUpside
+                              ? '#059669'
+                              : '#6366f1';
+                            return (
+                              <g key={m.key}>
+                                <line
+                                  x1={m.x}
+                                  x2={m.x}
+                                  y1={m.y}
+                                  y2={curve.baseY}
+                                  stroke={color}
+                                  strokeWidth={isMedian ? 1.5 : 1}
+                                  strokeDasharray={isMedian ? undefined : '2.5 2.5'}
+                                  strokeOpacity={isMedian ? 0.95 : 0.7}
+                                />
+                                <circle
+                                  cx={m.x}
+                                  cy={m.y}
+                                  r={isMedian ? 3 : 2.25}
+                                  fill={color}
+                                  stroke="white"
+                                  strokeWidth="1.1"
+                                />
+                                {(isMedian || isDownside || isUpside) && (
+                                  <text
+                                    x={m.x}
+                                    y={Math.max(15, m.y - 6)}
+                                    textAnchor={
+                                      m.x < curve.padL + 22
+                                        ? 'start'
+                                        : m.x > curve.width - curve.padR - 22
+                                        ? 'end'
+                                        : 'middle'
+                                    }
+                                    className={`text-[9.5px] font-mono font-semibold ${
+                                      isMedian
+                                        ? 'fill-indigo-600 dark:fill-indigo-400'
+                                        : isDownside
+                                        ? 'fill-rose-600 dark:fill-rose-400'
+                                        : 'fill-emerald-600 dark:fill-emerald-400'
+                                    }`}
+                                  >
+                                    {m.label}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
+
+                          {/* X-axis compact balance ticks */}
+                          {curve.xTicks.map((tick, idx) => (
+                            <text
+                              key={idx}
+                              x={tick.x}
+                              y={curve.height - 8}
+                              textAnchor={
+                                idx === 0
+                                  ? 'start'
+                                  : idx === curve.xTicks.length - 1
+                                  ? 'end'
+                                  : 'middle'
+                              }
+                              className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums privacy-blur"
+                            >
+                              {formatCompactAxis(tick.val, currency)}
+                            </text>
+                          ))}
+
+                          {/* Interactive Hover Crosshair & Value Pill */}
+                          {hoveredPoint && (() => {
+                            const approxLabel = `~P${Math.max(
+                              1,
+                              Math.min(99, Math.round(hoveredPoint.approxPct))
+                            )}`;
+                            const pillText = `${fmt(hoveredPoint.val)} · ${approxLabel}`;
+                            const pillW = Math.max(82, pillText.length * 5.6 + 14);
+                            const pillX = Math.max(
+                              curve.padL,
+                              Math.min(curve.width - curve.padR - pillW, hoveredPoint.x - pillW / 2)
+                            );
+                            return (
+                              <g className="pointer-events-none">
+                                <line
+                                  x1={hoveredPoint.x}
+                                  x2={hoveredPoint.x}
+                                  y1={20}
+                                  y2={curve.baseY}
+                                  stroke="#4f46e5"
+                                  strokeWidth="1.2"
+                                  strokeOpacity="0.8"
+                                />
+                                <circle
+                                  cx={hoveredPoint.x}
+                                  cy={hoveredPoint.y}
+                                  r="3.75"
+                                  fill="#4f46e5"
+                                  stroke="white"
+                                  strokeWidth="1.35"
+                                />
+                                <rect
+                                  x={pillX}
+                                  y={2}
+                                  width={pillW}
+                                  height={17}
+                                  rx={4}
+                                  className="fill-slate-900 dark:fill-slate-100"
+                                />
+                                <text
+                                  x={pillX + pillW / 2}
+                                  y={13.5}
+                                  textAnchor="middle"
+                                  className="fill-white dark:fill-slate-900 text-[9.5px] font-mono font-semibold tabular-nums privacy-blur"
+                                >
+                                  {pillText}
+                                </text>
+                              </g>
+                            );
+                          })()}
+                        </svg>
+
+                        <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t border-slate-200/70 dark:border-slate-800/80 text-[10.5px] font-mono tabular-nums min-h-[20px]">
+                          {hoveredPoint ? (
+                            <>
+                              <span className="text-indigo-700 dark:text-indigo-300 font-semibold truncate privacy-blur">
+                                {fmt(hoveredPoint.val)}
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                                ~{Math.round(hoveredPoint.approxPct)}th pct · {hoveredZone}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 font-sans">
+                              Hover or tap along the curve to inspect balance
+                            </span>
+                          )}
                         </div>
                       </div>
-                      <div className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-[#13191D]/70 border border-slate-100 dark:border-slate-800/80">
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          25th Pct
-                        </div>
-                        <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5 privacy-blur">
-                          {fmt(isReal ? item.row.p25Real : item.row.p25Nominal)}
-                        </div>
-                      </div>
-                      <div className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-[#13191D]/70 border border-slate-100 dark:border-slate-800/80">
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          75th Pct
-                        </div>
-                        <div className="text-xs font-mono font-medium tabular-nums text-slate-800 dark:text-slate-200 mt-0.5 privacy-blur">
-                          {fmt(isReal ? item.row.p75Real : item.row.p75Nominal)}
-                        </div>
-                      </div>
-                      <div className="px-3 py-2 rounded-xl bg-slate-50/70 dark:bg-[#13191D]/70 border border-slate-100 dark:border-slate-800/80">
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          90th Pct (Upside)
-                        </div>
-                        <div className="text-xs font-mono font-medium tabular-nums text-emerald-700 dark:text-emerald-400 mt-0.5 privacy-blur">
-                          {fmt(isReal ? item.row.p90Real : item.row.p90Nominal)}
-                        </div>
+
+                      {/* Clean Percentile Value Strip */}
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                        {percentileCells.map((cell) => (
+                          <div
+                            key={cell.label}
+                            className={`px-2 py-1.5 rounded-lg border text-center min-w-0 ${
+                              cell.highlight
+                                ? 'col-span-2 sm:col-span-1 bg-indigo-50/70 dark:bg-indigo-950/35 border-indigo-200 dark:border-indigo-900/70'
+                                : 'bg-slate-50/60 dark:bg-[#13191D]/60 border-slate-100 dark:border-slate-800/80'
+                            }`}
+                          >
+                            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                              {cell.label}
+                            </p>
+                            <p
+                              className={`text-[11px] font-mono tabular-nums font-semibold truncate privacy-blur mt-0.5 ${cell.tone}`}
+                            >
+                              {fmt(cell.val)}
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
-              {/* Desktop Percentile Comparison Table */}
-              <div className="hidden md:block overflow-x-auto">
-                <table className="w-full text-xs border-collapse">
-                  <thead className="bg-slate-50 dark:bg-[#13191D] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th className="text-left font-medium px-4 py-2">Milestone</th>
-                      <th className="text-right font-medium px-3 py-2">10th Pct (Downside)</th>
-                      <th className="text-right font-medium px-3 py-2">25th Pct</th>
-                      <th className="text-right font-medium px-3 py-2">Median (50th)</th>
-                      <th className="text-right font-medium px-3 py-2">75th Pct</th>
-                      <th className="text-right font-medium px-3 py-2">90th Pct (Upside)</th>
-                      <th className="text-right font-medium px-4 py-2">Funded %</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 font-mono tabular-nums">
-                    {[
-                      {
-                        label: `Target Retirement (Age ${retirementMilestoneRow.age} · ${retirementMilestoneRow.year})`,
-                        row: retirementMilestoneRow,
-                      },
-                      {
-                        label: `Horizon Age (Age ${horizonMilestoneRow.age} · ${horizonMilestoneRow.year})`,
-                        row: horizonMilestoneRow,
-                      },
-                    ].map((item) => (
-                      <tr key={item.label}>
-                        <td className="px-4 py-2.5 font-sans font-medium text-slate-900 dark:text-slate-100">
-                          {item.label}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-slate-700 dark:text-slate-300 privacy-blur">
-                          {fmt(isReal ? item.row.p10Real : item.row.p10Nominal)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-slate-700 dark:text-slate-300 privacy-blur">
-                          {fmt(isReal ? item.row.p25Real : item.row.p25Nominal)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right font-semibold text-indigo-600 dark:text-indigo-400 privacy-blur">
-                          {fmt(isReal ? item.row.p50Real : item.row.p50Nominal)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-slate-700 dark:text-slate-300 privacy-blur">
-                          {fmt(isReal ? item.row.p75Real : item.row.p75Nominal)}
-                        </td>
-                        <td className="px-3 py-2.5 text-right text-emerald-700 dark:text-emerald-400 privacy-blur">
-                          {fmt(isReal ? item.row.p90Real : item.row.p90Nominal)}
-                        </td>
-                        <td
-                          className={`px-4 py-2.5 text-right font-semibold ${successToneClass(
-                            item.row.survivalPct
-                          )}`}
-                        >
-                          {item.row.survivalPct.toFixed(1)}%
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Compact Visual Legend */}
+              <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#13191D]/60 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-rose-500/35 border border-rose-500/60" />
+                  <span>Bottom 10% tail</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600/20 border border-indigo-500/40" />
+                  <span>P10–P90 (80% of outcomes)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600/40 border border-indigo-600/60" />
+                  <span>P25–P75 (middle 50%)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500/35 border border-emerald-500/60" />
+                  <span>Top 10% tail</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-3 border-t-2 border-dashed border-emerald-500" />
+                  <span>FI Target (when in range)</span>
+                </span>
               </div>
             </div>
           )}
@@ -1637,9 +2315,20 @@ export function FireModelingTab({
           <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-start justify-between gap-2.5">
               <div>
-                <h2 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-                  Rolling Historical Market Cohorts ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
-                </h2>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
+                    Rolling Historical Market Cohorts ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoTopic('histChart')}
+                    aria-label="About Rolling Historical Market Cohorts chart"
+                    title="About this chart"
+                    className="p-1 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Info className="w-4 h-4" />
+                  </button>
+                </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums privacy-blur">
                   {activeHistHoverRow
                     ? `Yr ${activeHistHoverRow.yearIndex} (Age ${activeHistHoverRow.age}) · Hist Median: ${fmt(
@@ -1720,7 +2409,7 @@ export function FireModelingTab({
             <div className="w-full overflow-x-auto thin-scrollbar pb-1">
               <svg
                 viewBox={`0 0 ${histChart.width} ${histChart.height}`}
-                className="w-full min-w-[640px] h-auto block select-none"
+                className="w-full min-w-[560px] h-auto block select-none"
                 onMouseLeave={() => setHistHoveredIdx(null)}
               >
                 {histChart.yTicks.map((tick, i) => (
@@ -1736,9 +2425,9 @@ export function FireModelingTab({
                     />
                     <text
                       x={histChart.padL - 8}
-                      y={tick.y + 4}
+                      y={tick.y + 3.5}
                       textAnchor="end"
-                      className="fill-slate-400 dark:fill-slate-500 text-[11px] font-mono tabular-nums"
+                      className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
                     >
                       {formatCompactAxis(tick.val, currency)}
                     </text>
@@ -1753,7 +2442,7 @@ export function FireModelingTab({
                     fill="none"
                     stroke={line.survived ? '#14b8a6' : '#f43f5e'}
                     strokeOpacity={line.survived ? 0.14 : 0.34}
-                    strokeWidth={line.survived ? 1 : 1.25}
+                    strokeWidth={line.survived ? 0.75 : 1}
                   />
                 ))}
 
@@ -1762,7 +2451,7 @@ export function FireModelingTab({
                   d={histChart.targetPath}
                   fill="none"
                   stroke="#d97706"
-                  strokeWidth="1.5"
+                  strokeWidth="1.25"
                   strokeDasharray="5 4"
                 />
 
@@ -1771,14 +2460,14 @@ export function FireModelingTab({
                   d={histChart.p10Path}
                   fill="none"
                   stroke="#64748b"
-                  strokeWidth="1.5"
+                  strokeWidth="1.25"
                   strokeDasharray="3 3"
                 />
                 <path
                   d={histChart.medianPath}
                   fill="none"
                   stroke="#0f766e"
-                  strokeWidth="2.25"
+                  strokeWidth="1.75"
                 />
 
                 {/* Highlighted / Selected Historical Cohort */}
@@ -1787,7 +2476,7 @@ export function FireModelingTab({
                     d={histChart.selectedPath}
                     fill="none"
                     stroke={activeSelectedCohort?.survived ? '#d97706' : '#e11d48'}
-                    strokeWidth="2.75"
+                    strokeWidth="2"
                     strokeLinecap="round"
                   />
                 )}
@@ -1801,7 +2490,7 @@ export function FireModelingTab({
                         x={histChart.xAt(i)}
                         y={histChart.height - 20}
                         textAnchor="middle"
-                        className="fill-slate-600 dark:fill-slate-300 text-[11px] font-mono tabular-nums font-medium"
+                        className="fill-slate-600 dark:fill-slate-300 text-[10.5px] font-mono tabular-nums font-medium"
                       >
                         Yr {pt.yearIndex}
                       </text>
@@ -1809,7 +2498,7 @@ export function FireModelingTab({
                         x={histChart.xAt(i)}
                         y={histChart.height - 6}
                         textAnchor="middle"
-                        className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                        className="fill-slate-400 dark:fill-slate-500 text-[9.5px] font-mono tabular-nums"
                       >
                         Age {pt.age}
                       </text>
@@ -1832,19 +2521,19 @@ export function FireModelingTab({
                     <circle
                       cx={histChart.xAt(histHoveredIdx)}
                       cy={histChart.yAt(histChart.p50[histHoveredIdx])}
-                      r="4.5"
+                      r="3.5"
                       fill="#0f766e"
                       stroke="#ffffff"
-                      strokeWidth="2"
+                      strokeWidth="1.5"
                     />
                     {histChart.selectedVals[histHoveredIdx] !== undefined && (
                       <circle
                         cx={histChart.xAt(histHoveredIdx)}
                         cy={histChart.yAt(histChart.selectedVals[histHoveredIdx])}
-                        r="4.5"
+                        r="3.5"
                         fill={activeSelectedCohort?.survived ? '#d97706' : '#e11d48'}
                         stroke="#ffffff"
-                        strokeWidth="2"
+                        strokeWidth="1.5"
                       />
                     )}
                   </g>
@@ -1917,6 +2606,482 @@ export function FireModelingTab({
             )}
           </div>
 
+          {/* Historical Outcome Normal Distribution Curves */}
+          {histRetirementMilestoneRow && histHorizonMilestoneRow && (
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+                    Historical Outcome Distribution ({isReal ? "Today's Dollars" : 'Nominal Dollars'})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setActiveInfoTopic('milestoneCurve')}
+                    aria-label="About the Historical Outcome Distribution curve chart"
+                    title="Explain the normal curve chart"
+                    className="p-1 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic('percentiles')}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <Info className="w-3.5 h-3.5" />
+                  <span>About percentiles</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
+                {[
+                  {
+                    curveKey: 'hist-retirement' as NormalCurveKey,
+                    title: 'Target Retirement',
+                    subtitle: `Age ${histRetirementMilestoneRow.age} · ${histRetirementMilestoneRow.year}`,
+                    row: histRetirementMilestoneRow,
+                    selectedVal: activeSelectedCohort
+                      ? isReal
+                        ? activeSelectedCohort.realPath[histRetirementMilestoneRow.yearIndex] ?? null
+                        : activeSelectedCohort.nominalPath[histRetirementMilestoneRow.yearIndex] ?? null
+                      : null,
+                  },
+                  {
+                    curveKey: 'hist-horizon' as NormalCurveKey,
+                    title: 'Horizon Age',
+                    subtitle: `Age ${histHorizonMilestoneRow.age} · ${histHorizonMilestoneRow.year}`,
+                    row: histHorizonMilestoneRow,
+                    selectedVal: activeSelectedCohort
+                      ? isReal
+                        ? activeSelectedCohort.endingReal
+                        : activeSelectedCohort.endingNominal
+                      : null,
+                  },
+                ].map((item) => {
+                  const p10 = isReal ? item.row.p10Real : item.row.p10Nominal;
+                  const p25 = isReal ? item.row.p25Real : item.row.p25Nominal;
+                  const p50 = isReal ? item.row.p50Real : item.row.p50Nominal;
+                  const p75 = isReal ? item.row.p75Real : item.row.p75Nominal;
+                  const p90 = isReal ? item.row.p90Real : item.row.p90Nominal;
+                  const inflationFactor = isReal
+                    ? 1
+                    : Math.pow(
+                        1 + Math.max(0, effectiveAssumptions.inflationRatePct) / 100,
+                        Math.max(0, item.row.yearIndex)
+                      );
+                  const fiTargetForMilestone =
+                    deterministicProjection.fiTargetToday > 0
+                      ? deterministicProjection.fiTargetToday * inflationFactor
+                      : null;
+
+                  const curve = buildMilestoneCurveData(
+                    p10,
+                    p25,
+                    p50,
+                    p75,
+                    p90,
+                    fiTargetForMilestone,
+                    item.selectedVal
+                  );
+                  const hoveredPoint =
+                    curveHover?.key === item.curveKey
+                      ? curve.evalAtRatio(curveHover.ratio)
+                      : null;
+                  const hoveredZone = hoveredPoint
+                    ? hoveredPoint.val < curve.v10
+                      ? 'Bottom 10%'
+                      : hoveredPoint.val < curve.v25
+                      ? 'P10–P25'
+                      : hoveredPoint.val <= curve.v75
+                      ? 'Middle 50%'
+                      : hoveredPoint.val <= curve.v90
+                      ? 'P75–P90'
+                      : 'Top 10%'
+                    : null;
+
+                  const percentileCells = [
+                    {
+                      label: '10th Pct',
+                      val: p10,
+                      tone: 'text-rose-700 dark:text-rose-400',
+                    },
+                    {
+                      label: '25th Pct',
+                      val: p25,
+                      tone: 'text-slate-700 dark:text-slate-300',
+                    },
+                    {
+                      label: 'Median (50th)',
+                      val: p50,
+                      tone: 'text-teal-700 dark:text-teal-400 font-bold',
+                      highlight: true,
+                    },
+                    {
+                      label: '75th Pct',
+                      val: p75,
+                      tone: 'text-slate-700 dark:text-slate-300',
+                    },
+                    {
+                      label: '90th Pct',
+                      val: p90,
+                      tone: 'text-emerald-700 dark:text-emerald-400',
+                    },
+                  ];
+
+                  return (
+                    <div key={item.title} className="p-4 space-y-3 min-w-0">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h4 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            {item.title}
+                          </h4>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                            {item.subtitle}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                            Funded Odds
+                          </p>
+                          <p
+                            className={`text-sm font-mono font-semibold tabular-nums ${successToneClass(
+                              item.row.survivalPct
+                            )}`}
+                          >
+                            {item.row.survivalPct.toFixed(1)}%
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="bg-slate-50/70 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 space-y-1.5">
+                        <svg
+                          viewBox={`0 0 ${curve.width} ${curve.height}`}
+                          className="w-full h-auto block select-none cursor-crosshair"
+                          role="img"
+                          aria-label={`${item.title} historical backtest distribution curve showing 10th to 90th percentile balances`}
+                          onMouseMove={(e) =>
+                            handleCurvePointer(item.curveKey, e.clientX, e.currentTarget, curve)
+                          }
+                          onMouseLeave={() =>
+                            setCurveHover((prev) => (prev?.key === item.curveKey ? null : prev))
+                          }
+                          onClick={(e) =>
+                            handleCurvePointer(item.curveKey, e.clientX, e.currentTarget, curve)
+                          }
+                          onTouchStart={(e) => {
+                            const touch = e.touches[0];
+                            if (touch) {
+                              handleCurvePointer(
+                                item.curveKey,
+                                touch.clientX,
+                                e.currentTarget,
+                                curve
+                              );
+                            }
+                          }}
+                          onTouchMove={(e) => {
+                            const touch = e.touches[0];
+                            if (touch) {
+                              handleCurvePointer(
+                                item.curveKey,
+                                touch.clientX,
+                                e.currentTarget,
+                                curve
+                              );
+                            }
+                          }}
+                        >
+                          {!curve.degenerate && (
+                            <>
+                              {curve.areaLeftTail && (
+                                <path d={curve.areaLeftTail} fill="#f43f5e" fillOpacity="0.14" />
+                              )}
+                              {curve.areaOuterBand && (
+                                <path d={curve.areaOuterBand} fill="#0f766e" fillOpacity="0.14" />
+                              )}
+                              {curve.areaInnerBand && (
+                                <path d={curve.areaInnerBand} fill="#0f766e" fillOpacity="0.28" />
+                              )}
+                              {curve.areaRightTail && (
+                                <path d={curve.areaRightTail} fill="#10b981" fillOpacity="0.16" />
+                              )}
+                            </>
+                          )}
+
+                          {curve.fiTargetX !== null && (
+                            <g>
+                              <line
+                                x1={curve.fiTargetX}
+                                x2={curve.fiTargetX}
+                                y1={curve.padT - 6}
+                                y2={curve.baseY}
+                                stroke="#10b981"
+                                strokeWidth="1.25"
+                                strokeDasharray="3 3"
+                              />
+                              <text
+                                x={curve.fiTargetX}
+                                y={curve.padT - 10}
+                                textAnchor={
+                                  curve.fiTargetX < curve.padL + 42
+                                    ? 'start'
+                                    : curve.fiTargetX > curve.width - curve.padR - 42
+                                    ? 'end'
+                                    : 'middle'
+                                }
+                                className="fill-emerald-600 dark:fill-emerald-400 text-[9.5px] font-semibold"
+                              >
+                                FI Target
+                              </text>
+                            </g>
+                          )}
+
+                          <line
+                            x1={curve.padL}
+                            x2={curve.width - curve.padR}
+                            y1={curve.baseY}
+                            y2={curve.baseY}
+                            stroke="currentColor"
+                            className="text-slate-300 dark:text-slate-700"
+                            strokeWidth="1"
+                          />
+
+                          <path
+                            d={curve.fullOutline}
+                            fill="none"
+                            stroke="#0f766e"
+                            strokeWidth="1.5"
+                            strokeLinejoin="round"
+                          />
+
+                          {curve.markers.map((m) => {
+                            const isMedian = m.key === 'p50';
+                            const isDownside = m.key === 'p10';
+                            const isUpside = m.key === 'p90';
+                            const color = isMedian
+                              ? '#0f766e'
+                              : isDownside
+                              ? '#e11d48'
+                              : isUpside
+                              ? '#059669'
+                              : '#14b8a6';
+                            return (
+                              <g key={m.key}>
+                                <line
+                                  x1={m.x}
+                                  x2={m.x}
+                                  y1={m.y}
+                                  y2={curve.baseY}
+                                  stroke={color}
+                                  strokeWidth={isMedian ? 1.5 : 1}
+                                  strokeDasharray={isMedian ? undefined : '2.5 2.5'}
+                                  strokeOpacity={isMedian ? 0.95 : 0.7}
+                                />
+                                <circle
+                                  cx={m.x}
+                                  cy={m.y}
+                                  r={isMedian ? 3 : 2.25}
+                                  fill={color}
+                                  stroke="white"
+                                  strokeWidth="1.1"
+                                />
+                                {(isMedian || isDownside || isUpside) && (
+                                  <text
+                                    x={m.x}
+                                    y={Math.max(15, m.y - 6)}
+                                    textAnchor={
+                                      m.x < curve.padL + 22
+                                        ? 'start'
+                                        : m.x > curve.width - curve.padR - 22
+                                        ? 'end'
+                                        : 'middle'
+                                    }
+                                    className={`text-[9.5px] font-mono font-semibold ${
+                                      isMedian
+                                        ? 'fill-teal-700 dark:fill-teal-400'
+                                        : isDownside
+                                        ? 'fill-rose-600 dark:fill-rose-400'
+                                        : 'fill-emerald-600 dark:fill-emerald-400'
+                                    }`}
+                                  >
+                                    {m.label}
+                                  </text>
+                                )}
+                              </g>
+                            );
+                          })}
+
+                          {/* Selected Cohort Marker */}
+                          {activeSelectedCohort &&
+                            curve.highlightX !== null &&
+                            curve.highlightY !== null && (
+                              <g>
+                                <line
+                                  x1={curve.highlightX}
+                                  x2={curve.highlightX}
+                                  y1={curve.padT - 2}
+                                  y2={curve.baseY}
+                                  stroke={activeSelectedCohort.survived ? '#d97706' : '#e11d48'}
+                                  strokeWidth="1.25"
+                                />
+                                <circle
+                                  cx={curve.highlightX}
+                                  cy={curve.highlightY}
+                                  r="3.5"
+                                  fill={activeSelectedCohort.survived ? '#d97706' : '#e11d48'}
+                                  stroke="white"
+                                  strokeWidth="1.25"
+                                />
+                              </g>
+                            )}
+
+                          {curve.xTicks.map((tick, idx) => (
+                            <text
+                              key={idx}
+                              x={tick.x}
+                              y={curve.height - 8}
+                              textAnchor={
+                                idx === 0
+                                  ? 'start'
+                                  : idx === curve.xTicks.length - 1
+                                  ? 'end'
+                                  : 'middle'
+                              }
+                              className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums privacy-blur"
+                            >
+                              {formatCompactAxis(tick.val, currency)}
+                            </text>
+                          ))}
+
+                          {/* Interactive Hover Crosshair & Value Pill */}
+                          {hoveredPoint && (() => {
+                            const approxLabel = `~P${Math.max(
+                              1,
+                              Math.min(99, Math.round(hoveredPoint.approxPct))
+                            )}`;
+                            const pillText = `${fmt(hoveredPoint.val)} · ${approxLabel}`;
+                            const pillW = Math.max(82, pillText.length * 5.6 + 14);
+                            const pillX = Math.max(
+                              curve.padL,
+                              Math.min(curve.width - curve.padR - pillW, hoveredPoint.x - pillW / 2)
+                            );
+                            return (
+                              <g className="pointer-events-none">
+                                <line
+                                  x1={hoveredPoint.x}
+                                  x2={hoveredPoint.x}
+                                  y1={20}
+                                  y2={curve.baseY}
+                                  stroke="#0f766e"
+                                  strokeWidth="1.2"
+                                  strokeOpacity="0.8"
+                                />
+                                <circle
+                                  cx={hoveredPoint.x}
+                                  cy={hoveredPoint.y}
+                                  r="3.75"
+                                  fill="#0f766e"
+                                  stroke="white"
+                                  strokeWidth="1.35"
+                                />
+                                <rect
+                                  x={pillX}
+                                  y={2}
+                                  width={pillW}
+                                  height={17}
+                                  rx={4}
+                                  className="fill-slate-900 dark:fill-slate-100"
+                                />
+                                <text
+                                  x={pillX + pillW / 2}
+                                  y={13.5}
+                                  textAnchor="middle"
+                                  className="fill-white dark:fill-slate-900 text-[9.5px] font-mono font-semibold tabular-nums privacy-blur"
+                                >
+                                  {pillText}
+                                </text>
+                              </g>
+                            );
+                          })()}
+                        </svg>
+
+                        <div className="flex items-center justify-between gap-2 px-1 pt-1 border-t border-slate-200/70 dark:border-slate-800/80 text-[10.5px] font-mono tabular-nums min-h-[20px]">
+                          {hoveredPoint ? (
+                            <>
+                              <span className="text-teal-700 dark:text-teal-300 font-semibold truncate privacy-blur">
+                                {fmt(hoveredPoint.val)}
+                              </span>
+                              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                                ~{Math.round(hoveredPoint.approxPct)}th pct · {hoveredZone}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 font-sans">
+                              Hover or tap along the curve to inspect balance
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
+                        {percentileCells.map((cell) => (
+                          <div
+                            key={cell.label}
+                            className={`px-2 py-1.5 rounded-lg border text-center min-w-0 ${
+                              cell.highlight
+                                ? 'col-span-2 sm:col-span-1 bg-teal-50/70 dark:bg-teal-950/35 border-teal-200 dark:border-teal-900/70'
+                                : 'bg-slate-50/60 dark:bg-[#13191D]/60 border-slate-100 dark:border-slate-800/80'
+                            }`}
+                          >
+                            <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                              {cell.label}
+                            </p>
+                            <p
+                              className={`text-[11px] font-mono tabular-nums font-semibold truncate privacy-blur mt-0.5 ${cell.tone}`}
+                            >
+                              {fmt(cell.val)}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#13191D]/60 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-rose-500/35 border border-rose-500/60" />
+                  <span>Bottom 10% tail</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-teal-700/20 border border-teal-600/40" />
+                  <span>P10–P90 (80% of cohorts)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-teal-700/40 border border-teal-700/60" />
+                  <span>P25–P75 (middle 50%)</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500/35 border border-emerald-500/60" />
+                  <span>Top 10% tail</span>
+                </span>
+                {activeSelectedCohort && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full ${
+                        activeSelectedCohort.survived ? 'bg-amber-600' : 'bg-rose-600'
+                      }`}
+                    />
+                    <span>Selected: {activeSelectedCohort.startYear} cohort</span>
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Rolling Historical Cohort Table */}
           <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -1962,10 +3127,9 @@ export function FireModelingTab({
                         onClick={() => handleToggleCohortSort('startYear')}
                         className="hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
                       >
-                        Start Year {cohortSortField === 'startYear' ? (cohortSortAsc ? '↑' : '↓') : ''}
+                        Start / Period {cohortSortField === 'startYear' ? (cohortSortAsc ? '↑' : '↓') : ''}
                       </button>
                     </th>
-                    <th className="text-left font-medium px-3 py-2">Period</th>
                     <th className="text-right font-medium px-3 py-2">
                       <button
                         type="button"
@@ -1975,13 +3139,13 @@ export function FireModelingTab({
                         1st 5-Yr Real {cohortSortField === 'first5' ? (cohortSortAsc ? '↑' : '↓') : ''}
                       </button>
                     </th>
-                    <th className="text-right font-medium px-3 py-2">
+                    <th className="text-left font-medium px-3 py-2">
                       <button
                         type="button"
                         onClick={() => handleToggleCohortSort('fiYear')}
                         className="hover:text-slate-900 dark:hover:text-slate-100 cursor-pointer"
                       >
-                        FI Reached {cohortSortField === 'fiYear' ? (cohortSortAsc ? '↑' : '↓') : ''}
+                        Years to FI {cohortSortField === 'fiYear' ? (cohortSortAsc ? '↑' : '↓') : ''}
                       </button>
                     </th>
                     <th className="text-left font-medium px-3 py-2">Outcome</th>
@@ -2000,6 +3164,39 @@ export function FireModelingTab({
                   {filteredCohorts.map((c) => {
                     const isSelected = activeSelectedCohort?.startYear === c.startYear;
                     const endVal = isReal ? c.endingReal : c.endingNominal;
+                    const yearsToFi = c.fiYear !== null ? Math.max(0, c.fiYear - baseYear) : null;
+                    const fiPrimaryAge =
+                      yearsToFi !== null
+                        ? c.fiAge ?? householdPartners.primaryAgeNow + yearsToFi
+                        : null;
+                    const fiSpouseAge =
+                      yearsToFi !== null && householdPartners.spouseAgeNow !== null
+                        ? householdPartners.spouseAgeNow + yearsToFi
+                        : null;
+
+                    const fiToneClass =
+                      yearsToFi === null
+                        ? 'text-slate-400 dark:text-slate-500'
+                        : yearsToFi <= householdPartners.targetYearsToRetire
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : yearsToFi <= householdPartners.targetYearsToRetire + 5
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-rose-600 dark:text-rose-400';
+
+                    const partnerAgeSummary =
+                      c.fiYear !== null && fiPrimaryAge !== null
+                        ? fiSpouseAge !== null && householdPartners.spouseShort
+                          ? `${c.fiYear} · ${householdPartners.primaryShort} ${fiPrimaryAge}, ${householdPartners.spouseShort} ${fiSpouseAge}`
+                          : `${c.fiYear} · Age ${fiPrimaryAge}`
+                        : null;
+
+                    const partnerAgeTitle =
+                      c.fiYear !== null && fiPrimaryAge !== null
+                        ? fiSpouseAge !== null && householdPartners.spouseFull
+                          ? `FI reached in ${c.fiYear}: ${householdPartners.primaryFull} age ${fiPrimaryAge}, ${householdPartners.spouseFull} age ${fiSpouseAge}`
+                          : `FI reached in ${c.fiYear}: ${householdPartners.primaryFull} age ${fiPrimaryAge}`
+                        : 'FI target not reached before Horizon Age';
+
                     return (
                       <tr
                         key={c.startYear}
@@ -2010,16 +3207,18 @@ export function FireModelingTab({
                             : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <td className="px-4 py-2 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                          {c.startYear}
-                          {c.notableEventShort && (
-                            <span className="ml-2 text-[11px] font-sans font-normal text-slate-500 dark:text-slate-400">
-                              · {c.notableEventLabel}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-3 py-2 text-slate-500 dark:text-slate-400 whitespace-nowrap font-mono tabular-nums">
-                          {c.isWrapped ? 'Wrapped (2024→1928)' : `${c.startYear}–${c.endCalendarYear}`}
+                        <td className="px-4 py-2 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5 font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                            <span>{c.startYear}</span>
+                            {c.notableEventShort && (
+                              <span className="text-[11px] font-sans font-normal text-slate-500 dark:text-slate-400 truncate max-w-[160px]">
+                                · {c.notableEventLabel}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            {c.isWrapped ? 'Wrapped (2024→1928)' : `${c.startYear}–${c.endCalendarYear}`}
+                          </div>
                         </td>
                         <td
                           className={`px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap ${
@@ -2031,17 +3230,34 @@ export function FireModelingTab({
                           {c.first5YrRealCagrPct >= 0 ? '+' : ''}
                           {c.first5YrRealCagrPct.toFixed(1)}%/yr
                         </td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300 whitespace-nowrap">
-                          {c.fiYear !== null ? `${c.fiYear} (Age ${c.fiAge})` : '—'}
+                        <td className="px-3 py-2 whitespace-nowrap" title={partnerAgeTitle}>
+                          {yearsToFi !== null ? (
+                            <div>
+                              <div className={`font-mono tabular-nums font-semibold ${fiToneClass}`}>
+                                {yearsToFi === 0
+                                  ? 'Now (0 yrs)'
+                                  : `${yearsToFi} ${yearsToFi === 1 ? 'yr' : 'yrs'}`}
+                              </div>
+                              <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                {partnerAgeSummary}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 dark:text-slate-500 font-mono">
+                              —
+                            </span>
+                          )}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
                           {c.survived ? (
-                            <span className="text-emerald-600 dark:text-emerald-400 font-medium">
-                              Funded to {historical.horizonAge}
+                            <span className="text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
+                              <span aria-hidden="true">✅</span>
+                              <span>Funded to {historical.horizonAge}</span>
                             </span>
                           ) : (
-                            <span className="text-rose-600 dark:text-rose-400 font-medium">
-                              Depleted Age {c.depletionAge}
+                            <span className="text-rose-600 dark:text-rose-400 font-medium inline-flex items-center gap-1">
+                              <span aria-hidden="true">❌</span>
+                              <span>Depleted Age {c.depletionAge}</span>
                             </span>
                           )}
                         </td>
@@ -2123,8 +3339,8 @@ export function FireModelingTab({
                       2. Portfolio Asset Mix &amp; Correlations
                     </h4>
                     <p>
-                      Your portfolio&apos;s Equities, Bonds, and Cash weights ({effectiveWeights.equityPct}% /{' '}
-                      {effectiveWeights.bondPct}% / {effectiveWeights.cashPct}%) set the blended expected return and volatility. Asset shocks preserve cross-asset behavior: equities carry the largest volatility, bonds cushion downturns with partial correlation, and inflation shocks lightly pressure real bond yields.
+                      Your portfolio&apos;s Equities, Bonds, and Cash weights ({effectiveWeights.equityPct.toFixed(0)}% /{' '}
+                      {effectiveWeights.bondPct.toFixed(0)}% / {effectiveWeights.cashPct.toFixed(0)}%) set the blended expected return and volatility. Asset shocks preserve cross-asset behavior: equities carry the largest volatility, bonds cushion downturns with partial correlation, and inflation shocks lightly pressure real bond yields.
                     </p>
                   </div>
 
@@ -2161,7 +3377,7 @@ export function FireModelingTab({
                       <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
                         {historical.horizonYears}-year
                       </span>{' '}
-                      cohort ({historical.totalCohorts} cohorts total). Each cohort applies actual year-by-year S&amp;P 500 equity total returns, US Treasury bond returns, 3-month T-bill cash yields, and CPI-U inflation in exact chronological order weighted by your Equities / Bonds / Cash split ({effectiveWeights.equityPct}% / {effectiveWeights.bondPct}% / {effectiveWeights.cashPct}%).
+                      cohort ({historical.totalCohorts} cohorts total). Each cohort applies actual year-by-year S&amp;P 500 equity total returns, US Treasury bond returns, 3-month T-bill cash yields, and CPI-U inflation in exact chronological order weighted by your Equities / Bonds / Cash split ({effectiveWeights.equityPct.toFixed(0)}% / {effectiveWeights.bondPct.toFixed(0)}% / {effectiveWeights.cashPct.toFixed(0)}%).
                     </p>
                   </div>
 
@@ -2210,6 +3426,294 @@ export function FireModelingTab({
           </div>
         </div>
       )}
+      {/* Contextual Chart & Percentile Info Popover */}
+      {activeInfoTopic && (() => {
+        const topics: Record<
+          ModelingInfoTopic,
+          { title: string; subtitle: string; items: Array<{ heading: string; body: string }> }
+        > = {
+          marketRegime: {
+            title: 'Market Regime Presets',
+            subtitle: 'How return, volatility, and correlation assumptions shape Monte Carlo trials',
+            items: [
+              {
+                heading: 'What a market regime controls',
+                body: 'Each preset fills expected annual nominal returns (Equities, Bonds, Cash), annual volatility (σ%), inflation swings, and equity–bond correlation in one click while keeping your asset mix and trial count unchanged.',
+              },
+              {
+                heading: 'Pessimistic, Moderate & Optimistic',
+                body: 'Pessimistic (5.5% eq / 21% vol, 3.0% bond) stress-tests sluggish growth, deeper drawdowns, and higher inflation swings. Moderate (7.5% eq / 16% vol, 4.0% bond) reflects balanced forward expectations. Optimistic (10.0% eq / 14.5% vol, 5.0% bond) models strong market tailwinds with calmer volatility.',
+              },
+              {
+                heading: 'Historical & stress benchmarks',
+                body: 'Long-Term Average mirrors 20th-century nominal averages (8.5% eq / 4.2% bond), Moderated Forward pairs slightly lower equity returns with steadier bonds (7.2% / 4.5%), and High-Vol Stress models stagflation-style turbulence (6.5% / 3.5% with 2.5% inflation swings). You can fine-tune any field above after selecting a preset.',
+              },
+            ],
+          },
+          fanChart: {
+            title: 'Monte Carlo Percentile Fan Chart',
+            subtitle: `How to read the ${monteCarlo.trialCount.toLocaleString()} simulated paths`,
+            items: [
+              {
+                heading: 'Shaded outcome cones',
+                body: 'The dark inner band (P25–P75) holds the middle 50% of simulated outcomes. The lighter outer band (P10–P90) captures 80% of all trials—leaving only the worst 10% below and best 10% above.',
+              },
+              {
+                heading: 'Median line & sample trials',
+                body: 'The bold line tracks the median (50th percentile) portfolio each year. Toggle "Show sample trial paths" to see individual bumpy market sequences instead of smooth averages.',
+              },
+              {
+                heading: 'FI Target & survival odds',
+                body: 'The dashed green line marks your FI target. Hover or tap any year along the chart to inspect exact P10, P50, and P90 balances plus the percentage of trials still above $0.',
+              },
+            ],
+          },
+          milestoneCurve: {
+            title: 'Distribution Milestone Curves',
+            subtitle: 'Visualizing the range of possible balances at key ages',
+            items: [
+              {
+                heading: 'What the bell shape shows',
+                body: 'Each curve turns the simulated outcomes at Target Retirement and Horizon Age into a probability shape. Taller regions near the center represent the most likely balances, while lower tails show rarer downside or upside outcomes.',
+              },
+              {
+                heading: 'Why it can look skewed',
+                body: 'Compound returns naturally stretch upside tails further to the right while portfolio balances cannot drop below $0. The curve is anchored directly to your real P10, P25, P50, P75, and P90 values so its shape reflects that asymmetry.',
+              },
+              {
+                heading: 'Reading the shaded bands',
+                body: 'The dark center covers P25–P75 (middle 50%), the lighter band spans P10–P90 (80% of outcomes), rose marks the bottom 10% tail, and green marks the top 10% tail. Hover or tap anywhere along a curve to inspect the exact dollar balance and approximate percentile.',
+              },
+            ],
+          },
+          milestoneTargetRetirement: {
+            title: 'Target Retirement Milestone',
+            subtitle: retirementMilestoneRow
+              ? `Age ${retirementMilestoneRow.age} (${retirementMilestoneRow.year}) · Transition from accumulation to drawdown`
+              : 'Transition from accumulation to retirement drawdown',
+            items: [
+              {
+                heading: 'What this milestone measures',
+                body: retirementMilestoneRow
+                  ? `Snapshots your projected portfolio across all ${monteCarlo.trialCount.toLocaleString()} trials in ${retirementMilestoneRow.year} (Age ${retirementMilestoneRow.age}), right as you reach your target retirement age after pre-retirement savings, investment growth, and early cashflows.`
+                  : 'Snapshots your projected portfolio in the year you reach your target retirement age.',
+              },
+              {
+                heading: 'Why it matters (sequence-of-returns risk)',
+                body: retirementMilestoneRow
+                  ? `Your balance entering retirement determines how well your plan can absorb early market downturns once regular withdrawals begin. Your median entering balance is ${fmt(
+                      isReal ? retirementMilestoneRow.p50Real : retirementMilestoneRow.p50Nominal
+                    )} (with a 10th-percentile downside of ${fmt(
+                      isReal ? retirementMilestoneRow.p10Real : retirementMilestoneRow.p10Nominal
+                    )}).`
+                  : 'Your balance entering retirement determines how well your plan absorbs early market downturns once withdrawals start.',
+              },
+              {
+                heading: 'Funded Odds at Target Retirement',
+                body: retirementMilestoneRow
+                  ? `${retirementMilestoneRow.survivalPct.toFixed(1)}% of simulated trials kept a positive balance through Age ${retirementMilestoneRow.age}. Any shortfall before this age reflects pre-retirement spending or lumpy expenses exceeding savings.`
+                  : 'Percentage of simulated trials that still hold a positive balance when reaching target retirement age.',
+              },
+            ],
+          },
+          milestoneHorizonAge: {
+            title: 'Horizon Age Milestone',
+            subtitle: horizonMilestoneRow
+              ? `Age ${horizonMilestoneRow.age} (${horizonMilestoneRow.year}) · End-of-plan legacy & longevity check`
+              : 'End-of-plan portfolio longevity check',
+            items: [
+              {
+                heading: 'What this milestone measures',
+                body: horizonMilestoneRow
+                  ? `Shows the spread of ending balances in ${horizonMilestoneRow.year} (Age ${horizonMilestoneRow.age}), the final year of your Life Horizon plan after funding all retirement living expenses, infrequent costs, and pension/income offsets.`
+                  : 'Shows the spread of ending balances in the final year of your Life Horizon plan.',
+              },
+              {
+                heading: 'Interpreting the ending range',
+                body: horizonMilestoneRow
+                  ? `Multi-decade compounding creates a wide spread between tough markets (10th Pct: ${fmt(
+                      isReal ? horizonMilestoneRow.p10Real : horizonMilestoneRow.p10Nominal
+                    )}), typical markets (Median: ${fmt(
+                      isReal ? horizonMilestoneRow.p50Real : horizonMilestoneRow.p50Nominal
+                    )}), and strong markets (90th Pct: ${fmt(
+                      isReal ? horizonMilestoneRow.p90Real : horizonMilestoneRow.p90Nominal
+                    )}).`
+                  : 'Shows how multi-decade compounding widens the range between downside, median, and upside ending wealth.',
+              },
+              {
+                heading: 'Funded Odds at Horizon Age',
+                body: horizonMilestoneRow
+                  ? `${horizonMilestoneRow.survivalPct.toFixed(1)}% of trials finished Age ${horizonMilestoneRow.age} above $0—matching your overall Monte Carlo success rate. Anything above $0 here means your portfolio never depleted during your lifetime horizon.`
+                  : 'Percentage of simulated trials that stayed above $0 through your full horizon age.',
+              },
+            ],
+          },
+          percentiles: {
+            title: 'Milestone Distribution Percentiles',
+            subtitle: 'What P10, P25, P50, P75, and P90 mean for your plan',
+            items: [
+              {
+                heading: '10th Pct (Downside)',
+                body: '90% of simulated outcomes ended higher than this value, and only 10% ended lower. Think of it as a stressful market sequence.',
+              },
+              {
+                heading: '25th Pct & 75th Pct',
+                body: 'Together they frame the middle half of outcomes—25% finished below P25, 50% finished between P25 and P75, and 25% finished above P75.',
+              },
+              {
+                heading: 'Median (50th Pct)',
+                body: 'The exact midpoint: half of all simulations finished above this balance and half finished below. Unlike a simple average, the median is not skewed by extreme outlier booms.',
+              },
+              {
+                heading: '90th Pct (Upside)',
+                body: 'Only 10% of simulated outcomes finished higher than this balance—representing unusually favorable multi-decade market returns.',
+              },
+            ],
+          },
+          histKpiSuccess: {
+            title: 'Historical Success Rate',
+            subtitle: `Share of historical market eras funded through Age ${historical.horizonAge}`,
+            items: [
+              {
+                heading: 'What it measures',
+                body: `Replays your plan starting in ${historical.totalCohorts} historical market years from 1928–2024. The percentage shows how many of those eras kept your portfolio above $0 through your Horizon Age (${historical.survivedCount}/${historical.totalCohorts} survived).`,
+              },
+              {
+                heading: 'Comparing to your SWR baseline',
+                body: `The subtitle shows whether your steady-return baseline at ${effectiveAssumptions.safeWithdrawalRatePct}% SWR remains funded over the same horizon, so you can quickly compare steady expectations against real market history.`,
+              },
+            ],
+          },
+          histKpiFiYear: {
+            title: 'Historical FI Year Range (P10–P90)',
+            subtitle: 'When your portfolio reached Financial Independence across history',
+            items: [
+              {
+                heading: 'Range across historical starts',
+                body: `Shows the 10th to 90th percentile calendar year (and ages) when cohorts crossed your FI Target (${fmt(deterministicProjection.fiTargetToday)}). Early years reflect strong bull markets; later years reflect early downturns or high inflation.`,
+              },
+              {
+                heading: 'Why cohorts differ',
+                body: 'Even with identical savings and spending, the sequence of early market returns shifts when your portfolio first crosses the FI threshold.',
+              },
+            ],
+          },
+          histKpiMedian: {
+            title: 'Median Terminal Balance',
+            subtitle: `Middle historical outcome at Horizon Age ${historical.horizonAge}`,
+            items: [
+              {
+                heading: 'Half above, half below',
+                body: 'The median (50th percentile) is the middle ending balance across all tested historical start years—avoiding distortion from extreme historical boom decades.',
+              },
+              {
+                heading: 'P10 and P90 range',
+                body: 'P10 highlights a tough historical outcome (only 10% ended lower), while P90 highlights a strong historical outcome (only 10% ended higher).',
+              },
+            ],
+          },
+          histKpiWorst: {
+            title: 'Worst Case Balance',
+            subtitle: 'Lowest ending outcome across all tested historical eras',
+            items: [
+              {
+                heading: 'Stress-test floor',
+                body: historical.worstCohort
+                  ? `Highlights the ${historical.worstCohort.startYear} cohort—the single hardest historical sequence for your plan.${
+                      !historical.worstCohort.survived && historical.worstCohort.depletionAge !== null
+                        ? ` In that era, the portfolio depleted at Age ${historical.worstCohort.depletionAge}.`
+                        : ' Even in that toughest historical era, your plan remained funded.'
+                    }`
+                  : 'Highlights the single toughest historical sequence tested for your plan.',
+              },
+              {
+                heading: 'Interactive highlight',
+                body: 'Click the balance on this card to jump straight to that worst-case cohort on both the fan chart and distribution curves.',
+              },
+            ],
+          },
+          histChart: {
+            title: 'Rolling Historical Market Cohorts',
+            subtitle: `How to read the ${historical.totalCohorts} historical market paths`,
+            items: [
+              {
+                heading: 'Historical percentile bands',
+                body: 'Each vertical slice shows the spread of portfolio balances across real historical start years (1928–2024). The darker band covers P25–P75 (middle 50%), the lighter band covers P10–P90 (80%), and the solid teal line marks the median.',
+              },
+              {
+                heading: 'Highlighting a specific era',
+                body: 'Use the crisis buttons above the chart (like 1929, 1966, or 2008) or click any row in the cohorts table below to trace that exact historical path against the overall envelope.',
+              },
+              {
+                heading: 'Include recent cohorts (wrap)',
+                body: 'When checked, recent start years (such as 2000 or 2010) continue past 2024 by wrapping back into 1928 so they still run for your full horizon span. Uncheck it to inspect only uninterrupted sequential periods.',
+              },
+            ],
+          },
+        };
+        const content = topics[activeInfoTopic];
+
+        return (
+          <div
+            className={MODAL_BACKDROP}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modeling-info-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveInfoTopic(null);
+            }}
+          >
+            <div className={`${MODAL_PANEL_BASE} max-w-lg`}>
+              <div className={MODAL_HEADER}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className={MODAL_ICON_BLUE}>
+                    <Info className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 id="modeling-info-modal-title" className={MODAL_TITLE}>
+                      {content.title}
+                    </h3>
+                    <p className={MODAL_SUBTITLE}>{content.subtitle}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic(null)}
+                  aria-label="Close explanation"
+                  className={MODAL_CLOSE_BTN}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
+                {content.items.map((item) => (
+                  <div
+                    key={item.heading}
+                    className="bg-slate-50/70 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1"
+                  >
+                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                      {item.heading}
+                    </h4>
+                    <p>{item.body}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className={MODAL_FOOTER}>
+                <span />
+                <button
+                  type="button"
+                  onClick={() => setActiveInfoTopic(null)}
+                  className={MODAL_PRIMARY_BTN}
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
