@@ -1,0 +1,1155 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  Calculator,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ExternalLink,
+  HelpCircle,
+  Info,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import {
+  FireEmploymentIncomeItem,
+  FirePensionPlan,
+  FirePerson,
+} from '../types/fire';
+import {
+  calculateStatutoryCpp,
+  compareCppStartAges,
+  CPP_2026_AYMPE,
+  CPP_2026_YAMPE,
+  CPP_2026_YMPE,
+  CppEarningsBasis,
+  generateDefaultCareerEarnings,
+} from '../utils/cppCalculator';
+import { formatCurrency } from '../utils/defaults';
+import { calculateAgeFromBirthYear } from '../utils/fireIncomeWorksheet';
+
+interface CppCalculatorModalProps {
+  open: boolean;
+  currency: string;
+  adults: FirePerson[];
+  pensions: FirePensionPlan[];
+  employmentItems: FireEmploymentIncomeItem[];
+  targetRetirementAge: number;
+  initialPersonId?: string | null;
+  onClose: () => void;
+  onApplyToPension: (
+    personId: string,
+    cppAnnualAmount: number,
+    cppStartAge: number
+  ) => void;
+}
+
+export function CppCalculatorModal({
+  open,
+  currency,
+  adults,
+  pensions,
+  employmentItems,
+  targetRetirementAge,
+  initialPersonId,
+  onClose,
+  onApplyToPension,
+}: CppCalculatorModalProps) {
+  const currentYear = new Date().getFullYear();
+
+  const [selectedPersonId, setSelectedPersonId] = useState<string>('');
+  const [workStartAge, setWorkStartAge] = useState<number>(22);
+  const [stopWorkingAge, setStopWorkingAge] = useState<number>(45);
+  const [typicalAnnualEarnings, setTypicalAnnualEarnings] = useState<number>(CPP_2026_YMPE);
+  const [childRearingYears, setChildRearingYears] = useState<number>(0);
+  const [cppStartAge, setCppStartAge] = useState<number>(60);
+  const [earningsBasis, setEarningsBasis] = useState<CppEarningsBasis>('todays_dollars');
+  const [earningsByYear, setEarningsByYear] = useState<Record<number, number>>({});
+  const [showSchedule, setShowSchedule] = useState<boolean>(false);
+  const [showInfo, setShowInfo] = useState<boolean>(false);
+  const [showAcronyms, setShowAcronyms] = useState<boolean>(false);
+
+  // Draft strings allow free keyboard editing (clearing / multi-digit typing) before clamping on blur
+  const [workStartInput, setWorkStartInput] = useState<string>('22');
+  const [stopWorkingInput, setStopWorkingInput] = useState<string>('45');
+  const [earningsInput, setEarningsInput] = useState<string>(String(CPP_2026_YMPE));
+  const [childRearingInput, setChildRearingInput] = useState<string>('0');
+
+  const activePerson = useMemo(
+    () => adults.find((a) => a.id === selectedPersonId) ?? adults[0] ?? null,
+    [adults, selectedPersonId]
+  );
+
+  // Seed inputs when opening or switching person
+  const seedForPerson = (person: FirePerson) => {
+    const plan = pensions.find((p) => p.personId === person.id);
+    const personEmployment = employmentItems.filter((e) => e.personId === person.id);
+    const activeStreams = personEmployment.filter(
+      (e) =>
+        (e.startYear == null || currentYear >= e.startYear) &&
+        (e.endYear == null || currentYear <= e.endYear)
+    );
+    const totalEmpIncome = activeStreams.reduce(
+      (sum, e) => sum + Math.max(0, e.annualAmount),
+      0
+    );
+    const maxEndYear = personEmployment.reduce<number | null>((maxY, e) => {
+      if (e.endYear == null) return maxY;
+      return maxY === null ? e.endYear : Math.max(maxY, e.endYear);
+    }, null);
+
+    const inferredStopAge =
+      maxEndYear != null
+        ? Math.min(70, Math.max(20, Math.round(maxEndYear - person.birthYear)))
+        : Math.min(70, Math.max(25, Math.round(targetRetirementAge)));
+
+    const inferredStartAge = 22;
+    const inferredEarnings =
+      totalEmpIncome > 0 ? Math.round(totalEmpIncome) : CPP_2026_YMPE;
+    const inferredCppStart =
+      plan && plan.cppStartAge >= 60 && plan.cppStartAge <= 70
+        ? Math.round(plan.cppStartAge)
+        : 60;
+
+    setWorkStartAge(inferredStartAge);
+    setStopWorkingAge(inferredStopAge);
+    setTypicalAnnualEarnings(inferredEarnings);
+    setChildRearingYears(0);
+    setWorkStartInput(String(inferredStartAge));
+    setStopWorkingInput(String(inferredStopAge));
+    setEarningsInput(String(inferredEarnings));
+    setChildRearingInput('0');
+    setCppStartAge(inferredCppStart);
+    setEarningsBasis('todays_dollars');
+    setEarningsByYear(
+      generateDefaultCareerEarnings({
+        birthYear: person.birthYear,
+        workStartAge: inferredStartAge,
+        stopWorkingAge: inferredStopAge,
+        annualEarnings: inferredEarnings,
+      })
+    );
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    setShowInfo(false);
+    setShowAcronyms(false);
+    const target =
+      (initialPersonId && adults.find((a) => a.id === initialPersonId)) ?? adults[0];
+    if (!target) return;
+    setSelectedPersonId(target.id);
+    seedForPerson(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialPersonId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (showAcronyms) {
+          setShowAcronyms(false);
+        } else if (showInfo) {
+          setShowInfo(false);
+        } else {
+          onClose();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [open, onClose, showInfo, showAcronyms]);
+
+  const handlePersonChange = (personId: string) => {
+    setSelectedPersonId(personId);
+    const found = adults.find((a) => a.id === personId);
+    if (found) seedForPerson(found);
+  };
+
+  const applyCareerPattern = (
+    nextParams: {
+      startAge?: number;
+      stopAge?: number;
+      earnings?: number;
+    },
+    syncDraftInputs = false
+  ) => {
+    if (!activePerson) return;
+    const nextStart = nextParams.startAge ?? workStartAge;
+    const nextStop = nextParams.stopAge ?? stopWorkingAge;
+    const nextEarn = nextParams.earnings ?? typicalAnnualEarnings;
+    setWorkStartAge(nextStart);
+    setStopWorkingAge(nextStop);
+    setTypicalAnnualEarnings(nextEarn);
+    if (syncDraftInputs) {
+      if (nextParams.startAge !== undefined) setWorkStartInput(String(nextStart));
+      if (nextParams.stopAge !== undefined) setStopWorkingInput(String(nextStop));
+      if (nextParams.earnings !== undefined) setEarningsInput(String(nextEarn));
+    }
+    setEarningsByYear(
+      generateDefaultCareerEarnings({
+        birthYear: activePerson.birthYear,
+        workStartAge: nextStart,
+        stopWorkingAge: nextStop,
+        annualEarnings: nextEarn,
+      })
+    );
+  };
+
+  const commitWorkStartInput = () => {
+    const trimmed = workStartInput.trim();
+    if (trimmed === '') {
+      setWorkStartInput(String(workStartAge));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setWorkStartInput(String(workStartAge));
+      return;
+    }
+    const clampedStart = Math.min(65, Math.max(18, Math.round(parsed)));
+    const adjustedStop = Math.max(clampedStart, stopWorkingAge);
+    setWorkStartInput(String(clampedStart));
+    if (adjustedStop !== stopWorkingAge) {
+      setStopWorkingInput(String(adjustedStop));
+    }
+    applyCareerPattern({ startAge: clampedStart, stopAge: adjustedStop });
+  };
+
+  const commitStopWorkingInput = () => {
+    const trimmed = stopWorkingInput.trim();
+    if (trimmed === '') {
+      setStopWorkingInput(String(stopWorkingAge));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setStopWorkingInput(String(stopWorkingAge));
+      return;
+    }
+    const clampedStop = Math.min(70, Math.max(workStartAge, Math.round(parsed)));
+    setStopWorkingInput(String(clampedStop));
+    applyCareerPattern({ stopAge: clampedStop });
+  };
+
+  const commitEarningsInput = () => {
+    const trimmed = earningsInput.trim();
+    if (trimmed === '') {
+      setEarningsInput(String(typicalAnnualEarnings));
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setEarningsInput(String(typicalAnnualEarnings));
+      return;
+    }
+    const clean = Math.max(0, Math.round(parsed));
+    setEarningsInput(String(clean));
+    applyCareerPattern({ earnings: clean });
+  };
+
+  const commitChildRearingInput = () => {
+    const trimmed = childRearingInput.trim();
+    if (trimmed === '') {
+      setChildRearingYears(0);
+      setChildRearingInput('0');
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setChildRearingInput(String(childRearingYears));
+      return;
+    }
+    const clean = Math.min(25, Math.max(0, Math.round(parsed)));
+    setChildRearingYears(clean);
+    setChildRearingInput(String(clean));
+  };
+
+  const result = useMemo(() => {
+    if (!activePerson) return null;
+    return calculateStatutoryCpp({
+      birthYear: activePerson.birthYear,
+      cppStartAge,
+      childRearingYears,
+      earningsBasis,
+      earningsByYear,
+    });
+  }, [activePerson, childRearingYears, cppStartAge, earningsBasis, earningsByYear]);
+
+  const ageComparison = useMemo(() => {
+    if (!activePerson) return [];
+    return compareCppStartAges({
+      birthYear: activePerson.birthYear,
+      childRearingYears,
+      earningsBasis,
+      earningsByYear,
+    });
+  }, [activePerson, childRearingYears, earningsBasis, earningsByYear]);
+
+  if (!open || !activePerson || !result) return null;
+
+  const fmtWhole = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
+  const fmtMonthly = (n: number) =>
+    new Intl.NumberFormat('en-CA', {
+      style: 'currency',
+      currency: currency || 'CAD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n);
+
+  const currentAge = calculateAgeFromBirthYear(activePerson.birthYear, currentYear);
+  const displayName =
+    activePerson.name ||
+    (activePerson.role === 'primary' ? 'Primary Planner' : 'Spouse / Partner');
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cpp-calculator-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="relative w-full max-w-3xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+        {/* Header */}
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+              <Calculator className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="cpp-calculator-modal-title"
+                className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+              >
+                Early Retiree CPP Calculator
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                Canada Pension Plan Act · 2026 Dollars (YMPE {fmtWhole(CPP_2026_YMPE)} · YAMPE{' '}
+                {fmtWhole(CPP_2026_YAMPE)} · AYMPE {fmtWhole(CPP_2026_AYMPE)})
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setShowAcronyms(false);
+                setShowInfo((prev) => !prev);
+              }}
+              aria-expanded={showInfo}
+              aria-controls="cpp-methodology-popout"
+              aria-label="How the CPP calculation works"
+              className={`min-h-[32px] px-2.5 py-1 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                showInfo
+                  ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                  : 'bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+              }`}
+            >
+              <Info className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">How it works</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close CPP calculator"
+              className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Methodology & Sources Popout */}
+        {showInfo && (
+          <>
+            <div
+              className="fixed inset-0 z-20"
+              aria-hidden="true"
+              onClick={() => setShowInfo(false)}
+            />
+            <div
+              id="cpp-methodology-popout"
+              role="region"
+              aria-label="CPP calculation methodology, definitions, sources, and caveats"
+              className="absolute right-3 left-3 sm:left-auto sm:w-[36rem] top-[3.75rem] z-30 max-h-[calc(100%-4.5rem)] flex flex-col bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                  CPP Methodology, Terms &amp; Caveats
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowInfo(false)}
+                  aria-label="Close methodology popout"
+                  className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-4 text-xs leading-relaxed text-slate-700 dark:text-slate-300 thin-scrollbar">
+                {/* How the Statutory Calculation Works */}
+                <section className="space-y-1.5">
+                  <h3 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    How the Statutory Calculation Works
+                  </h3>
+                  <ol className="list-decimal pl-4 space-y-1.5">
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        Base CPP (25% replacement, up to ~{fmtMonthly((0.25 * CPP_2026_AYMPE) / 12)}/mo at 65):
+                      </strong>{' '}
+                      Your contributory period runs from age <span className="font-mono tabular-nums">18</span> (or 1966) until the month you start CPP, capped at age <span className="font-mono tabular-nums">65</span> (max <span className="font-mono tabular-nums">564</span> months, minimum floor <span className="font-mono tabular-nums">120</span> months). Child-rearing years (<span className="font-mono tabular-nums">CRDO</span>) are dropped first, followed by a general <span className="font-mono tabular-nums">17%</span> dropout of the lowest remaining pre-65 months. Any working years from ages <span className="font-mono tabular-nums">65–69</span> substitute out lower kept pre-65 months if they raise your average.
+                    </li>
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        Why early retirement reduces Base CPP:
+                      </strong>{' '}
+                      Zero-earning years between stopping work and starting CPP (up to age <span className="font-mono tabular-nums">65</span>) remain in your contributory period. Once the <span className="font-mono tabular-nums">17%</span> dropout (~<span className="font-mono tabular-nums">7–8</span> years) is exhausted, additional zero years dilute your lifetime Tier 1 average. Waiting from <span className="font-mono tabular-nums">65</span> to <span className="font-mono tabular-nums">70</span> does not add zero-year penalties.
+                    </li>
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        First Additional CPP (+8.333%, 2019+):
+                      </strong>{' '}
+                      Phased in from <span className="font-mono tabular-nums">15%</span> (2019) to <span className="font-mono tabular-nums">100%</span> (2023+). Unlike Base CPP, there is no <span className="font-mono tabular-nums">17%</span> dropout: your best <span className="font-mono tabular-nums">480</span> weighted months (<span className="font-mono tabular-nums">40</span> years) are divided by a fixed <span className="font-mono tabular-nums">480</span>-month denominator, so retiring before <span className="font-mono tabular-nums">40</span> post-2019 years yields a proportional credit.
+                    </li>
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        Second Additional CPP / CPP2 (33.333% on YMPE–YAMPE, 2024+):
+                      </strong>{' '}
+                      Applies only to earnings above YMPE up to YAMPE from 2024 onward, also divided by a fixed <span className="font-mono tabular-nums">480</span>-month denominator.
+                    </li>
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        Start-age actuarial adjustment:
+                      </strong>{' '}
+                      The combined unreduced pension is permanently adjusted by <span className="font-mono tabular-nums">-0.6%</span> per month before age <span className="font-mono tabular-nums">65</span> (down to <span className="font-mono tabular-nums">-36.0%</span> at <span className="font-mono tabular-nums">60</span>) or <span className="font-mono tabular-nums">+0.7%</span> per month after age <span className="font-mono tabular-nums">65</span> (up to <span className="font-mono tabular-nums">+42.0%</span> at <span className="font-mono tabular-nums">70</span>).
+                    </li>
+                    <li>
+                      <strong className="text-slate-900 dark:text-slate-100">
+                        Today&apos;s $ vs. Historical $:
+                      </strong>{' '}
+                      Today&apos;s Dollars divides all years by 2026 ceilings (<span className="font-mono tabular-nums">{fmtWhole(CPP_2026_YMPE)} / {fmtWhole(CPP_2026_YAMPE)}</span>) to keep constant-dollar ratios accurate. Historical $ compares 1966–2026 entries against each year&apos;s statutory YMPE/YAMPE for exact T4 or Service Canada figures.
+                    </li>
+                  </ol>
+                </section>
+
+                {/* Caveats */}
+                <section className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <h3 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    Caveats &amp; Simplifications
+                  </h3>
+                  <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
+                    <li>
+                      <strong className="text-slate-800 dark:text-slate-200">Constant 2026 purchasing power:</strong> Future YMPE/YAMPE ceilings are held constant in 2026 dollars; actual statutory payouts adjust with average wage growth before claiming and CPI inflation afterward.
+                    </li>
+                    <li>
+                      <strong className="text-slate-800 dark:text-slate-200">Whole-year modeling:</strong> Calculations run in full calendar years (<span className="font-mono tabular-nums">12</span>-month blocks) rather than exact birth month and retirement month, which can shift real dropout counts by <span className="font-mono tabular-nums">1–11</span> months.
+                    </li>
+                    <li>
+                      <strong className="text-slate-800 dark:text-slate-200">Child-rearing dropout approximation:</strong> Child-Rearing Yrs removes your lowest pre-65 Base years; Service Canada applies CRDO strictly to months caring for a child under age <span className="font-mono tabular-nums">7</span> (and drop-in credits on enhanced tiers).
+                    </li>
+                    <li>
+                      <strong className="text-slate-800 dark:text-slate-200">Excluded provisions:</strong> Does not model Post-Retirement Benefits (<span className="font-mono tabular-nums">PRB</span>) from working while receiving CPP, CPP Disability exclusions, Quebec Pension Plan (<span className="font-mono tabular-nums">QPP</span>) splits, credit splitting, or survivor/death benefits.
+                    </li>
+                    <li>
+                      <strong className="text-slate-800 dark:text-slate-200">Nominal breakeven ages:</strong> Breakeven ages compare cumulative pre-tax payouts at a <span className="font-mono tabular-nums">0%</span> discount rate, without investment opportunity cost or GIS/OAS clawback effects.
+                    </li>
+                  </ul>
+                </section>
+
+                {/* Sources */}
+                <section className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <h3 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    Official Sources &amp; Legislation
+                  </h3>
+                  <ul className="space-y-1">
+                    <li>
+                      <a
+                        href="https://laws-lois.justice.gc.ca/eng/acts/c-8/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <span>Canada Pension Plan Act (R.S.C., 1985, c. C-8) — ss. 46, 48, 49, 56</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="https://www.canada.ca/en/services/benefits/publicpensions/cpp/cpp-enhancement.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <span>Service Canada — CPP Enhancement (First Additional &amp; CPP2)</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <span>CRA — Historical YMPE, YAMPE &amp; YBE Tables</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    </li>
+                    <li>
+                      <a
+                        href="https://www.canada.ca/en/services/benefits/publicpensions/cpp.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-blue-600 dark:text-blue-400 hover:underline"
+                      >
+                        <span>Service Canada — CPP Retirement Pension Overview</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                      </a>
+                    </li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Acronyms Popout (triggered from ? button next to inputs) */}
+        {showAcronyms && (
+          <>
+            <div
+              className="fixed inset-0 z-20"
+              aria-hidden="true"
+              onClick={() => setShowAcronyms(false)}
+            />
+            <div
+              id="cpp-acronyms-popout"
+              role="region"
+              aria-label="CPP acronym definitions"
+              className="absolute right-3 left-3 sm:left-auto sm:w-[32rem] top-[7.75rem] z-30 max-h-[calc(100%-8.5rem)] flex flex-col bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden"
+            >
+              <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                <span className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                  CPP Key Terms &amp; Acronyms
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAcronyms(false)}
+                  aria-label="Close acronyms popout"
+                  className="min-w-[28px] min-h-[28px] flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="p-4 overflow-y-auto space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300 thin-scrollbar">
+                <div>
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    YMPE — Year&apos;s Maximum Pensionable Earnings
+                  </p>
+                  <p className="mt-0.5">
+                    The primary annual earnings ceiling (<span className="font-mono tabular-nums">{fmtWhole(CPP_2026_YMPE)}</span> in 2026) used to calculate Base CPP and First Additional CPP. Earnings between the basic exemption and YMPE determine your <span className="font-mono tabular-nums">0%–100%</span> Tier 1 earnings ratio each year.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    YAMPE — Year&apos;s Additional Maximum Pensionable Earnings
+                  </p>
+                  <p className="mt-0.5">
+                    The second earnings ceiling introduced in 2024 for CPP Enhancement Phase 2 (<span className="font-mono tabular-nums">{fmtWhole(CPP_2026_YAMPE)}</span> in 2026, ~<span className="font-mono tabular-nums">14%</span> above YMPE; previously <span className="font-mono tabular-nums">$73,200</span> in 2024 and <span className="font-mono tabular-nums">$81,200</span> in 2025). Earnings between YMPE and YAMPE fund extra <span className="font-semibold text-slate-900 dark:text-slate-100">CPP2</span> benefits.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    AYMPE — Average YMPE
+                  </p>
+                  <p className="mt-0.5">
+                    The 5-year average of YMPE ending in your CPP start year (<span className="font-mono tabular-nums">{fmtWhole(CPP_2026_AYMPE)}</span> in 2026, averaging 2022–2026). Statutory benefit formulas multiply your career earnings ratio by AYMPE rather than a single year&apos;s cap.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    YBE — Year&apos;s Basic Exemption
+                  </p>
+                  <p className="mt-0.5">
+                    The minimum earnings threshold (<span className="font-mono tabular-nums">$3,500</span> per year) below which no CPP contributions are deducted and no pensionable credit accrues.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    CRDO — Child-Rearing Dropout
+                  </p>
+                  <p className="mt-0.5">
+                    A Base CPP provision (<span className="font-mono tabular-nums">s. 49(d)</span>) that removes low- or zero-earning years spent caring for a child under age <span className="font-mono tabular-nums">7</span> so they do not lower your Base average.
+                  </p>
+                </div>
+
+                <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100">
+                    CPP2 — Second Additional CPP
+                  </p>
+                  <p className="mt-0.5">
+                    The enhanced CPP tier launched in 2024 that replaces <span className="font-mono tabular-nums">33.33%</span> of eligible earnings between YMPE and YAMPE over a 480-month career horizon.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
+          {/* Person + Input Basis Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {adults.length > 1 ? (
+              <div className="flex items-center gap-2">
+                <label
+                  htmlFor="cpp-calc-person"
+                  className="text-xs font-medium text-slate-600 dark:text-slate-400"
+                >
+                  Person:
+                </label>
+                <select
+                  id="cpp-calc-person"
+                  value={activePerson.id}
+                  onChange={(e) => handlePersonChange(e.target.value)}
+                  className="min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                >
+                  {adults.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name || (p.role === 'primary' ? 'Primary Planner' : 'Spouse / Partner')}{' '}
+                      (Age {calculateAgeFromBirthYear(p.birthYear, currentYear)})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
+                {displayName} · Born {activePerson.birthYear} (Age {currentAge} in {currentYear})
+              </p>
+            )}
+
+            <div
+              role="group"
+              aria-label="Earnings input basis"
+              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg"
+            >
+              <button
+                type="button"
+                onClick={() => setEarningsBasis('todays_dollars')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  earningsBasis === 'todays_dollars'
+                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Today&apos;s Dollars
+              </button>
+              <button
+                type="button"
+                onClick={() => setEarningsBasis('historical_dollars')}
+                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                  earningsBasis === 'historical_dollars'
+                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                }`}
+              >
+                Historical $ (T4 / Service Canada)
+              </button>
+            </div>
+          </div>
+
+          {/* Career & Retirement Inputs */}
+          <div className="bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Career &amp; Retirement Inputs
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowInfo(false);
+                    setShowAcronyms((prev) => !prev);
+                  }}
+                  aria-expanded={showAcronyms}
+                  aria-controls="cpp-acronyms-popout"
+                  aria-label="Explain CPP acronyms (YMPE, YAMPE, AYMPE, YBE, CRDO)"
+                  title="What YMPE, YAMPE, AYMPE, YBE, and CRDO mean"
+                  className={`w-6 h-6 inline-flex items-center justify-center rounded-full border transition-colors cursor-pointer shrink-0 ${
+                    showAcronyms
+                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                      : 'bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <HelpCircle className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => seedForPerson(activePerson)}
+                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Reset from profile</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              <div>
+                <label
+                  htmlFor="cpp-work-start-age"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Start Working Age
+                </label>
+                <input
+                  id="cpp-work-start-age"
+                  type="number"
+                  min={18}
+                  max={65}
+                  value={workStartInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setWorkStartInput(raw);
+                    if (raw.trim() === '') return;
+                    const v = Number(raw);
+                    if (Number.isFinite(v) && v >= 18 && v <= 65) {
+                      const nextStart = Math.round(v);
+                      const nextStop = Math.max(nextStart, stopWorkingAge);
+                      if (nextStop !== stopWorkingAge) {
+                        setStopWorkingInput(String(nextStop));
+                      }
+                      applyCareerPattern({
+                        startAge: nextStart,
+                        stopAge: nextStop,
+                      });
+                    }
+                  }}
+                  onBlur={commitWorkStartInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="cpp-stop-working-age"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Stop Working Age
+                </label>
+                <input
+                  id="cpp-stop-working-age"
+                  type="number"
+                  min={workStartAge}
+                  max={70}
+                  value={stopWorkingInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setStopWorkingInput(raw);
+                    if (raw.trim() === '') return;
+                    const v = Number(raw);
+                    if (Number.isFinite(v) && v >= workStartAge && v <= 70) {
+                      applyCareerPattern({
+                        stopAge: Math.round(v),
+                      });
+                    }
+                  }}
+                  onBlur={commitStopWorkingInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+
+              <div className="col-span-2 sm:col-span-1">
+                <label
+                  htmlFor="cpp-avg-salary"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Avg Career Salary
+                </label>
+                <input
+                  id="cpp-avg-salary"
+                  type="number"
+                  min={0}
+                  step={500}
+                  value={earningsInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setEarningsInput(raw);
+                    if (raw.trim() === '') return;
+                    const v = Number(raw);
+                    if (Number.isFinite(v) && v >= 0) {
+                      applyCareerPattern({ earnings: Math.round(v) });
+                    }
+                  }}
+                  onBlur={commitEarningsInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="cpp-crdo-years"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Child-Rearing Yrs
+                </label>
+                <input
+                  id="cpp-crdo-years"
+                  type="number"
+                  min={0}
+                  max={25}
+                  value={childRearingInput}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setChildRearingInput(raw);
+                    if (raw.trim() === '') return;
+                    const v = Number(raw);
+                    if (Number.isFinite(v) && v >= 0 && v <= 25) {
+                      setChildRearingYears(Math.round(v));
+                    }
+                  }}
+                  onBlur={commitChildRearingInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  title="Low/zero-earning years while raising a child under age 7 (dropped under CPP Act s. 49(d))"
+                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="cpp-claim-age"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  CPP Start Age
+                </label>
+                <select
+                  id="cpp-claim-age"
+                  aria-label="CPP Start Age"
+                  value={cppStartAge}
+                  onChange={(e) => setCppStartAge(Number(e.target.value))}
+                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                >
+                  {Array.from({ length: 11 }, (_, idx) => 60 + idx).map((age) => (
+                    <option key={age} value={age}>
+                      Age {age} ({activePerson.birthYear + age})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span className="text-slate-500 dark:text-slate-400">Quick salary fill:</span>
+              {[
+                { label: '50% YMPE', val: Math.round(CPP_2026_YMPE * 0.5) },
+                { label: `YMPE (${fmtWhole(CPP_2026_YMPE)})`, val: CPP_2026_YMPE },
+                { label: `YAMPE (${fmtWhole(CPP_2026_YAMPE)})`, val: CPP_2026_YAMPE },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => applyCareerPattern({ earnings: preset.val }, true)}
+                  className={`px-2 py-0.5 rounded-md border transition-colors cursor-pointer font-mono tabular-nums ${
+                    typicalAnnualEarnings === preset.val
+                      ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300'
+                      : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Primary Statutory Output Summary */}
+          <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-slate-800">
+              <div className="px-4 py-3 space-y-0.5">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Estimated CPP · Age {result.cppStartAge} ({result.startYear})
+                </p>
+                <p className="font-mono tabular-nums font-bold text-xl text-blue-600 dark:text-blue-400">
+                  {fmtWhole(result.adjustedAnnual)}
+                  <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                    /yr
+                  </span>
+                </p>
+                <p className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  {fmtMonthly(result.adjustedMonthly)}/mo · {result.pctOfMaxForAge.toFixed(1)}% of max
+                </p>
+              </div>
+
+              <div className="px-4 py-3 space-y-1 text-[11px] font-mono tabular-nums">
+                <p className="font-sans text-slate-500 dark:text-slate-400">
+                  Statutory Components (pre-adjustment)
+                </p>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">Base CPP (25%)</span>
+                  <span>{fmtMonthly(result.baseMonthlyBeforeAdj)}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">1st Add. (+8.33%)</span>
+                  <span>{fmtMonthly(result.firstAdditionalMonthlyBeforeAdj)}</span>
+                </div>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">CPP2 (2024+ YAMPE)</span>
+                  <span>{fmtMonthly(result.secondAdditionalMonthlyBeforeAdj)}</span>
+                </div>
+              </div>
+
+              <div className="px-4 py-3 space-y-1 text-[11px] font-mono tabular-nums">
+                <p className="font-sans text-slate-500 dark:text-slate-400">
+                  Early-Retiree Rules Applied
+                </p>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">Base period (18–{Math.min(65, result.cppStartAge)})</span>
+                  <span>{result.totalContributoryMonthsBase} mos</span>
+                </div>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">17% + CRDO dropped</span>
+                  <span>
+                    {result.generalDropoutMonths + result.childRearingMonthsDropped} mos
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2 text-slate-700 dark:text-slate-200">
+                  <span className="font-sans">
+                    {result.actuarialAdjustmentPct < 0
+                      ? 'Early penalty (-0.6%/mo)'
+                      : result.actuarialAdjustmentPct > 0
+                      ? 'Delay bonus (+0.7%/mo)'
+                      : 'Standard age 65'}
+                  </span>
+                  <span
+                    className={
+                      result.actuarialAdjustmentPct < 0
+                        ? 'text-amber-700 dark:text-amber-400 font-semibold'
+                        : result.actuarialAdjustmentPct > 0
+                        ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
+                        : ''
+                    }
+                  >
+                    {result.actuarialAdjustmentPct > 0 ? '+' : ''}
+                    {result.actuarialAdjustmentPct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Start Age 60–70 Comparison */}
+          <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
+                Claim Age Comparison (60–70)
+              </span>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Click any age to select · Zero years after stopping work affect ages 60–65 Base ratio
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[11px] font-mono tabular-nums">
+                <thead className="bg-slate-50/70 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="text-left font-medium px-3 py-1.5">Age (Year)</th>
+                    <th className="text-right font-medium px-3 py-1.5">Adj %</th>
+                    <th className="text-right font-medium px-3 py-1.5">Monthly</th>
+                    <th className="text-right font-medium px-3 py-1.5">Annual</th>
+                    <th className="text-right font-medium px-3 py-1.5">Breakeven vs 60</th>
+                    <th className="text-right font-medium px-3 py-1.5">Breakeven vs 65</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {ageComparison.map((row) => {
+                    const isSelected = row.age === cppStartAge;
+                    const isKeyAge = row.age === 60 || row.age === 65 || row.age === 70;
+                    return (
+                      <tr
+                        key={row.age}
+                        onClick={() => setCppStartAge(row.age)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-blue-50/80 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 font-semibold'
+                            : isKeyAge
+                            ? 'hover:bg-slate-50 dark:hover:bg-slate-800/40 text-slate-900 dark:text-slate-100'
+                            : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <td className="px-3 py-1.5 text-left">
+                          Age {row.age} ({row.year})
+                        </td>
+                        <td className="px-3 py-1.5 text-right">
+                          {row.actuarialAdjustmentPct > 0 ? '+' : ''}
+                          {row.actuarialAdjustmentPct.toFixed(1)}%
+                        </td>
+                        <td className="px-3 py-1.5 text-right">{fmtMonthly(row.monthly)}</td>
+                        <td className="px-3 py-1.5 text-right">{fmtWhole(row.annual)}</td>
+                        <td className="px-3 py-1.5 text-right text-slate-500 dark:text-slate-400">
+                          {row.breakevenVs60Age !== null ? `Age ${row.breakevenVs60Age}` : '—'}
+                        </td>
+                        <td className="px-3 py-1.5 text-right text-slate-500 dark:text-slate-400">
+                          {row.breakevenVs65Age !== null ? `Age ${row.breakevenVs65Age}` : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Collapsible Year-by-Year Earnings Table */}
+          <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setShowSchedule((v) => !v)}
+              aria-expanded={showSchedule}
+              className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                {showSchedule ? (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                )}
+                <span>Year-by-Year Contributory Schedule ({result.yearEvaluations.length} yrs)</span>
+              </span>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {result.workingYearsCount} working · {result.zeroYearsBeforeStart} zero yrs
+              </span>
+            </button>
+
+            {showSchedule && (
+              <div className="border-t border-slate-200 dark:border-slate-800 max-h-64 overflow-y-auto thin-scrollbar">
+                <table className="w-full text-[11px] font-mono tabular-nums">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                    <tr>
+                      <th className="text-left font-medium px-3 py-1.5">Year · Age</th>
+                      <th className="text-right font-medium px-3 py-1.5">Earnings</th>
+                      <th className="text-right font-medium px-3 py-1.5">YMPE</th>
+                      <th className="text-right font-medium px-3 py-1.5">Tier 1 %</th>
+                      <th className="text-right font-medium px-3 py-1.5">CPP2</th>
+                      <th className="text-right font-medium px-3 py-1.5">Base CPP</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {result.yearEvaluations.map((ev) => (
+                      <tr key={ev.year} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/25">
+                        <td className="px-3 py-1 text-slate-700 dark:text-slate-200">
+                          {ev.year} · Age {ev.age}
+                        </td>
+                        <td className="px-3 py-1 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            step={500}
+                            aria-label={`Earnings for ${ev.year}`}
+                            value={ev.earnings}
+                            onChange={(e) => {
+                              const v = Number(e.target.value);
+                              setEarningsByYear((prev) => ({
+                                ...prev,
+                                [ev.year]: Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0,
+                              }));
+                            }}
+                            className="w-24 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-right text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-600/40"
+                          />
+                        </td>
+                        <td className="px-3 py-1 text-right text-slate-500 dark:text-slate-400">
+                          {fmtWhole(ev.ympe)}
+                        </td>
+                        <td className="px-3 py-1 text-right text-slate-700 dark:text-slate-200">
+                          {(ev.tier1Ratio * 100).toFixed(0)}%
+                        </td>
+                        <td className="px-3 py-1 text-right text-slate-500 dark:text-slate-400">
+                          {ev.tier2Ratio > 0 ? `+${(ev.tier2Ratio * 100).toFixed(1)}%` : '—'}
+                        </td>
+                        <td
+                          className={`px-3 py-1 text-right font-sans ${
+                            ev.isPost65
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : ev.isDroppedBase
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-emerald-700 dark:text-emerald-400'
+                          }`}
+                        >
+                          {ev.isPost65
+                            ? ev.isDroppedBase
+                              ? 'Post-65 excl.'
+                              : 'Substituted'
+                            : ev.isDroppedBase
+                            ? 'Dropped (17%/CRDO)'
+                            : 'Counted'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Estimates exclude post-retirement benefits (PRB) &amp; disability credits. Verify exact contributions via Service Canada.
+          </p>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onApplyToPension(
+                  activePerson.id,
+                  Math.round(result.adjustedAnnual),
+                  result.cppStartAge
+                );
+                onClose();
+              }}
+              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+            >
+              <Check className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Apply {fmtWhole(result.adjustedAnnual)}/yr at Age {result.cppStartAge}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

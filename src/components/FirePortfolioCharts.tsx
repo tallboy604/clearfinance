@@ -1,0 +1,578 @@
+import React, { useMemo, useState } from 'react';
+import { Globe, Layers } from 'lucide-react';
+import { FireAssetClass } from '../types/fire';
+import { getCurrencySymbol } from '../utils/chartHelpers';
+import { formatCurrency } from '../utils/defaults';
+import {
+  STANDARD_ASSET_CLASSES,
+  STANDARD_GEOGRAPHIES,
+  UNALLOCATED_ASSET_CLASS_COLOR,
+  UNSPECIFIED_GEOGRAPHY_COLOR,
+} from '../utils/fireDefaults';
+import {
+  PortfolioValuationPoint,
+  UNALLOCATED_ASSET_CLASS_ID,
+  UNSPECIFIED_GEOGRAPHY_ID,
+} from '../utils/firePortfolio';
+
+const INSTITUTION_COLORS = [
+  '#2563EB',
+  '#059669',
+  '#7C3AED',
+  '#D97706',
+  '#0891B2',
+  '#DC2626',
+  '#4F46E5',
+  '#DB2777',
+];
+
+function formatPointLabel(point: PortfolioValuationPoint, granularity: 'annual' | 'all'): string {
+  if (granularity === 'annual') return String(point.year);
+  return point.date;
+}
+
+interface AssetClassRatioChartProps {
+  points: PortfolioValuationPoint[];
+  assetClasses?: ReadonlyArray<FireAssetClass>;
+  granularity: 'annual' | 'all';
+  currency: string;
+  mode?: 'assetClass' | 'geography';
+}
+
+export function AssetClassRatioChart({
+  points,
+  assetClasses = STANDARD_ASSET_CLASSES,
+  granularity,
+  currency,
+  mode = 'assetClass',
+}: AssetClassRatioChartProps) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const fmt = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
+
+  const hasUnallocated = useMemo(
+    () =>
+      mode === 'geography'
+        ? points.some((p) => p.unspecifiedGeoPct > 0.1)
+        : points.some((p) => p.unallocatedPct > 0.1),
+    [mode, points]
+  );
+
+  const series = useMemo(() => {
+    if (mode === 'geography') {
+      const base = STANDARD_GEOGRAPHIES.map((g) => ({
+        id: g.id as string,
+        name: g.name,
+        color: g.color,
+      }));
+      if (hasUnallocated) {
+        base.push({
+          id: UNSPECIFIED_GEOGRAPHY_ID,
+          name: 'Unspecified',
+          color: UNSPECIFIED_GEOGRAPHY_COLOR,
+        });
+      }
+      return base;
+    }
+
+    const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
+    const base = effectiveClasses.map((ac) => ({
+      id: ac.id as string,
+      name: ac.name,
+      color: ac.color,
+    }));
+    if (hasUnallocated) {
+      base.push({
+        id: UNALLOCATED_ASSET_CLASS_ID,
+        name: 'Unallocated',
+        color: UNALLOCATED_ASSET_CLASS_COLOR,
+      });
+    }
+    return base;
+  }, [assetClasses, hasUnallocated, mode]);
+
+  const width = 900;
+  const height = 188;
+  const pad = { top: 12, right: 16, bottom: 26, left: 46 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const yTicks = [0, 25, 50, 75, 100];
+  const yOfPct = (pct: number) => pad.top + plotH - (pct / 100) * plotH;
+
+  const maxSlot = 72;
+  const slot = points.length > 0 ? Math.min(maxSlot, plotW / points.length) : maxSlot;
+  const barW = Math.min(46, Math.max(14, slot * 0.65));
+  const xCenter = (idx: number) => pad.left + slot * idx + slot / 2;
+
+  const activeIdx = hoveredIdx !== null && hoveredIdx < points.length ? hoveredIdx : null;
+  const activePoint = activeIdx !== null ? points[activeIdx] : null;
+  const activeRelativeX = activeIdx !== null ? (xCenter(activeIdx) - pad.left) / plotW : 0;
+  const labelStep = points.length > 10 ? Math.ceil(points.length / 9) : 1;
+
+  const getSlicePct = (pt: PortfolioValuationPoint, seriesId: string): number => {
+    if (mode === 'geography') {
+      return seriesId === UNSPECIFIED_GEOGRAPHY_ID
+        ? pt.unspecifiedGeoPct
+        : pt.byGeography[seriesId]?.pct ?? 0;
+    }
+    return seriesId === UNALLOCATED_ASSET_CLASS_ID
+      ? pt.unallocatedPct
+      : pt.byAssetClass[seriesId]?.pct ?? 0;
+  };
+
+  const getSliceAmount = (pt: PortfolioValuationPoint, seriesId: string): number => {
+    if (mode === 'geography') {
+      return seriesId === UNSPECIFIED_GEOGRAPHY_ID
+        ? pt.unspecifiedGeoAmount
+        : pt.byGeography[seriesId]?.amount ?? 0;
+    }
+    return seriesId === UNALLOCATED_ASSET_CLASS_ID
+      ? pt.unallocatedAmount
+      : pt.byAssetClass[seriesId]?.amount ?? 0;
+  };
+
+  return (
+    <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          {mode === 'geography' ? (
+            <Globe className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+          ) : (
+            <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+          )}
+          <div className="min-w-0">
+            <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+              {mode === 'geography' ? 'Geography Mix Over Time' : 'Asset Class Mix Over Time'}
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {mode === 'geography'
+                ? 'How portfolio exposure shifts across regions (%)'
+                : 'How portfolio ratios shift across asset classes (%)'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {points.length === 0 ? (
+        <div className="h-[152px] flex items-center justify-center text-xs text-slate-400 dark:text-slate-500 text-center px-4">
+          Capture a valuation to track portfolio mix over time.
+        </div>
+      ) : (
+        <div className="relative">
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            className="w-full h-auto block select-none overflow-visible"
+            onMouseLeave={() => setHoveredIdx(null)}
+            role="img"
+            aria-label={
+              mode === 'geography'
+                ? 'Geography mix percentage chart over time'
+                : 'Asset class mix percentage chart over time'
+            }
+          >
+            {yTicks.map((pct) => {
+              const y = yOfPct(pct);
+              return (
+                <g key={pct}>
+                  <line
+                    x1={pad.left}
+                    y1={y}
+                    x2={width - pad.right}
+                    y2={y}
+                    stroke="currentColor"
+                    strokeDasharray={pct === 0 ? undefined : '3 3'}
+                    className={
+                      pct === 0
+                        ? 'text-slate-300 dark:text-slate-700'
+                        : 'text-slate-200/80 dark:text-slate-800'
+                    }
+                  />
+                  <text
+                    x={pad.left - 8}
+                    y={y + 3.5}
+                    textAnchor="end"
+                    className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                  >
+                    {pct}%
+                  </text>
+                </g>
+              );
+            })}
+
+            {points.map((pt, idx) => {
+              const cx = xCenter(idx);
+              const isActive = activeIdx === idx;
+              let yCursor = pad.top + plotH;
+
+              return (
+                <g key={pt.id} opacity={activeIdx === null || isActive ? 1 : 0.65}>
+                  {series.map((s) => {
+                    const pct = getSlicePct(pt, s.id);
+                    if (pct <= 0.01) return null;
+                    const segH = (pct / 100) * plotH;
+                    const rectY = yCursor - segH;
+                    yCursor = rectY;
+                    return (
+                      <rect
+                        key={s.id}
+                        x={cx - barW / 2}
+                        y={rectY}
+                        width={barW}
+                        height={Math.max(1, segH)}
+                        fill={s.color}
+                      />
+                    );
+                  })}
+
+                  {/* X label */}
+                  {(idx % labelStep === 0 || idx === points.length - 1) && (
+                    <text
+                      x={cx}
+                      y={height - 8}
+                      textAnchor="middle"
+                      className="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono tabular-nums"
+                    >
+                      {formatPointLabel(pt, granularity)}
+                    </text>
+                  )}
+
+                  {/* Hit zone */}
+                  <rect
+                    x={pad.left + slot * idx}
+                    y={pad.top}
+                    width={slot}
+                    height={plotH + 16}
+                    fill="transparent"
+                    className="cursor-pointer"
+                    onMouseEnter={() => setHoveredIdx(idx)}
+                    onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          {activePoint && activeIdx !== null && (
+            <div
+              className="pointer-events-none absolute top-1 z-10 w-64 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#1B2329]/95 shadow-lg backdrop-blur-xs px-3 py-2 text-[11px]"
+              style={{
+                left: activeRelativeX > 0.55 ? '12px' : undefined,
+                right: activeRelativeX <= 0.55 ? '12px' : undefined,
+              }}
+            >
+              <div className="flex items-center justify-between gap-2 pb-1 mb-1 border-b border-slate-100 dark:border-slate-800">
+                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                  {activePoint.date}
+                </span>
+                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                  {fmt(activePoint.totalBalance)}
+                </span>
+              </div>
+              <div className="space-y-1">
+                {series.map((s) => {
+                  const pct = getSlicePct(activePoint, s.id);
+                  const amt = getSliceAmount(activePoint, s.id);
+                  if (pct <= 0.01 && amt <= 0.5) return null;
+                  return (
+                    <div key={s.id} className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 truncate flex-1 min-w-0">
+                        <span
+                          className="w-2 h-2 rounded-xs shrink-0"
+                          style={{ backgroundColor: s.color }}
+                        />
+                        <span className="truncate">{s.name}</span>
+                      </span>
+                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 text-right whitespace-nowrap shrink-0">
+                        {fmt(amt)}
+                      </span>
+                      <span className="w-[44px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-right whitespace-nowrap shrink-0">
+                        {pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {series.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300 pt-0.5">
+          {series.map((s) => (
+            <span key={s.id} className="inline-flex items-center gap-1.5">
+              <span
+                className="w-2.5 h-2.5 rounded-xs shrink-0"
+                style={{ backgroundColor: s.color }}
+              />
+              <span>{s.name}</span>
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const ACCOUNT_TYPE_COLORS = [
+  '#2563EB',
+  '#0284C7',
+  '#4F46E5',
+  '#0D9488',
+  '#7C3AED',
+  '#059669',
+  '#D97706',
+  '#64748B',
+];
+
+function describeDonutSlicePath(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  startAngleDeg: number,
+  endAngleDeg: number
+): string {
+  const startRad = ((startAngleDeg - 90) * Math.PI) / 180;
+  const endRad = ((endAngleDeg - 90) * Math.PI) / 180;
+
+  const x1 = cx + outerR * Math.cos(startRad);
+  const y1 = cy + outerR * Math.sin(startRad);
+  const x2 = cx + outerR * Math.cos(endRad);
+  const y2 = cy + outerR * Math.sin(endRad);
+
+  const x3 = cx + innerR * Math.cos(endRad);
+  const y3 = cy + innerR * Math.sin(endRad);
+  const x4 = cx + innerR * Math.cos(startRad);
+  const y4 = cy + innerR * Math.sin(startRad);
+
+  const largeArc = endAngleDeg - startAngleDeg > 180 ? 1 : 0;
+
+  return [
+    `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+    `L ${x3.toFixed(2)} ${y3.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+
+function formatBreakdownK(n: number, currency: string): string {
+  const sym = getCurrencySymbol(currency);
+  const abs = Math.abs(n);
+  const sign = n < 0 ? '-' : '';
+  if (abs === 0) return `${sym}0`;
+  if (abs < 1000) return `${sign}${sym}${Math.round(abs)}`;
+  const k = abs / 1000;
+  const formatted =
+    k >= 10 ? Math.round(k).toLocaleString('en-US') : k.toFixed(1).replace(/\.0$/, '');
+  return `${sign}${sym}${formatted}k`;
+}
+
+export interface PortfolioBreakdownPieItem {
+  key: string;
+  label: string;
+  total: number;
+  pct: number;
+  color?: string;
+  count?: number;
+}
+
+interface PortfolioBreakdownPieCardProps {
+  title: string;
+  items: PortfolioBreakdownPieItem[];
+  currency: string;
+  emptyText?: string;
+  headerRight?: React.ReactNode;
+  palette?: 'accountType' | 'institution';
+}
+
+export function PortfolioBreakdownPieCard({
+  title,
+  items,
+  currency,
+  emptyText = 'No data available.',
+  headerRight,
+  palette = 'accountType',
+}: PortfolioBreakdownPieCardProps) {
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+
+  const fmt = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
+  const fmtK = (n: number) => formatBreakdownK(n, currency);
+
+  const { slices, totalSum } = useMemo(() => {
+    const colors = palette === 'institution' ? INSTITUTION_COLORS : ACCOUNT_TYPE_COLORS;
+    const positive = items
+      .filter((item) => Number.isFinite(item.total) && item.total > 0.004)
+      .sort(
+        (a, b) =>
+          b.total - a.total || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
+      );
+    const sum = positive.reduce((acc, item) => acc + item.total, 0);
+    if (sum <= 0.004) {
+      return { slices: [], totalSum: 0 };
+    }
+
+    let currentAngle = 0;
+    const mapped = positive.map((item, idx) => {
+      const pct = (item.total / sum) * 100;
+      const sweep = (item.total / sum) * 360;
+      const startAngle = currentAngle;
+      const endAngle = currentAngle + sweep;
+      currentAngle = endAngle;
+      return {
+        ...item,
+        pct,
+        startAngle,
+        endAngle,
+        resolvedColor: item.color || colors[idx % colors.length],
+      };
+    });
+
+    return { slices: mapped, totalSum: sum };
+  }, [items, palette]);
+
+  const activeSlice = useMemo(
+    () => (hoveredKey ? slices.find((s) => s.key === hoveredKey) ?? null : null),
+    [hoveredKey, slices]
+  );
+
+  return (
+    <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
+          {title}
+        </h3>
+        {headerRight}
+      </div>
+
+      {slices.length === 0 ? (
+        <p className="text-xs text-slate-400 dark:text-slate-500 py-4 text-center">{emptyText}</p>
+      ) : (
+        <div className="flex items-center gap-3 min-w-0">
+          {/* Compact Donut Pie Chart */}
+          <div className="relative w-24 h-24 sm:w-28 sm:h-28 shrink-0">
+            <svg
+              viewBox="0 0 120 120"
+              className="w-full h-full overflow-visible select-none"
+              role="img"
+              aria-label={title}
+            >
+              {slices.map((slice) => {
+                const isHovered = hoveredKey === slice.key;
+                const isDimmed = hoveredKey !== null && !isHovered;
+                const isFullCircle = slice.endAngle - slice.startAngle >= 359.95;
+
+                if (isFullCircle) {
+                  return (
+                    <g
+                      key={slice.key}
+                      className="transition-opacity duration-150"
+                      style={{ opacity: isDimmed ? 0.45 : 1 }}
+                      onMouseEnter={() => setHoveredKey(slice.key)}
+                      onMouseLeave={() => setHoveredKey(null)}
+                    >
+                      <circle
+                        cx={60}
+                        cy={60}
+                        r={43}
+                        fill="none"
+                        stroke={slice.resolvedColor}
+                        strokeWidth={isHovered ? 24 : 21}
+                      />
+                      <title>
+                        {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
+                      </title>
+                    </g>
+                  );
+                }
+
+                return (
+                  <path
+                    key={slice.key}
+                    d={describeDonutSlicePath(
+                      60,
+                      60,
+                      isHovered ? 56 : 53,
+                      31,
+                      slice.startAngle,
+                      slice.endAngle
+                    )}
+                    fill={slice.resolvedColor}
+                    stroke="currentColor"
+                    strokeWidth={1.25}
+                    className="text-white dark:text-[#161D22] transition-all duration-150"
+                    style={{ opacity: isDimmed ? 0.4 : 1 }}
+                    onMouseEnter={() => setHoveredKey(slice.key)}
+                    onMouseLeave={() => setHoveredKey(null)}
+                  >
+                    <title>
+                      {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
+                    </title>
+                  </path>
+                );
+              })}
+            </svg>
+
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+              <span className="text-[9px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[54px]">
+                {activeSlice ? activeSlice.label : 'Total'}
+              </span>
+              <span className="font-mono tabular-nums text-[11px] font-bold text-slate-900 dark:text-slate-100 leading-tight privacy-blur">
+                {activeSlice ? fmtK(activeSlice.total) : fmtK(totalSum)}
+              </span>
+              <span className="text-[9px] font-mono tabular-nums text-slate-400 dark:text-slate-500 leading-tight">
+                {activeSlice ? `${activeSlice.pct.toFixed(1)}%` : `${slices.length} grp`}
+              </span>
+            </div>
+          </div>
+
+          {/* Compact Legend */}
+          <div className="flex-1 min-w-0 space-y-1">
+            {slices.map((slice) => {
+              const isHovered = hoveredKey === slice.key;
+              return (
+                <div
+                  key={slice.key}
+                  onMouseEnter={() => setHoveredKey(slice.key)}
+                  onMouseLeave={() => setHoveredKey(null)}
+                  title={`${slice.label}${
+                    slice.count !== undefined ? ` (${slice.count})` : ''
+                  }: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
+                  className={`flex items-center gap-2 px-1.5 py-0.5 rounded-md text-[11px] transition-colors ${
+                    isHovered ? 'bg-slate-100 dark:bg-slate-800/80' : ''
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-slate-700 dark:text-slate-200 font-medium">
+                    <span
+                      className="w-2 h-2 rounded-xs shrink-0"
+                      style={{ backgroundColor: slice.resolvedColor }}
+                    />
+                    <span className="truncate">
+                      {slice.label}
+                      {slice.count !== undefined && (
+                        <span className="font-normal text-slate-400 dark:text-slate-500 sm:inline lg:hidden hidden">
+                          {' '}
+                          · {slice.count}
+                        </span>
+                      )}
+                    </span>
+                  </span>
+                  <span className="text-right font-mono tabular-nums text-[10px] sm:text-[11px] text-slate-900 dark:text-slate-100 font-semibold whitespace-nowrap shrink-0 privacy-blur">
+                    <span className="sm:inline lg:hidden hidden">{fmt(slice.total)}</span>
+                    <span className="sm:hidden lg:inline">{fmtK(slice.total)}</span>
+                  </span>
+                  <span className="w-[34px] sm:w-[44px] lg:w-[34px] text-right font-mono tabular-nums text-[10px] sm:text-[11px] font-normal text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
+                    <span className="sm:inline lg:hidden hidden">{slice.pct.toFixed(1)}%</span>
+                    <span className="sm:hidden lg:inline">{Math.round(slice.pct)}%</span>
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+

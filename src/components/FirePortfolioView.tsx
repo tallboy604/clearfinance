@@ -1,0 +1,3715 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Calendar,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Globe,
+  History,
+  Landmark,
+  LayoutDashboard,
+  Pencil,
+  PiggyBank,
+  Plus,
+  Sparkles,
+  Trash2,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { AccountType } from '../types/finance';
+import {
+  FireAccount,
+  FireActiveDateRange,
+  FireAssetClassAllocation,
+  FireDocument,
+  FireGeographyAllocation,
+  FireGeographyId,
+  FirePortfolio,
+  FirePortfolioAsset,
+  FirePortfolioAssetType,
+  FirePortfolioValuation,
+  FireStandardAssetClassId,
+} from '../types/fire';
+import { formatCurrency, generateId } from '../utils/defaults';
+import {
+  getPortfolioAssetTypeLabel,
+  getTodayIsoDate,
+  mapAccountToPortfolioAssetType,
+  STANDARD_ASSET_CLASSES,
+  STANDARD_GEOGRAPHIES,
+  UNALLOCATED_ASSET_CLASS_COLOR,
+  UNSPECIFIED_GEOGRAPHY_COLOR,
+} from '../utils/fireDefaults';
+import {
+  buildAnnualPortfolioSeries,
+  buildValuationTimeline,
+  formatShortActiveStatusLabel,
+  getEffectiveAccountActiveStatus,
+  getOwnerDisplayName,
+  isAccountActiveOnDate,
+  sortValuationsAsc,
+  summarizePortfolio,
+  syncPortfolioWithValuations,
+  upsertValuationForDate,
+} from '../utils/firePortfolio';
+import { downloadCsvRows } from '../utils/tabularExport';
+import { FirePeopleAccountsSubTab, FirePortfolioSubTab } from '../utils/urlRouting';
+import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
+import {
+  AssetClassRatioChart,
+  PortfolioBreakdownPieCard,
+} from './FirePortfolioCharts';
+import { FirePortfolioHierarchyView } from './FirePortfolioHierarchyView';
+
+export type { FirePortfolioSubTab };
+
+const PORTFOLIO_TABS: ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>> = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'assets', label: 'Assets', icon: Wallet },
+  { id: 'valuations', label: 'Valuations', icon: History },
+];
+
+function renderAssetTypeIcon(type: FirePortfolioAssetType) {
+  if (type === 'cash_savings' || type === 'term_deposit') {
+    return <PiggyBank className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />;
+  }
+  return <Landmark className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />;
+}
+
+interface FirePortfolioViewProps {
+  fireDoc: FireDocument;
+  subTab?: FirePortfolioSubTab;
+  onSelectSubTab?: (tab: FirePortfolioSubTab) => void;
+  cashflowAccounts: string[];
+  cashflowAccountTypes: Record<string, AccountType>;
+  cashflowClosedAccounts: string[];
+  onUpdatePortfolio: (updater: (prev: FirePortfolio) => FirePortfolio, label?: string) => void;
+  onUpdateAccounts: (accounts: FireAccount[], label?: string) => void;
+  onAddInstitution: (name: string) => void;
+  onRenameInstitution: (previousName: string, nextName: string) => void;
+  onUpdateInstitutionRange: (institutionName: string, range: FireActiveDateRange | null) => void;
+  onDeleteInstitution: (name: string) => void;
+  onLoadSamplePortfolio: () => void;
+  onGoToPeopleAccounts: (subTab?: FirePeopleAccountsSubTab) => void;
+}
+
+export function FirePortfolioView({
+  fireDoc,
+  subTab,
+  onSelectSubTab,
+  cashflowAccounts,
+  cashflowAccountTypes,
+  cashflowClosedAccounts,
+  onUpdatePortfolio,
+  onUpdateAccounts,
+  onAddInstitution,
+  onRenameInstitution,
+  onUpdateInstitutionRange,
+  onDeleteInstitution,
+  onLoadSamplePortfolio,
+  onGoToPeopleAccounts,
+}: FirePortfolioViewProps) {
+  const { currency, portfolio, accounts, institutions, institutionActiveRanges, incomeWorksheet } = fireDoc;
+  const people = useMemo(() => incomeWorksheet?.people ?? [], [incomeWorksheet?.people]);
+
+  const accountById = useMemo(
+    () => new Map(accounts.map((a) => [a.id, a])),
+    [accounts]
+  );
+
+  const sortedAccounts = useMemo(
+    () =>
+      [...accounts].sort(
+        (a, b) =>
+          a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' }) ||
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      ),
+    [accounts]
+  );
+
+  const valuations = useMemo(
+    () => sortValuationsAsc(portfolio.valuations),
+    [portfolio.valuations]
+  );
+
+  const [internalSubTab, setInternalSubTab] = useState<FirePortfolioSubTab>('overview');
+  const activeSubTab = subTab ?? internalSubTab;
+  const setActiveSubTab = (tab: FirePortfolioSubTab) => {
+    setInternalSubTab(tab);
+    onSelectSubTab?.(tab);
+  };
+  const [chartGranularity, setChartGranularity] = useState<'annual' | 'all'>('annual');
+  const [overviewDimension, setOverviewDimension] = useState<'assetClass' | 'geography'>(
+    'assetClass'
+  );
+  const [splitDisplayMode, setSplitDisplayMode] = useState<'both' | 'pct' | 'amount'>('both');
+  const [selectedAnnualYear, setSelectedAnnualYear] = useState<number | null>(null);
+  const [collapsedOverviewFis, setCollapsedOverviewFis] = useState<Set<string>>(() => new Set());
+  const [expandedOverviewAccounts, setExpandedOverviewAccounts] = useState<Set<string>>(
+    () => new Set()
+  );
+
+  // Add / Edit Asset Modal State
+  const [assetModalMode, setAssetModalMode] = useState<'add' | 'edit' | null>(null);
+  const [editingAssetId, setEditingAssetId] = useState<string | null>(null);
+  const [draftAccountFiFilter, setDraftAccountFiFilter] = useState('__ALL__');
+  const [draftAccountId, setDraftAccountId] = useState('');
+  const [isAccountPickerOpen, setIsAccountPickerOpen] = useState(false);
+  const accountPickerRef = useRef<HTMLDivElement>(null);
+  const [draftName, setDraftName] = useState('');
+  const [draftValue, setDraftValue] = useState('');
+  const [draftAssetValuationDate, setDraftAssetValuationDate] = useState('');
+  const [showInactiveAccountsInModal, setShowInactiveAccountsInModal] = useState(false);
+  const [draftAllocations, setDraftAllocations] = useState<Record<string, string>>({});
+  const [draftGeoAllocations, setDraftGeoAllocations] = useState<Record<string, string>>({});
+  const [showGeoSectionInModal, setShowGeoSectionInModal] = useState(false);
+
+  const assetModalRefDate = draftAssetValuationDate || portfolio.asOfDate || getTodayIsoDate();
+
+  const hiddenInactiveAccountsCount = useMemo(
+    () =>
+      sortedAccounts.filter(
+        (a) =>
+          a.id !== draftAccountId &&
+          !isAccountActiveOnDate(a, assetModalRefDate, institutionActiveRanges)
+      ).length,
+    [assetModalRefDate, draftAccountId, institutionActiveRanges, sortedAccounts]
+  );
+
+  const availableAccountsForModal = useMemo(() => {
+    if (showInactiveAccountsInModal) return sortedAccounts;
+    return sortedAccounts.filter(
+      (a) =>
+        a.id === draftAccountId ||
+        isAccountActiveOnDate(a, assetModalRefDate, institutionActiveRanges)
+    );
+  }, [
+    assetModalRefDate,
+    draftAccountId,
+    institutionActiveRanges,
+    showInactiveAccountsInModal,
+    sortedAccounts,
+  ]);
+
+  const accountInstitutions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const acct of availableAccountsForModal) {
+      const name = acct.institution.trim() || 'Unspecified';
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], undefined, { sensitivity: 'base' }))
+      .map(([name, count]) => ({ name, count }));
+  }, [availableAccountsForModal]);
+
+  const filteredAccountsForModal = useMemo(() => {
+    if (draftAccountFiFilter === '__ALL__') return availableAccountsForModal;
+    const target = draftAccountFiFilter.trim().toLowerCase();
+    return availableAccountsForModal.filter(
+      (a) => (a.institution.trim() || 'Unspecified').toLowerCase() === target
+    );
+  }, [availableAccountsForModal, draftAccountFiFilter]);
+
+  const selectedDraftAccount = useMemo(
+    () => (draftAccountId ? accountById.get(draftAccountId) ?? null : null),
+    [accountById, draftAccountId]
+  );
+
+  // On-Page Valuation Snapshot Viewer / Editor State
+  const [selectedValuationId, setSelectedValuationId] = useState<string | null>(null);
+  const [valuationPanelMode, setValuationPanelMode] = useState<'view' | 'edit' | 'add'>('view');
+  const [draftValDate, setDraftValDate] = useState('');
+  const [draftValNote, setDraftValNote] = useState('');
+  const [draftValAmounts, setDraftValAmounts] = useState<Record<string, string>>({});
+  const [showInactiveAssetsInValForm, setShowInactiveAssetsInValForm] = useState(false);
+  const [showInactiveAssetsInValView, setShowInactiveAssetsInValView] = useState(false);
+
+  const summary = useMemo(
+    () => summarizePortfolio(portfolio, people),
+    [people, portfolio]
+  );
+
+  const effectiveOverviewDimension =
+    overviewDimension === 'geography' && summary.hasGeographyAllocations
+      ? 'geography'
+      : 'assetClass';
+
+  const fullTimeline = useMemo(
+    () => buildValuationTimeline(portfolio),
+    [portfolio]
+  );
+
+  const annualSeries = useMemo(
+    () => buildAnnualPortfolioSeries(portfolio),
+    [portfolio]
+  );
+
+  const activeSeries = chartGranularity === 'annual' ? annualSeries : fullTimeline;
+
+  const selectedAnnualPoint = useMemo(() => {
+    if (annualSeries.length === 0) return null;
+    if (selectedAnnualYear !== null) {
+      const match = annualSeries.find((pt) => pt.year === selectedAnnualYear);
+      if (match) return match;
+    }
+    return annualSeries[annualSeries.length - 1];
+  }, [annualSeries, selectedAnnualYear]);
+
+  const selectedYearAssetRows = useMemo(() => {
+    if (!selectedAnnualPoint) return [];
+    const validClassIds = new Set<string>(STANDARD_ASSET_CLASSES.map((ac) => ac.id));
+    const validGeoIds = new Set<string>(STANDARD_GEOGRAPHIES.map((g) => g.id));
+
+    return portfolio.assets.map((asset) => {
+      const val = Math.max(0, selectedAnnualPoint.assetValues[asset.id] ?? 0);
+      const byClass: Record<string, { amount: number; pct: number }> = {};
+      for (const ac of STANDARD_ASSET_CLASSES) {
+        byClass[ac.id] = { amount: 0, pct: 0 };
+      }
+
+      let allocatedPct = 0;
+      for (const alloc of asset.allocations ?? []) {
+        if (!validClassIds.has(alloc.assetClassId)) continue;
+        const pct = Number.isFinite(alloc.percentage)
+          ? Math.max(0, Math.min(100, alloc.percentage))
+          : 0;
+        if (pct <= 0) continue;
+        const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
+        if (effectivePct <= 0) continue;
+        allocatedPct += effectivePct;
+        byClass[alloc.assetClassId].pct += effectivePct;
+        byClass[alloc.assetClassId].amount += val * (effectivePct / 100);
+      }
+
+      const unallocatedPct = Math.max(0, 100 - allocatedPct);
+      const unallocatedAmount = val * (unallocatedPct / 100);
+
+      const byGeo: Record<string, { amount: number; pct: number }> = {};
+      for (const g of STANDARD_GEOGRAPHIES) {
+        byGeo[g.id] = { amount: 0, pct: 0 };
+      }
+
+      let allocatedGeoPct = 0;
+      for (const geo of asset.geographyAllocations ?? []) {
+        if (!validGeoIds.has(geo.geographyId)) continue;
+        const pct = Number.isFinite(geo.percentage)
+          ? Math.max(0, Math.min(100, geo.percentage))
+          : 0;
+        if (pct <= 0) continue;
+        const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedGeoPct));
+        if (effectivePct <= 0) continue;
+        allocatedGeoPct += effectivePct;
+        byGeo[geo.geographyId].pct += effectivePct;
+        byGeo[geo.geographyId].amount += val * (effectivePct / 100);
+      }
+
+      const unspecifiedGeoPct = Math.max(0, 100 - allocatedGeoPct);
+      const unspecifiedGeoAmount = val * (unspecifiedGeoPct / 100);
+
+      return {
+        asset,
+        value: val,
+        byClass,
+        unallocatedPct,
+        unallocatedAmount,
+        byGeo,
+        unspecifiedGeoPct,
+        unspecifiedGeoAmount,
+      };
+    });
+  }, [portfolio.assets, selectedAnnualPoint]);
+
+  const groupedSelectedYearAssetRows = useMemo(() => {
+    type AssetRowItem = (typeof selectedYearAssetRows)[number];
+    interface SubtotalBucket {
+      total: number;
+      byClass: Record<string, { amount: number; pct: number }>;
+      unallocatedAmount: number;
+      unallocatedPct: number;
+      byGeo: Record<string, { amount: number; pct: number }>;
+      unspecifiedGeoAmount: number;
+      unspecifiedGeoPct: number;
+    }
+    interface AccountOwnerGroup extends SubtotalBucket {
+      key: string;
+      accountLabel: string;
+      ownerLabel: string;
+      rows: AssetRowItem[];
+    }
+    interface InstitutionGroup extends SubtotalBucket {
+      institution: string;
+      subgroups: AccountOwnerGroup[];
+    }
+
+    const createEmptyBucket = (): SubtotalBucket => {
+      const byClass: Record<string, { amount: number; pct: number }> = {};
+      for (const ac of STANDARD_ASSET_CLASSES) {
+        byClass[ac.id] = { amount: 0, pct: 0 };
+      }
+      const byGeo: Record<string, { amount: number; pct: number }> = {};
+      for (const g of STANDARD_GEOGRAPHIES) {
+        byGeo[g.id] = { amount: 0, pct: 0 };
+      }
+      return {
+        total: 0,
+        byClass,
+        unallocatedAmount: 0,
+        unallocatedPct: 0,
+        byGeo,
+        unspecifiedGeoAmount: 0,
+        unspecifiedGeoPct: 0,
+      };
+    };
+
+    const addRowToBucket = (bucket: SubtotalBucket, item: AssetRowItem) => {
+      bucket.total += item.value;
+      for (const ac of STANDARD_ASSET_CLASSES) {
+        bucket.byClass[ac.id].amount += item.byClass[ac.id]?.amount ?? 0;
+      }
+      bucket.unallocatedAmount += item.unallocatedAmount;
+      for (const g of STANDARD_GEOGRAPHIES) {
+        bucket.byGeo[g.id].amount += item.byGeo[g.id]?.amount ?? 0;
+      }
+      bucket.unspecifiedGeoAmount += item.unspecifiedGeoAmount;
+    };
+
+    const finalizeBucketPcts = (bucket: SubtotalBucket) => {
+      if (bucket.total > 0) {
+        for (const ac of STANDARD_ASSET_CLASSES) {
+          bucket.byClass[ac.id].pct = (bucket.byClass[ac.id].amount / bucket.total) * 100;
+        }
+        bucket.unallocatedPct = (bucket.unallocatedAmount / bucket.total) * 100;
+        for (const g of STANDARD_GEOGRAPHIES) {
+          bucket.byGeo[g.id].pct = (bucket.byGeo[g.id].amount / bucket.total) * 100;
+        }
+        bucket.unspecifiedGeoPct = (bucket.unspecifiedGeoAmount / bucket.total) * 100;
+      }
+    };
+
+    const fiMap = new Map<string, { group: InstitutionGroup; subMap: Map<string, AccountOwnerGroup> }>();
+
+    for (const item of selectedYearAssetRows) {
+      const linkedAcct = item.asset.accountId ? accountById.get(item.asset.accountId) ?? null : null;
+      const institution =
+        (linkedAcct?.institution || item.asset.institution || 'Unassigned Institution').trim();
+      const ownerLabel = getOwnerDisplayName(
+        linkedAcct?.ownerId ?? item.asset.ownerId ?? null,
+        people
+      );
+      const accountLabel =
+        linkedAcct?.name?.trim() || getPortfolioAssetTypeLabel(item.asset.type);
+      const subKey = linkedAcct
+        ? `acct:${linkedAcct.id}`
+        : `type:${item.asset.type}|owner:${ownerLabel}`;
+
+      let fiEntry = fiMap.get(institution);
+      if (!fiEntry) {
+        fiEntry = {
+          group: {
+            institution,
+            ...createEmptyBucket(),
+            subgroups: [],
+          },
+          subMap: new Map(),
+        };
+        fiMap.set(institution, fiEntry);
+      }
+
+      let sub = fiEntry.subMap.get(subKey);
+      if (!sub) {
+        sub = {
+          key: subKey,
+          accountLabel,
+          ownerLabel,
+          ...createEmptyBucket(),
+          rows: [],
+        };
+        fiEntry.subMap.set(subKey, sub);
+        fiEntry.group.subgroups.push(sub);
+      }
+
+      sub.rows.push(item);
+      addRowToBucket(sub, item);
+      addRowToBucket(fiEntry.group, item);
+    }
+
+    const groups = Array.from(fiMap.values())
+      .map(({ group }) => {
+        finalizeBucketPcts(group);
+        group.subgroups.sort(
+          (a, b) =>
+            a.accountLabel.localeCompare(b.accountLabel, undefined, { sensitivity: 'base' }) ||
+            a.ownerLabel.localeCompare(b.ownerLabel, undefined, { sensitivity: 'base' })
+        );
+        for (const sub of group.subgroups) {
+          finalizeBucketPcts(sub);
+          sub.rows.sort((a, b) =>
+            a.asset.name.localeCompare(b.asset.name, undefined, { sensitivity: 'base' })
+          );
+        }
+        return group;
+      })
+      .sort((a, b) =>
+        a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' })
+      );
+
+    return groups;
+  }, [accountById, people, selectedYearAssetRows]);
+
+  const allOverviewAccountKeys = useMemo(
+    () =>
+      groupedSelectedYearAssetRows.flatMap((fiGroup) =>
+        fiGroup.subgroups.map((sub) => `${fiGroup.institution}::${sub.key}`)
+      ),
+    [groupedSelectedYearAssetRows]
+  );
+
+  const areAllOverviewAccountsExpanded =
+    allOverviewAccountKeys.length > 0 &&
+    collapsedOverviewFis.size === 0 &&
+    allOverviewAccountKeys.every((key) => expandedOverviewAccounts.has(key));
+
+  const toggleOverviewFi = (institution: string) => {
+    setCollapsedOverviewFis((prev) => {
+      const next = new Set(prev);
+      if (next.has(institution)) next.delete(institution);
+      else next.add(institution);
+      return next;
+    });
+  };
+
+  const toggleOverviewAccount = (accountKey: string) => {
+    setExpandedOverviewAccounts((prev) => {
+      const next = new Set(prev);
+      if (next.has(accountKey)) next.delete(accountKey);
+      else next.add(accountKey);
+      return next;
+    });
+  };
+
+  const handleToggleAllOverviewRows = () => {
+    if (areAllOverviewAccountsExpanded) {
+      setExpandedOverviewAccounts(new Set());
+      setCollapsedOverviewFis(new Set());
+    } else {
+      setCollapsedOverviewFis(new Set());
+      setExpandedOverviewAccounts(new Set(allOverviewAccountKeys));
+    }
+  };
+
+  const hasUnallocatedInSelectedYear = useMemo(
+    () => (selectedAnnualPoint ? selectedAnnualPoint.unallocatedAmount > 0.5 : false),
+    [selectedAnnualPoint]
+  );
+
+  const hasUnspecifiedGeoInSelectedYear = useMemo(
+    () => (selectedAnnualPoint ? selectedAnnualPoint.unspecifiedGeoAmount > 0.5 : false),
+    [selectedAnnualPoint]
+  );
+
+  const latestPoint = fullTimeline.length > 0 ? fullTimeline[fullTimeline.length - 1] : null;
+  const firstPoint = fullTimeline.length > 0 ? fullTimeline[0] : null;
+
+  const fmt = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
+  const fmtNum = (n: number) => formatCurrency(n, currency, { wholeDollars: true, omitSymbol: true });
+
+  const editingAsset = useMemo(
+    () => (editingAssetId ? portfolio.assets.find((a) => a.id === editingAssetId) ?? null : null),
+    [editingAssetId, portfolio.assets]
+  );
+
+  const selectedValuationIndex = useMemo(() => {
+    if (fullTimeline.length === 0) return -1;
+    if (selectedValuationId) {
+      const idx = fullTimeline.findIndex((pt) => pt.id === selectedValuationId);
+      if (idx !== -1) return idx;
+    }
+    return fullTimeline.length - 1;
+  }, [fullTimeline, selectedValuationId]);
+
+  const selectedValuationPoint =
+    selectedValuationIndex >= 0 ? fullTimeline[selectedValuationIndex] : null;
+  const prevValuationPoint =
+    selectedValuationIndex > 0 ? fullTimeline[selectedValuationIndex - 1] : null;
+
+  const selectedValuationRaw = useMemo(
+    () =>
+      selectedValuationPoint
+        ? valuations.find((v) => v.id === selectedValuationPoint.id) ?? null
+        : null,
+    [selectedValuationPoint, valuations]
+  );
+
+  const editingValuation = valuationPanelMode === 'edit' ? selectedValuationRaw : null;
+  const editingValuationId = editingValuation?.id ?? null;
+
+  const reversedTimeline = useMemo(() => [...fullTimeline].reverse(), [fullTimeline]);
+
+  const valuationSortedAssets = useMemo(
+    () =>
+      [...portfolio.assets].sort(
+        (a, b) =>
+          a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' }) ||
+          a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+      ),
+    [portfolio.assets]
+  );
+
+  // Close account picker on outside click
+  useEffect(() => {
+    if (!isAccountPickerOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (accountPickerRef.current && !accountPickerRef.current.contains(e.target as Node)) {
+        setIsAccountPickerOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleMouseDown);
+    return () => window.removeEventListener('mousedown', handleMouseDown);
+  }, [isAccountPickerOpen]);
+
+  // Close active modal (or open picker / inline valuation editor) on Escape
+  useEffect(() => {
+    if (!assetModalMode && valuationPanelMode === 'view') {
+      return;
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (isAccountPickerOpen) {
+          setIsAccountPickerOpen(false);
+          return;
+        }
+        setAssetModalMode(null);
+        setEditingAssetId(null);
+        if (valuationPanelMode !== 'view') {
+          setValuationPanelMode('view');
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [assetModalMode, isAccountPickerOpen, valuationPanelMode]);
+
+  // Asset allocation draft total
+  const draftAllocationTotal = useMemo(() => {
+    let sum = 0;
+    for (const ac of STANDARD_ASSET_CLASSES) {
+      const raw = Number(draftAllocations[ac.id]);
+      if (Number.isFinite(raw) && raw > 0) {
+        sum += raw;
+      }
+    }
+    return sum;
+  }, [draftAllocations]);
+
+  const draftAllocationOverLimit = draftAllocationTotal > 100.001;
+
+  // Geography allocation draft total (optional)
+  const draftGeoAllocationTotal = useMemo(() => {
+    let sum = 0;
+    for (const g of STANDARD_GEOGRAPHIES) {
+      const raw = Number(draftGeoAllocations[g.id]);
+      if (Number.isFinite(raw) && raw > 0) {
+        sum += raw;
+      }
+    }
+    return sum;
+  }, [draftGeoAllocations]);
+
+  const draftGeoAllocationOverLimit = draftGeoAllocationTotal > 100.001;
+
+  // Valuation draft total and comparison
+  const draftValuationTotal = useMemo(() => {
+    const refDate = draftValDate || getTodayIsoDate();
+    const editingValues = editingValuation?.values ?? null;
+    let sum = 0;
+    for (const asset of portfolio.assets) {
+      if (!showInactiveAssetsInValForm) {
+        const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
+        const isActive = linkedAcct
+          ? isAccountActiveOnDate(linkedAcct, refDate, institutionActiveRanges)
+          : true;
+        const hasExistingValue = Boolean(
+          editingValues &&
+            Object.prototype.hasOwnProperty.call(editingValues, asset.id) &&
+            (editingValues[asset.id] ?? 0) > 0
+        );
+        if (!isActive && !hasExistingValue) continue;
+      }
+      const raw = Number(draftValAmounts[asset.id]);
+      if (Number.isFinite(raw) && raw > 0) sum += raw;
+    }
+    return sum;
+  }, [
+    accountById,
+    draftValAmounts,
+    draftValDate,
+    editingValuation,
+    institutionActiveRanges,
+    portfolio.assets,
+    showInactiveAssetsInValForm,
+  ]);
+
+  const draftValuationPriorSnapshot = useMemo(() => {
+    if (valuationPanelMode === 'view' || !draftValDate) return null;
+    const prior = valuations
+      .filter((v) => v.id !== editingValuationId && v.date < draftValDate)
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return prior.length > 0 ? prior[prior.length - 1] : null;
+  }, [draftValDate, editingValuationId, valuationPanelMode, valuations]);
+
+  const draftValuationPrevTotal = useMemo(() => {
+    if (!draftValuationPriorSnapshot) return null;
+    return portfolio.assets.reduce(
+      (sum, asset) => sum + Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0),
+      0
+    );
+  }, [draftValuationPriorSnapshot, portfolio.assets]);
+
+  const duplicateDateValuation = useMemo(() => {
+    if (valuationPanelMode === 'view' || !draftValDate) return null;
+    return (
+      valuations.find((v) => v.date === draftValDate && v.id !== editingValuationId) ?? null
+    );
+  }, [draftValDate, editingValuationId, valuationPanelMode, valuations]);
+
+  // --- Asset Modal Handlers ---
+  const openAddAssetModal = (preset?: { institution?: string; accountId?: string }) => {
+    setEditingAssetId(null);
+    const defaultDate = portfolio.asOfDate || getTodayIsoDate();
+    const presetAcct = preset?.accountId ? accountById.get(preset.accountId) ?? null : null;
+    const presetFi = presetAcct
+      ? presetAcct.institution.trim() || 'Unspecified'
+      : preset?.institution?.trim() || '__ALL__';
+    const fiMatches =
+      presetFi === '__ALL__'
+        ? sortedAccounts
+        : sortedAccounts.filter(
+            (a) => (a.institution.trim() || 'Unspecified').toLowerCase() === presetFi.toLowerCase()
+          );
+    const activeFiMatches = fiMatches.filter((a) =>
+      isAccountActiveOnDate(a, defaultDate, institutionActiveRanges)
+    );
+    const activeAll = sortedAccounts.filter((a) =>
+      isAccountActiveOnDate(a, defaultDate, institutionActiveRanges)
+    );
+    const defaultAcct =
+      presetAcct ??
+      activeFiMatches.find((a) => a.includeInFirePortfolio && a.category !== 'debt') ??
+      activeFiMatches[0] ??
+      activeAll.find((a) => a.includeInFirePortfolio && a.category !== 'debt') ??
+      activeAll[0] ??
+      fiMatches[0] ??
+      sortedAccounts[0] ??
+      null;
+    setShowInactiveAccountsInModal(
+      Boolean(
+        defaultAcct && !isAccountActiveOnDate(defaultAcct, defaultDate, institutionActiveRanges)
+      )
+    );
+    setDraftAccountFiFilter(presetFi);
+    setIsAccountPickerOpen(false);
+    setDraftAccountId(defaultAcct?.id ?? '');
+    setDraftName('');
+    setDraftValue('');
+    setDraftAssetValuationDate(defaultDate);
+    setDraftAllocations({});
+    setDraftGeoAllocations({});
+    setShowGeoSectionInModal(false);
+    setAssetModalMode('add');
+  };
+
+  const openEditAssetModal = (asset: FirePortfolioAsset) => {
+    setEditingAssetId(asset.id);
+    const matchedAcct =
+      (asset.accountId ? accountById.get(asset.accountId) : undefined) ??
+      sortedAccounts.find(
+        (a) =>
+          a.institution.trim().toLowerCase() === asset.institution.trim().toLowerCase() &&
+          (a.ownerId ?? null) === (asset.ownerId ?? null) &&
+          mapAccountToPortfolioAssetType(a) === asset.type
+      );
+    setShowInactiveAccountsInModal(false);
+    setDraftAccountFiFilter(matchedAcct ? matchedAcct.institution.trim() || 'Unspecified' : '__ALL__');
+    setIsAccountPickerOpen(false);
+    setDraftAccountId(matchedAcct?.id ?? '');
+    setDraftName(asset.name);
+    setDraftValue(String(Math.round(asset.value)));
+    setDraftAssetValuationDate(portfolio.asOfDate || getTodayIsoDate());
+    const allocDraft: Record<string, string> = {};
+    for (const al of asset.allocations ?? []) {
+      allocDraft[al.assetClassId] = String(al.percentage);
+    }
+    setDraftAllocations(allocDraft);
+
+    const geoDraft: Record<string, string> = {};
+    for (const geo of asset.geographyAllocations ?? []) {
+      geoDraft[geo.geographyId] = String(geo.percentage);
+    }
+    setDraftGeoAllocations(geoDraft);
+    setShowGeoSectionInModal((asset.geographyAllocations?.length ?? 0) > 0);
+    setAssetModalMode('edit');
+  };
+
+  const closeAssetModal = () => {
+    setIsAccountPickerOpen(false);
+    setAssetModalMode(null);
+    setEditingAssetId(null);
+  };
+
+  const handleAssetFiFilterChange = (nextFi: string) => {
+    setDraftAccountFiFilter(nextFi);
+    if (nextFi === '__ALL__') return;
+    const target = nextFi.trim().toLowerCase();
+    const matches = sortedAccounts.filter(
+      (a) => (a.institution.trim() || 'Unspecified').toLowerCase() === target
+    );
+    if (!matches.some((a) => a.id === draftAccountId)) {
+      setDraftAccountId(matches[0]?.id ?? '');
+    }
+  };
+
+  const handleSaveAssetModal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = draftName.trim();
+    if (
+      !trimmedName ||
+      !selectedDraftAccount ||
+      !draftAssetValuationDate ||
+      draftAllocationOverLimit ||
+      draftGeoAllocationOverLimit
+    ) {
+      return;
+    }
+
+    const derivedInst = selectedDraftAccount.institution;
+    const derivedOwnerId = selectedDraftAccount.ownerId ?? null;
+    const derivedType = mapAccountToPortfolioAssetType(selectedDraftAccount);
+
+    const parsedValue = Number(draftValue);
+    const safeValue = Number.isFinite(parsedValue) ? Math.max(0, Math.round(parsedValue)) : 0;
+    const targetDate = /^\d{4}-\d{2}-\d{2}$/.test(draftAssetValuationDate)
+      ? draftAssetValuationDate
+      : portfolio.asOfDate || getTodayIsoDate();
+
+    const allocations: FireAssetClassAllocation[] = [];
+    for (const ac of STANDARD_ASSET_CLASSES) {
+      const raw = Number(draftAllocations[ac.id]);
+      if (Number.isFinite(raw) && raw > 0) {
+        allocations.push({
+          assetClassId: ac.id as FireStandardAssetClassId,
+          percentage: Math.min(100, Math.round(raw * 100) / 100),
+        });
+      }
+    }
+
+    const geographyAllocations: FireGeographyAllocation[] = [];
+    for (const geo of STANDARD_GEOGRAPHIES) {
+      const raw = Number(draftGeoAllocations[geo.id]);
+      if (Number.isFinite(raw) && raw > 0) {
+        geographyAllocations.push({
+          geographyId: geo.id as FireGeographyId,
+          percentage: Math.min(100, Math.round(raw * 100) / 100),
+        });
+      }
+    }
+
+    if (assetModalMode === 'add') {
+      const created: FirePortfolioAsset = {
+        id: generateId('asset'),
+        accountId: selectedDraftAccount.id,
+        institution: derivedInst,
+        ownerId: derivedOwnerId,
+        name: trimmedName,
+        type: derivedType,
+        value: safeValue,
+        ...(allocations.length > 0 ? { allocations } : {}),
+        ...(geographyAllocations.length > 0 ? { geographyAllocations } : {}),
+      };
+      onUpdatePortfolio(
+        (prev) =>
+          upsertValuationForDate(
+            {
+              ...prev,
+              assets: [...prev.assets, created],
+            },
+            targetDate,
+            created.id,
+            safeValue
+          ),
+        `Add portfolio asset "${trimmedName}"`
+      );
+    } else if (assetModalMode === 'edit' && editingAssetId) {
+      onUpdatePortfolio(
+        (prev) =>
+          upsertValuationForDate(
+            {
+              ...prev,
+              assets: prev.assets.map((asset) =>
+                asset.id === editingAssetId
+                  ? {
+                      ...asset,
+                      accountId: selectedDraftAccount.id,
+                      institution: derivedInst,
+                      ownerId: derivedOwnerId,
+                      name: trimmedName,
+                      type: derivedType,
+                      value: safeValue,
+                      ...(allocations.length > 0 ? { allocations } : { allocations: undefined }),
+                      ...(geographyAllocations.length > 0
+                        ? { geographyAllocations }
+                        : { geographyAllocations: undefined }),
+                    }
+                  : asset
+              ),
+            },
+            targetDate,
+            editingAssetId,
+            safeValue
+          ),
+        `Update portfolio asset "${trimmedName}"`
+      );
+    }
+
+    closeAssetModal();
+  };
+
+  const handleDeleteAsset = (id: string) => {
+    const target = portfolio.assets.find((a) => a.id === id);
+    onUpdatePortfolio((prev) => {
+      const nextAssets = prev.assets.filter((asset) => asset.id !== id);
+      const nextValuations = (prev.valuations ?? []).map((v) => {
+        if (!Object.prototype.hasOwnProperty.call(v.values, id)) return v;
+        const copy = { ...v.values };
+        delete copy[id];
+        return { ...v, values: copy };
+      });
+      return syncPortfolioWithValuations({
+        ...prev,
+        assets: nextAssets,
+        valuations: nextValuations,
+      });
+    }, `Remove asset "${target?.name ?? ''}"`);
+  };
+
+  // --- On-Page Valuation Handlers ---
+  const selectValuationSnapshot = (id: string) => {
+    setSelectedValuationId(id);
+    setValuationPanelMode('view');
+    setShowInactiveAssetsInValView(false);
+  };
+
+  const openCaptureValuationInline = () => {
+    setDraftValDate(getTodayIsoDate());
+    setDraftValNote('');
+    setShowInactiveAssetsInValForm(false);
+    const prefill: Record<string, string> = {};
+    for (const asset of portfolio.assets) {
+      prefill[asset.id] = String(Math.round(asset.value));
+    }
+    setDraftValAmounts(prefill);
+    setActiveSubTab('valuations');
+    setValuationPanelMode('add');
+  };
+
+  const openEditValuationInline = (val: FirePortfolioValuation) => {
+    setSelectedValuationId(val.id);
+    setDraftValDate(val.date);
+    setDraftValNote(val.note ?? '');
+    setShowInactiveAssetsInValForm(false);
+    const prefill: Record<string, string> = {};
+    for (const asset of portfolio.assets) {
+      const amt = Object.prototype.hasOwnProperty.call(val.values, asset.id)
+        ? val.values[asset.id]
+        : 0;
+      prefill[asset.id] = String(Math.round(amt));
+    }
+    setDraftValAmounts(prefill);
+    setValuationPanelMode('edit');
+  };
+
+  const cancelValuationEdit = () => {
+    setValuationPanelMode('view');
+  };
+
+  const valFormAssetsInfo = useMemo(() => {
+    const refDate = draftValDate || getTodayIsoDate();
+    const editingValues = editingValuation?.values ?? null;
+    const activeAssets: FirePortfolioAsset[] = [];
+    let hiddenCount = 0;
+    for (const asset of valuationSortedAssets) {
+      const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
+      const isActive = linkedAcct
+        ? isAccountActiveOnDate(linkedAcct, refDate, institutionActiveRanges)
+        : true;
+      const hasExistingValue = Boolean(
+        editingValues &&
+          Object.prototype.hasOwnProperty.call(editingValues, asset.id) &&
+          (editingValues[asset.id] ?? 0) > 0
+      );
+      if (isActive || hasExistingValue) {
+        activeAssets.push(asset);
+      } else {
+        hiddenCount += 1;
+      }
+    }
+    return {
+      refDate,
+      assetsToShow: showInactiveAssetsInValForm ? valuationSortedAssets : activeAssets,
+      activeCount: activeAssets.length,
+      hiddenCount,
+    };
+  }, [
+    accountById,
+    draftValDate,
+    editingValuation,
+    institutionActiveRanges,
+    showInactiveAssetsInValForm,
+    valuationSortedAssets,
+  ]);
+
+  const valViewAssetsInfo = useMemo(() => {
+    if (!selectedValuationPoint) {
+      return {
+        assetsToShow: [] as FirePortfolioAsset[],
+        hiddenCount: 0,
+        shownCount: 0,
+      };
+    }
+    const visible: FirePortfolioAsset[] = [];
+    let hiddenCount = 0;
+    for (const asset of valuationSortedAssets) {
+      const val = selectedValuationPoint.assetValues[asset.id] ?? 0;
+      const prevVal = prevValuationPoint?.assetValues[asset.id] ?? 0;
+      const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
+      const isActive = linkedAcct
+        ? isAccountActiveOnDate(linkedAcct, selectedValuationPoint.date, institutionActiveRanges)
+        : true;
+      if (val > 0 || prevVal > 0 || isActive) {
+        visible.push(asset);
+      } else {
+        hiddenCount += 1;
+      }
+    }
+    return {
+      assetsToShow: showInactiveAssetsInValView ? valuationSortedAssets : visible,
+      hiddenCount,
+      shownCount: visible.length,
+    };
+  }, [
+    accountById,
+    institutionActiveRanges,
+    prevValuationPoint,
+    selectedValuationPoint,
+    showInactiveAssetsInValView,
+    valuationSortedAssets,
+  ]);
+
+  const handleSaveValuationForm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draftValDate || !/^\d{4}-\d{2}-\d{2}$/.test(draftValDate)) return;
+
+    const shownIds = new Set(valFormAssetsInfo.assetsToShow.map((a) => a.id));
+    const values: Record<string, number> = {};
+    for (const asset of portfolio.assets) {
+      if (shownIds.has(asset.id)) {
+        const raw = Number(draftValAmounts[asset.id]);
+        values[asset.id] = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+      } else if (
+        valuationPanelMode === 'edit' &&
+        editingValuation &&
+        Object.prototype.hasOwnProperty.call(editingValuation.values, asset.id)
+      ) {
+        values[asset.id] = editingValuation.values[asset.id];
+      }
+    }
+
+    const trimmedNote = draftValNote.trim();
+
+    if (valuationPanelMode === 'add') {
+      const newVal: FirePortfolioValuation = {
+        id: generateId('val'),
+        date: draftValDate,
+        values,
+        ...(trimmedNote ? { note: trimmedNote } : {}),
+      };
+      onUpdatePortfolio(
+        (prev) =>
+          syncPortfolioWithValuations({
+            ...prev,
+            valuations: [...(prev.valuations ?? []), newVal],
+          }),
+        `Capture valuation for ${draftValDate}`
+      );
+      setSelectedValuationId(newVal.id);
+    } else if (valuationPanelMode === 'edit' && editingValuationId) {
+      onUpdatePortfolio(
+        (prev) =>
+          syncPortfolioWithValuations({
+            ...prev,
+            valuations: (prev.valuations ?? []).map((v) =>
+              v.id === editingValuationId
+                ? {
+                    ...v,
+                    date: draftValDate,
+                    values,
+                    ...(trimmedNote ? { note: trimmedNote } : { note: undefined }),
+                  }
+                : v
+            ),
+          }),
+        `Update valuation for ${draftValDate}`
+      );
+      setSelectedValuationId(editingValuationId);
+    }
+
+    setValuationPanelMode('view');
+  };
+
+  const handleDeleteValuation = (id: string) => {
+    const target = valuations.find((v) => v.id === id);
+    onUpdatePortfolio(
+      (prev) =>
+        syncPortfolioWithValuations({
+          ...prev,
+          valuations: (prev.valuations ?? []).filter((v) => v.id !== id),
+        }),
+      `Delete valuation ${target?.date ?? ''}`
+    );
+    if (selectedValuationId === id) {
+      setSelectedValuationId(null);
+    }
+    setValuationPanelMode('view');
+  };
+
+  // --- CSV Exports ---
+  const handleExportCurrentCsv = () => {
+    const classCols = STANDARD_ASSET_CLASSES.map((ac) => `${ac.name} %`);
+    const geoCols = summary.hasGeographyAllocations
+      ? STANDARD_GEOGRAPHIES.map((g) => `${g.name} %`)
+      : [];
+    const rows: Array<Array<string | number>> = [
+      [
+        'As Of Date',
+        'Financial Institution',
+        'Owner',
+        'Asset Name',
+        'Type',
+        'Value',
+        'Share %',
+        ...classCols,
+        ...geoCols,
+      ],
+    ];
+    for (const asset of portfolio.assets) {
+      const pct = summary.totalBalance > 0 ? (asset.value / summary.totalBalance) * 100 : 0;
+      const allocMap = new Map(
+        (asset.allocations ?? []).map((al) => [al.assetClassId, al.percentage])
+      );
+      const geoMap = new Map(
+        (asset.geographyAllocations ?? []).map((g) => [g.geographyId, g.percentage])
+      );
+      rows.push([
+        summary.asOfDate,
+        asset.institution,
+        getOwnerDisplayName(asset.ownerId, people),
+        asset.name,
+        getPortfolioAssetTypeLabel(asset.type),
+        Math.round(asset.value),
+        pct.toFixed(1),
+        ...STANDARD_ASSET_CLASSES.map((ac) => (allocMap.get(ac.id) ?? 0).toFixed(1)),
+        ...(summary.hasGeographyAllocations
+          ? STANDARD_GEOGRAPHIES.map((g) => (geoMap.get(g.id) ?? 0).toFixed(1))
+          : []),
+      ]);
+    }
+    rows.push([
+      '',
+      '',
+      '',
+      'Total Starting Portfolio',
+      '',
+      Math.round(summary.totalBalance),
+      '100.0',
+      ...STANDARD_ASSET_CLASSES.map(() => ''),
+      ...geoCols.map(() => ''),
+    ]);
+    downloadCsvRows(rows, `clear-fire-portfolio-${summary.asOfDate}.csv`);
+  };
+
+  const handleExportAnnualYearCsv = () => {
+    if (!selectedAnnualPoint) return;
+
+    const isGeo = effectiveOverviewDimension === 'geography';
+    const dimGroups = isGeo ? STANDARD_GEOGRAPHIES : STANDARD_ASSET_CLASSES;
+    const hasRemainder = isGeo ? hasUnspecifiedGeoInSelectedYear : hasUnallocatedInSelectedYear;
+    const remainderLabel = isGeo ? 'Unspecified' : 'Unallocated';
+
+    const header: string[] = ['Asset', 'Institution', `Balance (${currency})`];
+    for (const grp of dimGroups) {
+      header.push(`${grp.name} (${currency})`, `${grp.name} (%)`);
+    }
+    if (hasRemainder) {
+      header.push(`${remainderLabel} (${currency})`, `${remainderLabel} (%)`);
+    }
+
+    const rows: Array<Array<string | number>> = [header];
+    for (const item of selectedYearAssetRows) {
+      const row: Array<string | number> = [
+        item.asset.name,
+        item.asset.institution,
+        Math.round(item.value),
+      ];
+      for (const grp of dimGroups) {
+        const entry = (isGeo ? item.byGeo[grp.id] : item.byClass[grp.id]) ?? {
+          amount: 0,
+          pct: 0,
+        };
+        row.push(Math.round(entry.amount), `${entry.pct.toFixed(1)}%`);
+      }
+      if (hasRemainder) {
+        const remAmt = isGeo ? item.unspecifiedGeoAmount : item.unallocatedAmount;
+        const remPct = isGeo ? item.unspecifiedGeoPct : item.unallocatedPct;
+        row.push(Math.round(remAmt), `${remPct.toFixed(1)}%`);
+      }
+      rows.push(row);
+    }
+
+    const totalRow: Array<string | number> = [
+      'Total',
+      selectedAnnualPoint.date,
+      Math.round(selectedAnnualPoint.totalBalance),
+    ];
+    for (const grp of dimGroups) {
+      const entry = (isGeo
+        ? selectedAnnualPoint.byGeography[grp.id]
+        : selectedAnnualPoint.byAssetClass[grp.id]) ?? { amount: 0, pct: 0 };
+      totalRow.push(Math.round(entry.amount), `${entry.pct.toFixed(1)}%`);
+    }
+    if (hasRemainder) {
+      const remAmt = isGeo
+        ? selectedAnnualPoint.unspecifiedGeoAmount
+        : selectedAnnualPoint.unallocatedAmount;
+      const remPct = isGeo
+        ? selectedAnnualPoint.unspecifiedGeoPct
+        : selectedAnnualPoint.unallocatedPct;
+      totalRow.push(Math.round(remAmt), `${remPct.toFixed(1)}%`);
+    }
+    rows.push(totalRow);
+
+    downloadCsvRows(
+      rows,
+      `clear-fire-portfolio-${isGeo ? 'geography-' : ''}${selectedAnnualPoint.year}.csv`
+    );
+  };
+
+  const totalGrowthAmount =
+    firstPoint && latestPoint && fullTimeline.length > 1
+      ? latestPoint.totalBalance - firstPoint.totalBalance
+      : null;
+  const totalGrowthPct =
+    totalGrowthAmount !== null && firstPoint && firstPoint.totalBalance > 0
+      ? (totalGrowthAmount / firstPoint.totalBalance) * 100
+      : null;
+
+  const assetsWithAllocationsCount = useMemo(
+    () => portfolio.assets.filter((a) => (a.allocations?.length ?? 0) > 0).length,
+    [portfolio.assets]
+  );
+
+  const portfolioTabs = useMemo<ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>>>(() => {
+    const needsAssets =
+      portfolio.assets.length === 0 && !(accounts.length > 0 && summary.totalBalance > 0);
+    const needsAllocations = portfolio.assets.length > 0 && assetsWithAllocationsCount === 0;
+    return PORTFOLIO_TABS.map((tab) => {
+      if (tab.id === 'assets' && needsAssets) {
+        return { ...tab, todo: true, todoLabel: 'Add institutions, accounts & asset balances' };
+      }
+      if (tab.id === 'assets' && needsAllocations) {
+        return { ...tab, todo: true, todoLabel: 'Classify asset classes for holdings' };
+      }
+      return tab;
+    });
+  }, [accounts.length, assetsWithAllocationsCount, portfolio.assets.length, summary.totalBalance]);
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div>
+          <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
+            Portfolio
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+            Track multi-institution balances over time, classify holdings, and see how your allocation shifts.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="min-h-[34px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+            <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <span className="whitespace-nowrap">As of</span>
+            <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+              {portfolio.asOfDate}
+            </span>
+          </span>
+
+          {portfolio.assets.length === 0 && (
+            <button
+              type="button"
+              onClick={onLoadSamplePortfolio}
+              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              Load Sample Plan
+            </button>
+          )}
+
+          {portfolio.assets.length > 0 && (
+            <button
+              type="button"
+              onClick={openCaptureValuationInline}
+              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Capture Valuation
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportCurrentCsv}
+            disabled={portfolio.assets.length === 0}
+            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onGoToPeopleAccounts('people')}
+            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5 text-slate-500" />
+            People
+          </button>
+        </div>
+      </div>
+
+      {/* Subpage Tabs */}
+      <SubpageTabs
+        ariaLabel="Portfolio sections"
+        tabs={portfolioTabs}
+        activeId={activeSubTab}
+        onSelect={setActiveSubTab}
+      />
+
+      {/* Empty State when no assets exist on Overview */}
+      {activeSubTab === 'overview' && portfolio.assets.length === 0 && (
+        <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center space-y-3">
+          <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto">
+            <Wallet className="w-5 h-5" />
+          </div>
+          <div className="space-y-1 max-w-md mx-auto">
+            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              No portfolio assets recorded yet
+            </p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Add your Canadian accounts (RRSP, TFSA, RESP, Non-Registered, Cash &amp; Savings, Term Deposits), classify asset &amp; optional geography mix, and capture dated valuations to track growth over time.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => openAddAssetModal()}
+              className="min-h-[34px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add First Asset
+            </button>
+            <button
+              type="button"
+              onClick={onLoadSamplePortfolio}
+              className="min-h-[34px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              Load Sample Plan
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ================= OVERVIEW TAB ================= */}
+      {activeSubTab === 'overview' && portfolio.assets.length > 0 && (
+        <div className="space-y-4">
+          {/* Summary KPI strip */}
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Total Portfolio
+              </p>
+              <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
+                {fmt(summary.totalBalance)}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                {summary.asOfDate}
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Change Since Start
+              </p>
+              {totalGrowthAmount !== null ? (
+                <>
+                  <p
+                    className={`font-mono tabular-nums font-bold text-lg mt-0.5 inline-flex items-center gap-1 ${
+                      totalGrowthAmount >= 0
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-red-600 dark:text-red-400'
+                    }`}
+                  >
+                    {totalGrowthAmount >= 0 ? (
+                      <ArrowUp className="w-4 h-4 shrink-0" />
+                    ) : (
+                      <ArrowDown className="w-4 h-4 shrink-0" />
+                    )}
+                    {fmt(Math.abs(totalGrowthAmount))}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums">
+                    {totalGrowthPct !== null
+                      ? `${totalGrowthPct >= 0 ? '+' : ''}${totalGrowthPct.toFixed(1)}% since ${firstPoint?.date}`
+                      : `Since ${firstPoint?.date}`}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-mono tabular-nums font-bold text-lg text-slate-400 dark:text-slate-500 mt-0.5">
+                    —
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Capture another date to track change
+                  </p>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Shared Granularity & Dimension Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 tracking-tight">
+              Allocation Over Time
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              {summary.hasGeographyAllocations && (
+                <div
+                  role="group"
+                  aria-label="Allocation breakdown dimension"
+                  className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOverviewDimension('assetClass')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      effectiveOverviewDimension === 'assetClass'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Asset Class
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOverviewDimension('geography')}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                      effectiveOverviewDimension === 'geography'
+                        ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    Geography
+                  </button>
+                </div>
+              )}
+
+              <div
+                role="group"
+                aria-label="Timeline granularity"
+                className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+              >
+                <button
+                  type="button"
+                  onClick={() => setChartGranularity('annual')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    chartGranularity === 'annual'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  Annual
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChartGranularity('all')}
+                  className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                    chartGranularity === 'all'
+                      ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                  }`}
+                >
+                  All Dates ({fullTimeline.length})
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Asset Class / Geography Mix Chart */}
+          <AssetClassRatioChart
+            points={activeSeries}
+            assetClasses={STANDARD_ASSET_CLASSES}
+            granularity={chartGranularity}
+            currency={currency}
+            mode={effectiveOverviewDimension}
+          />
+
+          {/* Breakdown Pie Charts */}
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <PortfolioBreakdownPieCard
+              title="By Asset Class"
+              items={summary.byAssetClass.map((group) => ({
+                key: group.key,
+                label: group.label,
+                total: group.total,
+                pct: group.pct,
+                color: group.color || '#4F46E5',
+              }))}
+              currency={currency}
+              emptyText="Assign asset classes in Assets to see your mix."
+              headerRight={
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('assets')}
+                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Manage
+                </button>
+              }
+            />
+
+            <PortfolioBreakdownPieCard
+              title="By Geography"
+              items={
+                summary.hasGeographyAllocations
+                  ? summary.byGeography.map((group) => ({
+                      key: group.key,
+                      label: group.label,
+                      total: group.total,
+                      pct: group.pct,
+                      color: group.color || UNSPECIFIED_GEOGRAPHY_COLOR,
+                    }))
+                  : []
+              }
+              currency={currency}
+              emptyText="Optional: assign regional splits per asset."
+              headerRight={
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('assets')}
+                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {summary.hasGeographyAllocations ? 'Manage' : 'Add'}
+                </button>
+              }
+            />
+
+            <PortfolioBreakdownPieCard
+              title="By Account Type"
+              items={summary.byType.map((group) => ({
+                key: group.key,
+                label: group.label,
+                total: group.total,
+                pct: group.pct,
+                count: group.count,
+              }))}
+              currency={currency}
+              palette="accountType"
+            />
+
+            <PortfolioBreakdownPieCard
+              title="By Financial Institution"
+              items={summary.byInstitution.map((group) => ({
+                key: group.key,
+                label: group.label,
+                total: group.total,
+                pct: group.pct,
+                count: group.count,
+              }))}
+              currency={currency}
+              palette="institution"
+            />
+          </div>
+
+          {/* Annual Assets & Asset Class / Geography Split (one table per year) */}
+          {(() => {
+            const isGeoTable = effectiveOverviewDimension === 'geography';
+            const tableColumns = isGeoTable ? STANDARD_GEOGRAPHIES : STANDARD_ASSET_CLASSES;
+            const tableHasRemainder = isGeoTable
+              ? hasUnspecifiedGeoInSelectedYear
+              : hasUnallocatedInSelectedYear;
+            const remainderLabel = isGeoTable ? 'Unspecified' : 'Unallocated';
+            const remainderColor = isGeoTable
+              ? UNSPECIFIED_GEOGRAPHY_COLOR
+              : UNALLOCATED_ASSET_CLASS_COLOR;
+
+            return (
+              <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                  <div>
+                    <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+                      {isGeoTable
+                        ? 'Annual Assets & Geography Split'
+                        : 'Annual Assets & Asset Class Split'}
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Values in whole {currency} (symbols omitted for compact reading).{' '}
+                      {isGeoTable
+                        ? "Geography allocations apply current regional ratios to each year's balance."
+                        : "Asset class allocations apply current ratios to each year's balance."}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {summary.hasGeographyAllocations && (
+                      <div
+                        role="group"
+                        aria-label="Annual table split dimension"
+                        className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setOverviewDimension('assetClass')}
+                          className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            !isGeoTable
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          Class
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setOverviewDimension('geography')}
+                          className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            isGeoTable
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          Geography
+                        </button>
+                      </div>
+                    )}
+
+                    <div
+                      role="group"
+                      aria-label="Allocation display format"
+                      className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+                    >
+                      {(['both', 'pct', 'amount'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setSplitDisplayMode(m)}
+                          className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                            splitDisplayMode === m
+                              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                              : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                          }`}
+                        >
+                          {m === 'both' ? '$ + %' : m === 'pct' ? '%' : '$'}
+                        </button>
+                      ))}
+                    </div>
+
+                    {groupedSelectedYearAssetRows.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleToggleAllOverviewRows}
+                        className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-600 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                      >
+                        {areAllOverviewAccountsExpanded ? (
+                          <>
+                            <ChevronRight className="w-3 h-3" />
+                            Collapse accounts
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-3 h-3" />
+                            Expand all
+                          </>
+                        )}
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleExportAnnualYearCsv}
+                      disabled={!selectedAnnualPoint}
+                      className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      Export
+                    </button>
+                  </div>
+                </div>
+
+                {annualSeries.length === 0 || !selectedAnnualPoint ? (
+                  <div className="px-4 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                    No annual valuation snapshots recorded yet.
+                  </div>
+                ) : (
+                  <>
+                    {/* Year Switcher Tabs & Selected Year Summary */}
+                    <div className="px-4 py-1.5 bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+                      <div
+                        role="tablist"
+                        aria-label="Annual snapshot year"
+                        className="flex items-center gap-1 overflow-x-auto pb-0.5 md:pb-0"
+                      >
+                        {annualSeries.map((pt) => {
+                          const isActive = pt.year === selectedAnnualPoint.year;
+                          return (
+                            <button
+                              key={pt.year}
+                              type="button"
+                              role="tab"
+                              aria-selected={isActive}
+                              onClick={() => setSelectedAnnualYear(pt.year)}
+                              className={`px-2.5 py-1 rounded-lg text-xs font-semibold tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+                                isActive
+                                  ? 'bg-blue-600 text-white shadow-xs'
+                                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              {pt.year}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono tabular-nums shrink-0">
+                        <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
+                          As of {selectedAnnualPoint.date}
+                        </span>
+                        <span className="font-semibold text-slate-900 dark:text-slate-100">
+                          {fmt(selectedAnnualPoint.totalBalance)}
+                        </span>
+                        {selectedAnnualPoint.deltaAmount !== null && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 text-[11px] font-semibold ${
+                              selectedAnnualPoint.deltaAmount >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            {selectedAnnualPoint.deltaAmount >= 0 ? (
+                              <ArrowUp className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <ArrowDown className="w-3 h-3 shrink-0" />
+                            )}
+                            {fmt(Math.abs(selectedAnnualPoint.deltaAmount))}
+                            {selectedAnnualPoint.deltaPct !== null && (
+                              <span className="ml-0.5">
+                                ({selectedAnnualPoint.deltaPct >= 0 ? '+' : ''}
+                                {selectedAnnualPoint.deltaPct.toFixed(1)}%)
+                              </span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div
+                      role="tabpanel"
+                      aria-label={`${selectedAnnualPoint.year} assets by ${
+                        isGeoTable ? 'geography' : 'asset class'
+                      }`}
+                      className="overflow-x-auto"
+                    >
+                      <table className="w-full text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                            <th
+                              rowSpan={splitDisplayMode === 'both' ? 2 : 1}
+                              className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-left align-middle whitespace-nowrap border-r border-slate-200 dark:border-slate-800 min-w-[180px]"
+                            >
+                              Asset
+                            </th>
+                            <th
+                              rowSpan={splitDisplayMode === 'both' ? 2 : 1}
+                              className="px-3 py-1.5 text-right align-middle whitespace-nowrap border-r border-slate-200 dark:border-slate-800 min-w-[96px]"
+                            >
+                              Balance
+                            </th>
+
+                            {tableColumns.map((col) => (
+                              <th
+                                key={col.id}
+                                colSpan={splitDisplayMode === 'both' ? 2 : 1}
+                                className={`px-3 py-1.5 whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80 ${
+                                  splitDisplayMode === 'both'
+                                    ? 'text-center min-w-[132px]'
+                                    : 'text-right min-w-[96px]'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-flex items-center gap-1.5 ${
+                                    splitDisplayMode === 'both' ? 'justify-center' : 'justify-end'
+                                  }`}
+                                >
+                                  <span
+                                    className="w-2 h-2 rounded-xs shrink-0"
+                                    style={{ backgroundColor: col.color }}
+                                  />
+                                  <span>{col.name}</span>
+                                </span>
+                              </th>
+                            ))}
+
+                            {tableHasRemainder && (
+                              <th
+                                colSpan={splitDisplayMode === 'both' ? 2 : 1}
+                                className={`px-3 py-1.5 whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80 ${
+                                  splitDisplayMode === 'both'
+                                    ? 'text-center min-w-[132px]'
+                                    : 'text-right min-w-[96px]'
+                                }`}
+                              >
+                                <span
+                                  className={`inline-flex items-center gap-1.5 ${
+                                    splitDisplayMode === 'both' ? 'justify-center' : 'justify-end'
+                                  }`}
+                                >
+                                  <span
+                                    className="w-2 h-2 rounded-xs shrink-0"
+                                    style={{ backgroundColor: remainderColor }}
+                                  />
+                                  <span>{remainderLabel}</span>
+                                </span>
+                              </th>
+                            )}
+                          </tr>
+
+                          {splitDisplayMode === 'both' && (
+                            <tr className="bg-slate-50/50 dark:bg-slate-900/25 border-b border-slate-200 dark:border-slate-800 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                              {tableColumns.map((col) => (
+                                <React.Fragment key={`${col.id}-sub`}>
+                                  <th className="pl-2.5 pr-1.5 py-0.5 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80">
+                                    {currency}
+                                  </th>
+                                  <th className="pl-1.5 pr-2.5 py-0.5 text-right whitespace-nowrap">
+                                    %
+                                  </th>
+                                </React.Fragment>
+                              ))}
+                              {tableHasRemainder && (
+                                <>
+                                  <th className="pl-2.5 pr-1.5 py-0.5 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80">
+                                    {currency}
+                                  </th>
+                                  <th className="pl-1.5 pr-2.5 py-0.5 text-right whitespace-nowrap">
+                                    %
+                                  </th>
+                                </>
+                              )}
+                            </tr>
+                          )}
+                        </thead>
+
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70 font-mono tabular-nums">
+                          {groupedSelectedYearAssetRows.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={
+                                  2 +
+                                  (tableColumns.length + (tableHasRemainder ? 1 : 0)) *
+                                    (splitDisplayMode === 'both' ? 2 : 1)
+                                }
+                                className="px-3 py-4 text-center font-sans text-xs text-slate-400 dark:text-slate-500"
+                              >
+                                No assets tracked yet.
+                              </td>
+                            </tr>
+                          ) : (
+                            groupedSelectedYearAssetRows.map((fiGroup) => {
+                              const renderSplitCells = (
+                                keyPrefix: string,
+                                amount: number,
+                                pct: number,
+                                isUnalloc: boolean,
+                                emphasis: 'fi' | 'acct' | 'asset'
+                              ) => {
+                                const isZero = isUnalloc
+                                  ? amount <= 0.5
+                                  : amount <= 0.5 && pct <= 0.05;
+                                const amtClass =
+                                  emphasis === 'fi'
+                                    ? 'text-slate-900 dark:text-slate-100 font-semibold'
+                                    : emphasis === 'acct'
+                                    ? 'text-slate-800 dark:text-slate-200 font-medium'
+                                    : isUnalloc
+                                    ? 'text-slate-500 dark:text-slate-400'
+                                    : 'text-slate-900 dark:text-slate-100 font-medium';
+
+                                if (splitDisplayMode === 'both') {
+                                  return (
+                                    <React.Fragment key={keyPrefix}>
+                                      <td className="pl-2.5 pr-1.5 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80">
+                                        {isZero ? (
+                                          <span className="text-slate-400 dark:text-slate-500 font-normal">
+                                            —
+                                          </span>
+                                        ) : (
+                                          <span className={amtClass}>{fmtNum(amount)}</span>
+                                        )}
+                                      </td>
+                                      <td className="pl-1.5 pr-2.5 py-1 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                        {isZero ? '' : `${pct.toFixed(1)}%`}
+                                      </td>
+                                    </React.Fragment>
+                                  );
+                                }
+
+                                return (
+                                  <td
+                                    key={keyPrefix}
+                                    className="px-3 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80"
+                                  >
+                                    {isZero ? (
+                                      <span className="text-slate-400 dark:text-slate-500 font-normal">
+                                        —
+                                      </span>
+                                    ) : splitDisplayMode === 'pct' ? (
+                                      <span className={amtClass}>{pct.toFixed(1)}%</span>
+                                    ) : (
+                                      <span className={amtClass}>{fmtNum(amount)}</span>
+                                    )}
+                                  </td>
+                                );
+                              };
+
+                              const isFiCollapsed = collapsedOverviewFis.has(fiGroup.institution);
+
+                              return (
+                                <React.Fragment key={fiGroup.institution}>
+                                  {/* Financial Institution Group Row */}
+                                  <tr
+                                    onClick={() => toggleOverviewFi(fiGroup.institution)}
+                                    className="bg-slate-100/80 dark:bg-slate-800/65 hover:bg-slate-200/70 dark:hover:bg-slate-800/85 font-semibold cursor-pointer transition-colors"
+                                  >
+                                    <td className="sticky left-0 z-10 bg-slate-100 dark:bg-[#1E272E] px-2.5 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
+                                      <div className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-50">
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            toggleOverviewFi(fiGroup.institution);
+                                          }}
+                                          aria-expanded={!isFiCollapsed}
+                                          aria-label={`${isFiCollapsed ? 'Expand' : 'Collapse'} ${fiGroup.institution}`}
+                                          className="p-0.5 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700/70 text-slate-500 dark:text-slate-400 shrink-0 cursor-pointer"
+                                        >
+                                          {isFiCollapsed ? (
+                                            <ChevronRight className="w-3.5 h-3.5" />
+                                          ) : (
+                                            <ChevronDown className="w-3.5 h-3.5" />
+                                          )}
+                                        </button>
+                                        <Landmark className="w-3 h-3 text-slate-500 dark:text-slate-400 shrink-0" />
+                                        <span>{fiGroup.institution}</span>
+                                        {isFiCollapsed && (
+                                          <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                            ({fiGroup.subgroups.length})
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td className="px-3 py-1 text-right whitespace-nowrap text-slate-900 dark:text-slate-50 border-r border-slate-200 dark:border-slate-800">
+                                      {fiGroup.total > 0 ? fmtNum(fiGroup.total) : '—'}
+                                    </td>
+                                    {tableColumns.map((col) => {
+                                      const entry = (isGeoTable
+                                        ? fiGroup.byGeo[col.id]
+                                        : fiGroup.byClass[col.id]) ?? { amount: 0, pct: 0 };
+                                      return renderSplitCells(
+                                        `${fiGroup.institution}-${col.id}`,
+                                        entry.amount,
+                                        entry.pct,
+                                        false,
+                                        'fi'
+                                      );
+                                    })}
+                                    {tableHasRemainder &&
+                                      renderSplitCells(
+                                        `${fiGroup.institution}-unalloc`,
+                                        isGeoTable
+                                          ? fiGroup.unspecifiedGeoAmount
+                                          : fiGroup.unallocatedAmount,
+                                        isGeoTable
+                                          ? fiGroup.unspecifiedGeoPct
+                                          : fiGroup.unallocatedPct,
+                                        true,
+                                        'fi'
+                                      )}
+                                  </tr>
+
+                                  {/* Account / Owner Subgroups */}
+                                  {!isFiCollapsed &&
+                                    fiGroup.subgroups.map((sub) => {
+                                      const acctCompositeKey = `${fiGroup.institution}::${sub.key}`;
+                                      const isAcctExpanded =
+                                        expandedOverviewAccounts.has(acctCompositeKey);
+
+                                      return (
+                                        <React.Fragment key={acctCompositeKey}>
+                                          <tr
+                                            onClick={() => toggleOverviewAccount(acctCompositeKey)}
+                                            className="bg-slate-50/80 dark:bg-slate-800/30 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
+                                          >
+                                            <td className="sticky left-0 z-10 bg-slate-50 dark:bg-[#192127] pl-4 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
+                                              <div className="inline-flex items-center gap-1">
+                                                <button
+                                                  type="button"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    toggleOverviewAccount(acctCompositeKey);
+                                                  }}
+                                                  aria-expanded={isAcctExpanded}
+                                                  aria-label={`${isAcctExpanded ? 'Collapse' : 'Expand'} ${sub.accountLabel} assets`}
+                                                  className="p-0.5 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700/70 text-slate-400 dark:text-slate-500 shrink-0 cursor-pointer"
+                                                >
+                                                  {isAcctExpanded ? (
+                                                    <ChevronDown className="w-3.5 h-3.5" />
+                                                  ) : (
+                                                    <ChevronRight className="w-3.5 h-3.5" />
+                                                  )}
+                                                </button>
+                                                <span className="font-medium text-slate-800 dark:text-slate-200">
+                                                  {sub.accountLabel}
+                                                </span>
+                                                {sub.ownerLabel && (
+                                                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                                                    · {sub.ownerLabel}
+                                                  </span>
+                                                )}
+                                                {!isAcctExpanded && sub.rows.length > 0 && (
+                                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                                                    ({sub.rows.length})
+                                                  </span>
+                                                )}
+                                              </div>
+                                            </td>
+                                            <td className="px-3 py-1 text-right whitespace-nowrap font-medium text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
+                                              {sub.total > 0 ? fmtNum(sub.total) : '—'}
+                                            </td>
+                                            {tableColumns.map((col) => {
+                                              const entry = (isGeoTable
+                                                ? sub.byGeo[col.id]
+                                                : sub.byClass[col.id]) ?? {
+                                                amount: 0,
+                                                pct: 0,
+                                              };
+                                              return renderSplitCells(
+                                                `${sub.key}-${col.id}`,
+                                                entry.amount,
+                                                entry.pct,
+                                                false,
+                                                'acct'
+                                              );
+                                            })}
+                                            {tableHasRemainder &&
+                                              renderSplitCells(
+                                                `${sub.key}-unalloc`,
+                                                isGeoTable
+                                                  ? sub.unspecifiedGeoAmount
+                                                  : sub.unallocatedAmount,
+                                                isGeoTable
+                                                  ? sub.unspecifiedGeoPct
+                                                  : sub.unallocatedPct,
+                                                true,
+                                                'acct'
+                                              )}
+                                          </tr>
+
+                                          {/* Individual Asset Rows */}
+                                          {isAcctExpanded &&
+                                            sub.rows.map((row) => (
+                                              <tr
+                                                key={row.asset.id}
+                                                className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/35"
+                                              >
+                                                <td className="sticky left-0 z-10 bg-white dark:bg-[#161D22] group-hover:bg-slate-50 dark:group-hover:bg-[#1B2329] pl-9 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
+                                                  <span className="text-slate-700 dark:text-slate-300">
+                                                    {row.asset.name}
+                                                  </span>
+                                                </td>
+
+                                                <td className="px-3 py-1 text-right whitespace-nowrap text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
+                                                  {row.value > 0 ? fmtNum(row.value) : '—'}
+                                                </td>
+
+                                                {tableColumns.map((col) => {
+                                                  const entry = (isGeoTable
+                                                    ? row.byGeo[col.id]
+                                                    : row.byClass[col.id]) ?? {
+                                                    amount: 0,
+                                                    pct: 0,
+                                                  };
+                                                  return renderSplitCells(
+                                                    `${row.asset.id}-${col.id}`,
+                                                    entry.amount,
+                                                    entry.pct,
+                                                    false,
+                                                    'asset'
+                                                  );
+                                                })}
+
+                                                {tableHasRemainder &&
+                                                  renderSplitCells(
+                                                    `${row.asset.id}-unalloc`,
+                                                    isGeoTable
+                                                      ? row.unspecifiedGeoAmount
+                                                      : row.unallocatedAmount,
+                                                    isGeoTable
+                                                      ? row.unspecifiedGeoPct
+                                                      : row.unallocatedPct,
+                                                    true,
+                                                    'asset'
+                                                  )}
+                                              </tr>
+                                            ))}
+                                        </React.Fragment>
+                                      );
+                                    })}
+                                </React.Fragment>
+                              );
+                            })
+                          )}
+                        </tbody>
+
+                        <tfoot>
+                          <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-mono tabular-nums font-semibold">
+                            <td className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans text-slate-900 dark:text-slate-100">
+                              <span>Total ({selectedAnnualPoint.year})</span>
+                              <span className="ml-1.5 text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                {selectedAnnualPoint.date}
+                              </span>
+                            </td>
+
+                            <td className="px-3 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-50 border-r border-slate-200 dark:border-slate-800">
+                              {fmtNum(selectedAnnualPoint.totalBalance)}
+                            </td>
+
+                            {tableColumns.map((col) => {
+                              const entry = (isGeoTable
+                                ? selectedAnnualPoint.byGeography[col.id]
+                                : selectedAnnualPoint.byAssetClass[col.id]) ?? {
+                                amount: 0,
+                                pct: 0,
+                              };
+                              const isZero = entry.amount <= 0.5 && entry.pct <= 0.05;
+                              if (splitDisplayMode === 'both') {
+                                return (
+                                  <React.Fragment key={`total-${col.id}`}>
+                                    <td className="pl-2.5 pr-1.5 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-100 border-l border-slate-200/70 dark:border-slate-800/80">
+                                      {isZero ? (
+                                        <span className="text-slate-400 dark:text-slate-500 font-normal">
+                                          —
+                                        </span>
+                                      ) : (
+                                        fmtNum(entry.amount)
+                                      )}
+                                    </td>
+                                    <td className="pl-1.5 pr-2.5 py-1.5 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                      {isZero ? '' : `${entry.pct.toFixed(1)}%`}
+                                    </td>
+                                  </React.Fragment>
+                                );
+                              }
+                              return (
+                                <td
+                                  key={`total-${col.id}`}
+                                  className="px-3 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-100 border-l border-slate-200/70 dark:border-slate-800/80"
+                                >
+                                  {isZero ? (
+                                    <span className="text-slate-400 dark:text-slate-500 font-normal">
+                                      —
+                                    </span>
+                                  ) : splitDisplayMode === 'pct' ? (
+                                    <span>{entry.pct.toFixed(1)}%</span>
+                                  ) : (
+                                    <span>{fmtNum(entry.amount)}</span>
+                                  )}
+                                </td>
+                              );
+                            })}
+
+                            {tableHasRemainder &&
+                              (() => {
+                                const remAmt = isGeoTable
+                                  ? selectedAnnualPoint.unspecifiedGeoAmount
+                                  : selectedAnnualPoint.unallocatedAmount;
+                                const remPct = isGeoTable
+                                  ? selectedAnnualPoint.unspecifiedGeoPct
+                                  : selectedAnnualPoint.unallocatedPct;
+                                if (splitDisplayMode === 'both') {
+                                  return (
+                                    <>
+                                      <td className="pl-2.5 pr-1.5 py-1.5 text-right whitespace-nowrap text-slate-600 dark:text-slate-300 border-l border-slate-200/70 dark:border-slate-800/80">
+                                        {remAmt <= 0.5 ? '—' : fmtNum(remAmt)}
+                                      </td>
+                                      <td className="pl-1.5 pr-2.5 py-1.5 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                        {remAmt <= 0.5 ? '' : `${remPct.toFixed(1)}%`}
+                                      </td>
+                                    </>
+                                  );
+                                }
+                                return (
+                                  <td className="px-3 py-1.5 text-right whitespace-nowrap text-slate-600 dark:text-slate-300 border-l border-slate-200/70 dark:border-slate-800/80">
+                                    {remAmt <= 0.5 ? (
+                                      '—'
+                                    ) : splitDisplayMode === 'pct' ? (
+                                      <span>{remPct.toFixed(1)}%</span>
+                                    ) : (
+                                      <span>{fmtNum(remAmt)}</span>
+                                    )}
+                                  </td>
+                                );
+                              })()}
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </section>
+            );
+          })()}
+        </div>
+      )}
+
+      {/* ================= ACCOUNTS & ASSETS HIERARCHY TAB ================= */}
+      {activeSubTab === 'assets' && (
+        <FirePortfolioHierarchyView
+          currency={currency}
+          portfolio={portfolio}
+          accounts={accounts}
+          institutions={institutions}
+          institutionActiveRanges={institutionActiveRanges}
+          people={people}
+          totalBalance={summary.totalBalance}
+          cashflowAccounts={cashflowAccounts}
+          cashflowAccountTypes={cashflowAccountTypes}
+          cashflowClosedAccounts={cashflowClosedAccounts}
+          onUpdateAccounts={onUpdateAccounts}
+          onAddInstitution={onAddInstitution}
+          onRenameInstitution={onRenameInstitution}
+          onUpdateInstitutionRange={onUpdateInstitutionRange}
+          onDeleteInstitution={onDeleteInstitution}
+          onOpenAddAsset={(preset) => openAddAssetModal(preset)}
+          onOpenEditAsset={openEditAssetModal}
+          onDeleteAsset={handleDeleteAsset}
+          onGoToPeople={() => onGoToPeopleAccounts('people')}
+        />
+      )}
+
+      {/* ================= VALUATIONS TAB ================= */}
+      {activeSubTab === 'valuations' && (
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
+                Portfolio Valuations
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Inspect full point-in-time snapshots directly on the page and switch between dates to track changes. The latest snapshot updates your starting balance for Horizon Projection.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCaptureValuationInline}
+              disabled={portfolio.assets.length === 0 || valuationPanelMode === 'add'}
+              className="min-h-[34px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Capture Valuation
+            </button>
+          </div>
+
+          {portfolio.assets.length === 0 ? (
+            <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-2 shadow-xs">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Add at least one portfolio asset before capturing dated valuations.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveSubTab('assets');
+                  openAddAssetModal();
+                }}
+                className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Add your first asset
+              </button>
+            </section>
+          ) : valuations.length === 0 && valuationPanelMode !== 'add' ? (
+            <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3 shadow-xs">
+              <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto">
+                <History className="w-5 h-5" />
+              </div>
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                No dated valuations captured yet
+              </p>
+              <button
+                type="button"
+                onClick={openCaptureValuationInline}
+                className="min-h-[34px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Capture First Valuation
+              </button>
+            </section>
+          ) : (
+            <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-4 lg:items-start">
+              {/* Mobile Horizontal Snapshot Switcher */}
+              <div className="lg:hidden space-y-1.5">
+                <div className="flex items-center justify-between px-0.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Snapshots ({valuations.length})
+                  </span>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label="Choose valuation snapshot"
+                  className="flex items-stretch gap-2 overflow-x-auto pb-1 thin-scrollbar"
+                >
+                  {valuationPanelMode === 'add' && (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={true}
+                      className="shrink-0 min-w-[148px] text-left rounded-xl border border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 px-3 py-2 shadow-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-300">
+                          {draftValDate || 'New'}
+                        </span>
+                        <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                          Draft
+                        </span>
+                      </div>
+                      <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 mt-0.5">
+                        {fmt(draftValuationTotal)}
+                      </p>
+                    </button>
+                  )}
+                  {reversedTimeline.map((pt, revIdx) => {
+                    const isSelected =
+                      valuationPanelMode !== 'add' && selectedValuationPoint?.id === pt.id;
+                    const isLatest = revIdx === 0;
+                    return (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => selectValuationSnapshot(pt.id)}
+                        className={`shrink-0 min-w-[148px] text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 shadow-xs'
+                            : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-mono tabular-nums text-xs font-semibold ${
+                              isSelected
+                                ? 'text-blue-700 dark:text-blue-300'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {pt.date}
+                          </span>
+                          {isLatest && (
+                            <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                              Latest
+                            </span>
+                          )}
+                        </div>
+                        <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 mt-0.5">
+                          {fmt(pt.totalBalance)}
+                        </p>
+                        <p
+                          className={`font-mono tabular-nums text-[10px] mt-0.5 ${
+                            pt.deltaAmount === null
+                              ? 'text-slate-400 dark:text-slate-500'
+                              : pt.deltaAmount >= 0
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-red-600 dark:text-red-400'
+                          }`}
+                        >
+                          {pt.deltaAmount === null
+                            ? 'Baseline'
+                            : `${pt.deltaAmount >= 0 ? '+' : '-'}${fmt(Math.abs(pt.deltaAmount))}${
+                                pt.deltaPct !== null
+                                  ? ` (${pt.deltaPct >= 0 ? '+' : ''}${pt.deltaPct.toFixed(1)}%)`
+                                  : ''
+                              }`}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Desktop Sidebar Snapshot Picker */}
+              <aside
+                aria-label="Valuation snapshots"
+                className="hidden lg:flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs lg:sticky lg:top-4 max-h-[calc(100vh-8rem)]"
+              >
+                <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                  <h3 className="font-display font-semibold text-xs uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                    Snapshots ({valuations.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={openCaptureValuationInline}
+                    disabled={valuationPanelMode === 'add'}
+                    className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-45 cursor-pointer inline-flex items-center gap-0.5"
+                  >
+                    <Plus className="w-3 h-3" />
+                    New
+                  </button>
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-orientation="vertical"
+                  aria-label="Saved valuation snapshots"
+                  className="overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 thin-scrollbar"
+                >
+                  {valuationPanelMode === 'add' && (
+                    <div
+                      role="tab"
+                      aria-selected={true}
+                      className="px-3.5 py-2.5 bg-blue-50/80 dark:bg-blue-950/35 border-l-2 border-l-blue-600"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-300">
+                          {draftValDate || 'New snapshot'}
+                        </span>
+                        <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                          Draft
+                        </span>
+                      </div>
+                      <p className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-50 mt-0.5">
+                        {fmt(draftValuationTotal)}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        {draftValNote.trim() || 'Unsaved new valuation'}
+                      </p>
+                    </div>
+                  )}
+
+                  {reversedTimeline.map((pt, revIdx) => {
+                    const isSelected =
+                      valuationPanelMode !== 'add' && selectedValuationPoint?.id === pt.id;
+                    const isLatest = revIdx === 0;
+                    return (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isSelected}
+                        onClick={() => selectValuationSnapshot(pt.id)}
+                        className={`w-full text-left px-3.5 py-2.5 border-l-2 transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-blue-50/80 dark:bg-blue-950/35 border-l-blue-600'
+                            : 'border-l-transparent hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span
+                            className={`font-mono tabular-nums text-xs font-semibold inline-flex items-center gap-1.5 ${
+                              isSelected
+                                ? 'text-blue-700 dark:text-blue-300'
+                                : 'text-slate-900 dark:text-slate-100'
+                            }`}
+                          >
+                            {pt.date}
+                          </span>
+                          {isLatest && (
+                            <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                              Latest
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-baseline justify-between gap-2 mt-0.5">
+                          <span className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-50">
+                            {fmt(pt.totalBalance)}
+                          </span>
+                          {pt.deltaAmount !== null ? (
+                            <span
+                              className={`font-mono tabular-nums text-[10px] font-medium inline-flex items-center gap-0.5 ${
+                                pt.deltaAmount >= 0
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-red-600 dark:text-red-400'
+                              }`}
+                            >
+                              {pt.deltaAmount >= 0 ? (
+                                <ArrowUp className="w-2.5 h-2.5 shrink-0" />
+                              ) : (
+                                <ArrowDown className="w-2.5 h-2.5 shrink-0" />
+                              )}
+                              {pt.deltaPct !== null
+                                ? `${pt.deltaPct >= 0 ? '+' : ''}${pt.deltaPct.toFixed(1)}%`
+                                : fmt(Math.abs(pt.deltaAmount))}
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                              Baseline
+                            </span>
+                          )}
+                        </div>
+                        {pt.note && (
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            {pt.note}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </aside>
+
+              {/* Main Full Snapshot Detail / Inline Editor Pane */}
+              <section
+                role="tabpanel"
+                aria-label={
+                  valuationPanelMode === 'add'
+                    ? 'New portfolio valuation'
+                    : valuationPanelMode === 'edit'
+                    ? `Edit valuation ${selectedValuationPoint?.date ?? ''}`
+                    : `Valuation snapshot ${selectedValuationPoint?.date ?? ''}`
+                }
+                className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs"
+              >
+                {valuationPanelMode === 'add' || valuationPanelMode === 'edit' ? (
+                  <form onSubmit={handleSaveValuationForm}>
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100">
+                          {valuationPanelMode === 'add'
+                            ? 'Capture New Portfolio Valuation'
+                            : `Editing Snapshot · ${editingValuation?.date ?? ''}`}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                          Enter each account balance as of the selected date (whole {currency}).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={cancelValuationEdit}
+                        className="min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+
+                    <div className="p-4 space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Valuation Date
+                          </label>
+                          <input
+                            type="date"
+                            required
+                            value={draftValDate}
+                            onChange={(e) => setDraftValDate(e.target.value)}
+                            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                            Note (optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={draftValNote}
+                            onChange={(e) => setDraftValNote(e.target.value)}
+                            placeholder="e.g., Year-end statement"
+                            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                          />
+                        </div>
+                      </div>
+
+                      {duplicateDateValuation && (
+                        <div className="flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-200">
+                          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                          <span>
+                            Another valuation already exists on {draftValDate}. Consider switching to that snapshot or picking a different date.
+                          </span>
+                        </div>
+                      )}
+
+                      {valFormAssetsInfo.hiddenCount > 0 && (
+                        <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 px-3 py-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                          <span>
+                            {showInactiveAssetsInValForm
+                              ? `Showing all ${portfolio.assets.length} assets (including ${valFormAssetsInfo.hiddenCount} inactive on ${valFormAssetsInfo.refDate}).`
+                              : `Showing ${valFormAssetsInfo.activeCount} of ${portfolio.assets.length} assets active on ${valFormAssetsInfo.refDate}.`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowInactiveAssetsInValForm((prev) => !prev)}
+                            className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                          >
+                            {showInactiveAssetsInValForm ? 'Active only' : 'Show all'}
+                          </button>
+                        </div>
+                      )}
+
+                      <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+                        <table className="w-full text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              <th className="px-3 py-2 text-left">Asset</th>
+                              <th className="px-3 py-2 text-left hidden sm:table-cell">Type</th>
+                              <th className="px-3 py-2 text-left hidden md:table-cell">Owner</th>
+                              {draftValuationPriorSnapshot && (
+                                <th className="px-3 py-2 text-right hidden sm:table-cell whitespace-nowrap">
+                                  Prior ({draftValuationPriorSnapshot.date})
+                                </th>
+                              )}
+                              <th className="px-3 py-2 text-right whitespace-nowrap">
+                                Balance ({currency})
+                              </th>
+                              {draftValuationPriorSnapshot && (
+                                <th className="px-3 py-2 text-right whitespace-nowrap">Change</th>
+                              )}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                            {valFormAssetsInfo.assetsToShow.map((asset) => {
+                              const linkedAcct = asset.accountId
+                                ? accountById.get(asset.accountId)
+                                : undefined;
+                              const activeStatus = linkedAcct
+                                ? getEffectiveAccountActiveStatus(
+                                    linkedAcct,
+                                    valFormAssetsInfo.refDate,
+                                    institutionActiveRanges
+                                  )
+                                : null;
+                              const inactiveHint =
+                                activeStatus && !activeStatus.isActive
+                                  ? `${activeStatus.source === 'institution' ? 'FI ' : ''}${
+                                      formatShortActiveStatusLabel(
+                                        activeStatus.status,
+                                        activeStatus.activeFrom,
+                                        activeStatus.activeTo
+                                      ) ?? 'Inactive'
+                                    }`
+                                  : null;
+
+                              const priorVal = draftValuationPriorSnapshot
+                                ? Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0)
+                                : null;
+                              const parsedDraft = Number(draftValAmounts[asset.id]);
+                              const currentVal = Number.isFinite(parsedDraft)
+                                ? Math.max(0, parsedDraft)
+                                : 0;
+                              const diff = priorVal !== null ? currentVal - priorVal : null;
+
+                              return (
+                                <tr
+                                  key={asset.id}
+                                  className={`hover:bg-slate-50/60 dark:hover:bg-slate-800/25 ${
+                                    inactiveHint ? 'opacity-75' : ''
+                                  }`}
+                                >
+                                  <td className="px-3 py-2">
+                                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                      {asset.name}
+                                    </div>
+                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                      {asset.institution}
+                                      <span className="sm:hidden">
+                                        {' '}
+                                        · {getPortfolioAssetTypeLabel(asset.type)}
+                                      </span>
+                                      {inactiveHint && (
+                                        <span className="ml-1.5 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                          · {inactiveHint}
+                                        </span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
+                                    {getPortfolioAssetTypeLabel(asset.type)}
+                                  </td>
+                                  <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
+                                    {getOwnerDisplayName(asset.ownerId, people)}
+                                  </td>
+                                  {draftValuationPriorSnapshot && (
+                                    <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
+                                      {priorVal && priorVal > 0 ? fmtNum(priorVal) : '—'}
+                                    </td>
+                                  )}
+                                  <td className="px-3 py-2 text-right">
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      step="1"
+                                      aria-label={`${asset.name} balance`}
+                                      value={draftValAmounts[asset.id] ?? ''}
+                                      onChange={(e) =>
+                                        setDraftValAmounts((prev) => ({
+                                          ...prev,
+                                          [asset.id]: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="0"
+                                      className="w-32 sm:w-36 min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                    />
+                                  </td>
+                                  {draftValuationPriorSnapshot && (
+                                    <td className="px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap text-[11px]">
+                                      {diff === null || Math.abs(diff) < 0.5 ? (
+                                        <span className="text-slate-400 dark:text-slate-500">—</span>
+                                      ) : (
+                                        <span
+                                          className={
+                                            diff > 0
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : 'text-red-600 dark:text-red-400'
+                                          }
+                                        >
+                                          {diff > 0 ? '+' : '-'}
+                                          {fmtNum(Math.abs(diff))}
+                                        </span>
+                                      )}
+                                    </td>
+                                  )}
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-semibold">
+                              <td className="px-3 py-2.5 text-slate-900 dark:text-slate-100">
+                                Total Portfolio
+                              </td>
+                              <td className="hidden sm:table-cell" />
+                              <td className="hidden md:table-cell" />
+                              {draftValuationPriorSnapshot && (
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
+                                  {draftValuationPrevTotal !== null
+                                    ? fmt(draftValuationPrevTotal)
+                                    : '—'}
+                                </td>
+                              )}
+                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                                {fmt(draftValuationTotal)}
+                              </td>
+                              {draftValuationPriorSnapshot && (
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[11px] whitespace-nowrap">
+                                  {draftValuationPrevTotal === null ? (
+                                    '—'
+                                  ) : (
+                                    <span
+                                      className={
+                                        draftValuationTotal - draftValuationPrevTotal >= 0
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-red-600 dark:text-red-400'
+                                      }
+                                    >
+                                      {draftValuationTotal - draftValuationPrevTotal >= 0 ? '+' : '-'}
+                                      {fmt(Math.abs(draftValuationTotal - draftValuationPrevTotal))}
+                                    </span>
+                                  )}
+                                </td>
+                              )}
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <div>
+                          {valuationPanelMode === 'edit' && editingValuation && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteValuation(editingValuation.id)}
+                              className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Delete Snapshot
+                            </button>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={cancelValuationEdit}
+                            className="min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={!draftValDate}
+                            className="min-h-[36px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                          >
+                            {valuationPanelMode === 'add' ? 'Save Valuation' : 'Save Changes'}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </form>
+                ) : selectedValuationPoint && selectedValuationRaw ? (
+                  <>
+                    {/* Snapshot Header + Stepper Controls */}
+                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shrink-0">
+                          <button
+                            type="button"
+                            disabled={selectedValuationIndex <= 0}
+                            onClick={() => {
+                              if (selectedValuationIndex > 0) {
+                                selectValuationSnapshot(fullTimeline[selectedValuationIndex - 1].id);
+                              }
+                            }}
+                            aria-label="Previous snapshot"
+                            title="Older snapshot"
+                            className="w-7 h-7 flex items-center justify-center rounded-l-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={selectedValuationIndex >= fullTimeline.length - 1}
+                            onClick={() => {
+                              if (selectedValuationIndex < fullTimeline.length - 1) {
+                                selectValuationSnapshot(fullTimeline[selectedValuationIndex + 1].id);
+                              }
+                            }}
+                            aria-label="Next snapshot"
+                            title="Newer snapshot"
+                            className="w-7 h-7 flex items-center justify-center rounded-r-lg border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <h3 className="font-mono tabular-nums font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50">
+                              {selectedValuationPoint.date}
+                            </h3>
+                            {selectedValuationIndex === fullTimeline.length - 1 && (
+                              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                                Latest
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                              ({selectedValuationIndex + 1} of {fullTimeline.length})
+                            </span>
+                          </div>
+                          {selectedValuationPoint.note && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                              {selectedValuationPoint.note}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => openEditValuationInline(selectedValuationRaw)}
+                          className="min-h-[32px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          Edit Snapshot
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteValuation(selectedValuationRaw.id)}
+                          aria-label={`Delete valuation ${selectedValuationPoint.date}`}
+                          className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Snapshot Summary Strip */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/25">
+                      <div className="px-4 py-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Total Portfolio
+                        </p>
+                        <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
+                          {fmt(selectedValuationPoint.totalBalance)}
+                        </p>
+                      </div>
+
+                      <div className="px-4 py-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {prevValuationPoint
+                            ? `Change vs ${prevValuationPoint.date}`
+                            : 'Change vs Prior'}
+                        </p>
+                        {selectedValuationPoint.deltaAmount === null ? (
+                          <p className="text-sm font-medium text-slate-400 dark:text-slate-500 mt-1">
+                            Baseline snapshot
+                          </p>
+                        ) : (
+                          <p
+                            className={`font-mono tabular-nums font-bold text-base mt-0.5 inline-flex items-center gap-1 ${
+                              selectedValuationPoint.deltaAmount >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            {selectedValuationPoint.deltaAmount >= 0 ? (
+                              <ArrowUp className="w-4 h-4 shrink-0" />
+                            ) : (
+                              <ArrowDown className="w-4 h-4 shrink-0" />
+                            )}
+                            {fmt(Math.abs(selectedValuationPoint.deltaAmount))}
+                            {selectedValuationPoint.deltaPct !== null && (
+                              <span className="text-xs font-semibold">
+                                ({selectedValuationPoint.deltaPct >= 0 ? '+' : ''}
+                                {selectedValuationPoint.deltaPct.toFixed(1)}%)
+                              </span>
+                            )}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="px-4 py-3">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          Assets Recorded
+                        </p>
+                        <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
+                          {selectedValuationPoint.recordedAssetCount}
+                          <span className="text-xs font-normal text-slate-400 dark:text-slate-500 ml-1">
+                            / {portfolio.assets.length}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {valViewAssetsInfo.hiddenCount > 0 && (
+                      <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        <span>
+                          {showInactiveAssetsInValView
+                            ? `Showing all ${portfolio.assets.length} assets (including ${valViewAssetsInfo.hiddenCount} inactive zero-balance).`
+                            : `Hiding ${valViewAssetsInfo.hiddenCount} inactive zero-balance asset${valViewAssetsInfo.hiddenCount === 1 ? '' : 's'} on ${selectedValuationPoint.date}.`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShowInactiveAssetsInValView((prev) => !prev)}
+                          className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                        >
+                          {showInactiveAssetsInValView ? 'Hide inactive' : 'Show all'}
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Full Snapshot Asset Table */}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            <th className="px-4 py-2.5 text-left">Asset</th>
+                            <th className="px-3 py-2.5 text-left hidden sm:table-cell">Type</th>
+                            <th className="px-3 py-2.5 text-left hidden md:table-cell">Owner</th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">
+                              Balance ({currency})
+                            </th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">% Share</th>
+                            {prevValuationPoint && (
+                              <th className="px-4 py-2.5 text-right whitespace-nowrap">
+                                vs Prior
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
+                          {valViewAssetsInfo.assetsToShow.map((asset) => {
+                            const val = Math.max(0, selectedValuationPoint.assetValues[asset.id] ?? 0);
+                            const sharePct =
+                              selectedValuationPoint.totalBalance > 0
+                                ? (val / selectedValuationPoint.totalBalance) * 100
+                                : 0;
+                            const prevVal = prevValuationPoint
+                              ? Math.max(0, prevValuationPoint.assetValues[asset.id] ?? 0)
+                              : null;
+                            const diff = prevVal !== null ? val - prevVal : null;
+                            const diffPct =
+                              prevVal !== null && prevVal > 0 && diff !== null
+                                ? (diff / prevVal) * 100
+                                : null;
+
+                            const linkedAcct = asset.accountId
+                              ? accountById.get(asset.accountId)
+                              : undefined;
+                            const activeStatus = linkedAcct
+                              ? getEffectiveAccountActiveStatus(
+                                  linkedAcct,
+                                  selectedValuationPoint.date,
+                                  institutionActiveRanges
+                                )
+                              : null;
+                            const inactiveHint =
+                              activeStatus && !activeStatus.isActive
+                                ? `${activeStatus.source === 'institution' ? 'FI ' : ''}${
+                                    formatShortActiveStatusLabel(
+                                      activeStatus.status,
+                                      activeStatus.activeFrom,
+                                      activeStatus.activeTo
+                                    ) ?? 'Inactive'
+                                  }`
+                                : null;
+
+                            return (
+                              <tr
+                                key={asset.id}
+                                className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/30 ${
+                                  val === 0 ? 'opacity-65' : ''
+                                }`}
+                              >
+                                <td className="px-4 py-2.5">
+                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                    {asset.name}
+                                  </div>
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    {asset.institution}
+                                    <span className="sm:hidden">
+                                      {' '}
+                                      · {getPortfolioAssetTypeLabel(asset.type)}
+                                    </span>
+                                    {inactiveHint && (
+                                      <span className="ml-1.5 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                        · {inactiveHint}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
+                                  {getPortfolioAssetTypeLabel(asset.type)}
+                                </td>
+                                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
+                                  {getOwnerDisplayName(asset.ownerId, people)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                                  {val > 0 ? fmtNum(val) : '—'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                                  {val > 0 ? `${sharePct.toFixed(1)}%` : '—'}
+                                </td>
+                                {prevValuationPoint && (
+                                  <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                    {diff === null || Math.abs(diff) < 0.5 ? (
+                                      <span className="text-slate-400 dark:text-slate-500">—</span>
+                                    ) : (
+                                      <div
+                                        className={`leading-tight ${
+                                          diff > 0
+                                            ? 'text-emerald-600 dark:text-emerald-400'
+                                            : 'text-red-600 dark:text-red-400'
+                                        }`}
+                                      >
+                                        <div className="font-medium">
+                                          {diff > 0 ? '+' : '-'}
+                                          {fmtNum(Math.abs(diff))}
+                                        </div>
+                                        {diffPct !== null && (
+                                          <div className="text-[10px] opacity-85">
+                                            {diffPct >= 0 ? '+' : ''}
+                                            {diffPct.toFixed(1)}%
+                                          </div>
+                                        )}
+                                      </div>
+                                    )}
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                        <tfoot>
+                          <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-semibold">
+                            <td className="px-4 py-2.5 text-slate-900 dark:text-slate-100">
+                              Total ({selectedValuationPoint.date})
+                            </td>
+                            <td className="hidden sm:table-cell" />
+                            <td className="hidden md:table-cell" />
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                              {fmtNum(selectedValuationPoint.totalBalance)}
+                            </td>
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                              100.0%
+                            </td>
+                            {prevValuationPoint && (
+                              <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {selectedValuationPoint.deltaAmount === null ? (
+                                  '—'
+                                ) : (
+                                  <div
+                                    className={`leading-tight ${
+                                      selectedValuationPoint.deltaAmount >= 0
+                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        : 'text-red-600 dark:text-red-400'
+                                    }`}
+                                  >
+                                    <div>
+                                      {selectedValuationPoint.deltaAmount >= 0 ? '+' : '-'}
+                                      {fmtNum(Math.abs(selectedValuationPoint.deltaAmount))}
+                                    </div>
+                                    {selectedValuationPoint.deltaPct !== null && (
+                                      <div className="text-[10px] font-medium">
+                                        {selectedValuationPoint.deltaPct >= 0 ? '+' : ''}
+                                        {selectedValuationPoint.deltaPct.toFixed(1)}%
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            )}
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  </>
+                ) : null}
+              </section>
+            </div>
+          )}
+        </div>
+      )}
+
+
+      {/* ================= ADD / EDIT ASSET MODAL ================= */}
+      {assetModalMode && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="portfolio-asset-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeAssetModal();
+          }}
+        >
+          <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2
+                  id="portfolio-asset-modal-title"
+                  className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                >
+                  {assetModalMode === 'add' ? 'Add Financial Asset' : 'Edit Financial Asset'}
+                </h2>
+                {assetModalMode === 'edit' && editingAsset && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                    {editingAsset.institution} · {getPortfolioAssetTypeLabel(editingAsset.type)} ·{' '}
+                    {fmt(editingAsset.value)}
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={closeAssetModal}
+                aria-label="Close modal"
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSaveAssetModal}
+              className="flex-1 min-h-0 flex flex-col overflow-hidden"
+            >
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
+              {sortedAccounts.length === 0 ? (
+                <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+                  <span>Create an account first so this asset can inherit its institution, owner, and type.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeAssetModal();
+                      setActiveSubTab('assets');
+                    }}
+                    className="font-semibold text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                  >
+                    Add Account
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* Financial Institution Filter Dropdown */}
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="asset-modal-fi-filter"
+                        className="text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                      >
+                        Financial Institution
+                      </label>
+                      {hiddenInactiveAccountsCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowInactiveAccountsInModal((prev) => !prev)}
+                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          {showInactiveAccountsInModal
+                            ? `Hide inactive (${hiddenInactiveAccountsCount})`
+                            : `Show inactive (${hiddenInactiveAccountsCount})`}
+                        </button>
+                      )}
+                    </div>
+                    <select
+                      id="asset-modal-fi-filter"
+                      aria-label="Filter accounts by financial institution"
+                      value={draftAccountFiFilter}
+                      onChange={(e) => handleAssetFiFilterChange(e.target.value)}
+                      className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    >
+                      <option value="__ALL__">
+                        All institutions ({availableAccountsForModal.length})
+                      </option>
+                      {accountInstitutions.map((inst) => (
+                        <option key={inst.name} value={inst.name}>
+                          {inst.name} ({inst.count})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Account Mini-Card Dropdown */}
+                  <div ref={accountPickerRef} className="relative">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                      Account
+                    </label>
+                    <button
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={isAccountPickerOpen}
+                      aria-label="Select account"
+                      onClick={() => setIsAccountPickerOpen((prev) => !prev)}
+                      className={`w-full text-left rounded-xl border px-3 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer bg-white dark:bg-[#1B2329] ${
+                        isAccountPickerOpen
+                          ? 'border-blue-500 ring-2 ring-blue-600/20'
+                          : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                      }`}
+                    >
+                      {selectedDraftAccount ? (
+                        <div className="min-w-0 flex items-center gap-2.5">
+                          {renderAssetTypeIcon(mapAccountToPortfolioAssetType(selectedDraftAccount))}
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-1.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight">
+                              <span className="truncate">{selectedDraftAccount.name}</span>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
+                              <span>{selectedDraftAccount.institution}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-medium text-slate-600 dark:text-slate-300">
+                                {getPortfolioAssetTypeLabel(mapAccountToPortfolioAssetType(selectedDraftAccount))}
+                              </span>
+                              {(() => {
+                                const st = getEffectiveAccountActiveStatus(
+                                  selectedDraftAccount,
+                                  assetModalRefDate,
+                                  institutionActiveRanges
+                                );
+                                if (st.isActive) return null;
+                                const lbl = `${st.source === 'institution' ? 'FI ' : ''}${
+                                  formatShortActiveStatusLabel(st.status, st.activeFrom, st.activeTo) ?? 'Inactive'
+                                }`;
+                                return (
+                                  <>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                      {lbl}
+                                    </span>
+                                  </>
+                                );
+                              })()}
+                            </div>
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-sm text-slate-400 dark:text-slate-500">
+                          Select an account…
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-4 h-4 text-slate-400 shrink-0 transition-transform ${
+                          isAccountPickerOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+
+                    {isAccountPickerOpen && (
+                      <div
+                        role="listbox"
+                        aria-label="Accounts"
+                        className="absolute left-0 right-0 mt-1.5 z-20 max-h-56 overflow-y-auto thin-scrollbar rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#11171B] p-1.5 shadow-xl space-y-1.5"
+                      >
+                        {filteredAccountsForModal.length === 0 ? (
+                          <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                            No accounts found for this institution.
+                          </div>
+                        ) : (
+                          filteredAccountsForModal.map((acct) => {
+                            const acctType = mapAccountToPortfolioAssetType(acct);
+                            const isSelected = acct.id === draftAccountId;
+                            const activeStatus = getEffectiveAccountActiveStatus(
+                              acct,
+                              assetModalRefDate,
+                              institutionActiveRanges
+                            );
+                            const statusLabel = !activeStatus.isActive
+                              ? `${activeStatus.source === 'institution' ? 'FI ' : ''}${
+                                  formatShortActiveStatusLabel(
+                                    activeStatus.status,
+                                    activeStatus.activeFrom,
+                                    activeStatus.activeTo
+                                  ) ?? 'Inactive'
+                                }`
+                              : null;
+                            return (
+                              <button
+                                key={acct.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => {
+                                  setDraftAccountId(acct.id);
+                                  setIsAccountPickerOpen(false);
+                                }}
+                                className={`w-full text-left rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600'
+                                    : 'bg-white dark:bg-[#161D22] border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-[#1B2329]'
+                                } ${!activeStatus.isActive ? 'opacity-75' : ''}`}
+                              >
+                                <div className="min-w-0 flex items-center gap-2.5">
+                                  {renderAssetTypeIcon(acctType)}
+                                  <div className="min-w-0">
+                                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate leading-tight">
+                                      {acct.name}
+                                    </p>
+                                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
+                                      <span>{acct.institution}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span>{getOwnerDisplayName(acct.ownerId ?? null, people)}</span>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="font-medium text-slate-600 dark:text-slate-300">
+                                        {getPortfolioAssetTypeLabel(acctType)}
+                                      </span>
+                                      {statusLabel && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                            {statusLabel}
+                                          </span>
+                                        </>
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                                {isSelected && (
+                                  <Check className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                                )}
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Asset Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={draftName}
+                  onChange={(e) => setDraftName(e.target.value)}
+                  placeholder="e.g., TFSA Equity Index ETFs"
+                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Latest Value ({currency})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="1"
+                    required
+                    value={draftValue}
+                    onChange={(e) => setDraftValue(e.target.value)}
+                    placeholder="0"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Valuation Date
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    aria-label="Latest valuation date"
+                    value={draftAssetValuationDate}
+                    onChange={(e) => setDraftAssetValuationDate(e.target.value)}
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </div>
+              </div>
+
+              {/* Standard Asset Class Allocations Editor */}
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Asset Class Allocations
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono tabular-nums font-medium ${
+                      draftAllocationOverLimit
+                        ? 'text-red-600 dark:text-red-400'
+                        : Math.abs(draftAllocationTotal - 100) < 0.01
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {draftAllocationOverLimit
+                      ? `${draftAllocationTotal.toFixed(0)}% (max 100%)`
+                      : Math.abs(draftAllocationTotal - 100) < 0.01
+                      ? '100% allocated'
+                      : `${draftAllocationTotal.toFixed(0)}% allocated · ${(100 - draftAllocationTotal).toFixed(0)}% unallocated`}
+                  </span>
+                </div>
+
+                {/* Quick Presets */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setDraftAllocations({ equities: '100' })}
+                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    100% Equities
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftAllocations({ equities: '80', bonds: '20' })}
+                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    80/20 Growth
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftAllocations({ equities: '60', bonds: '40' })}
+                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    60/40 Balanced
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDraftAllocations({ cash: '100' })}
+                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                  >
+                    100% Cash
+                  </button>
+                  {draftAllocationTotal > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setDraftAllocations({})}
+                      className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  {STANDARD_ASSET_CLASSES.map((ac) => {
+                    const currentRaw = draftAllocations[ac.id] ?? '';
+                    const currentVal = Number(currentRaw);
+                    const otherSum =
+                      draftAllocationTotal -
+                      (Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 0);
+                    const remaining = Math.max(0, Math.round((100 - otherSum) * 100) / 100);
+
+                    return (
+                      <div key={ac.id} className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-xs shrink-0"
+                          style={{ backgroundColor: ac.color }}
+                        />
+                        <span className="text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
+                          {ac.name}
+                        </span>
+                        {remaining > 0 && currentVal !== remaining && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDraftAllocations((prev) => ({
+                                ...prev,
+                                [ac.id]: String(remaining),
+                              }))
+                            }
+                            className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                          >
+                            Fill {remaining}%
+                          </button>
+                        )}
+                        <div className="relative w-24 shrink-0">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step="any"
+                            aria-label={`${ac.name} allocation percentage`}
+                            value={currentRaw}
+                            onChange={(e) =>
+                              setDraftAllocations((prev) => ({
+                                ...prev,
+                                [ac.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="0"
+                            className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-6 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                          />
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                            %
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Optional Geography Classification (Collapsible) */}
+              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowGeoSectionInModal((prev) => !prev)}
+                  aria-expanded={showGeoSectionInModal}
+                  className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group"
+                >
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200">
+                    {showGeoSectionInModal ? (
+                      <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <Globe className="w-3.5 h-3.5 shrink-0 text-blue-600 dark:text-blue-400" />
+                    <span>Geography (Optional)</span>
+                  </span>
+                  <span
+                    className={`text-[11px] font-mono tabular-nums font-medium ${
+                      draftGeoAllocationOverLimit
+                        ? 'text-red-600 dark:text-red-400'
+                        : Math.abs(draftGeoAllocationTotal - 100) < 0.01
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-slate-500 dark:text-slate-400'
+                    }`}
+                  >
+                    {draftGeoAllocationTotal > 0
+                      ? draftGeoAllocationOverLimit
+                        ? `${draftGeoAllocationTotal.toFixed(0)}% (max 100%)`
+                        : `${draftGeoAllocationTotal.toFixed(0)}% assigned`
+                      : 'Unspecified'}
+                  </span>
+                </button>
+
+                {showGeoSectionInModal && (
+                  <div className="space-y-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setDraftGeoAllocations({ canada: '100' })}
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        100% Canada
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftGeoAllocations({ us: '100' })}
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        100% US
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDraftGeoAllocations({
+                            canada: '30',
+                            us: '45',
+                            intl_developed: '20',
+                            emerging: '5',
+                          })
+                        }
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                      >
+                        Global Mix
+                      </button>
+                      {draftGeoAllocationTotal > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDraftGeoAllocations({})}
+                          className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {STANDARD_GEOGRAPHIES.map((geo) => {
+                        const currentRaw = draftGeoAllocations[geo.id] ?? '';
+                        const currentVal = Number(currentRaw);
+                        const otherSum =
+                          draftGeoAllocationTotal -
+                          (Number.isFinite(currentVal) && currentVal > 0 ? currentVal : 0);
+                        const remaining = Math.max(0, Math.round((100 - otherSum) * 100) / 100);
+
+                        return (
+                          <div key={geo.id} className="flex items-center gap-2">
+                            <span
+                              className="w-2.5 h-2.5 rounded-xs shrink-0"
+                              style={{ backgroundColor: geo.color }}
+                            />
+                            <span className="text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
+                              {geo.name}
+                            </span>
+                            {remaining > 0 && currentVal !== remaining && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDraftGeoAllocations((prev) => ({
+                                    ...prev,
+                                    [geo.id]: String(remaining),
+                                  }))
+                                }
+                                className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                              >
+                                Fill {remaining}%
+                              </button>
+                            )}
+                            <div className="relative w-24 shrink-0">
+                              <input
+                                type="number"
+                                min={0}
+                                max={100}
+                                step="any"
+                                aria-label={`${geo.name} geography percentage`}
+                                value={currentRaw}
+                                onChange={(e) =>
+                                  setDraftGeoAllocations((prev) => ({
+                                    ...prev,
+                                    [geo.id]: e.target.value,
+                                  }))
+                                }
+                                placeholder="0"
+                                className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-6 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                              />
+                              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                                %
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+                <div>
+                  {assetModalMode === 'edit' && editingAsset && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const targetId = editingAsset.id;
+                        closeAssetModal();
+                        handleDeleteAsset(targetId);
+                      }}
+                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Delete</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end gap-2 ml-auto">
+                  <button
+                    type="button"
+                    onClick={closeAssetModal}
+                    className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      !draftName.trim() ||
+                      !selectedDraftAccount ||
+                      !draftAssetValuationDate ||
+                      draftAllocationOverLimit ||
+                      draftGeoAllocationOverLimit
+                    }
+                    className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+                  >
+                    {assetModalMode === 'add' ? 'Add Asset' : 'Save Asset'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

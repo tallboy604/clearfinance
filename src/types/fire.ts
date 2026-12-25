@@ -1,0 +1,280 @@
+export type FireAccountCategory = 'investment' | 'cash' | 'property' | 'debt';
+
+export type FireAccountTaxType =
+  | 'taxable'
+  | 'rrsp'
+  | 'tfsa'
+  | 'resp'
+  | 'cash'
+  | 'property'
+  | 'mortgage'
+  | 'loan'
+  | 'other';
+
+export interface FireActiveDateRange {
+  /** Optional inclusive start date (YYYY-MM-DD) */
+  activeFrom?: string | null;
+  /** Optional inclusive end date (YYYY-MM-DD) */
+  activeTo?: string | null;
+}
+
+export interface FireAccount {
+  id: string;
+  name: string;
+  institution: string;
+  ownerId?: string | null;
+  category: FireAccountCategory;
+  taxType: FireAccountTaxType;
+  includeInFirePortfolio: boolean;
+  closed?: boolean;
+  /** Optional link to an account name from ClearCashflow */
+  linkedCashflowAccount?: string | null;
+  /** Optional inclusive active start date (YYYY-MM-DD) */
+  activeFrom?: string | null;
+  /** Optional inclusive active end date (YYYY-MM-DD) */
+  activeTo?: string | null;
+}
+
+export type FirePortfolioAssetType =
+  | 'cash_savings'
+  | 'rrsp'
+  | 'tfsa'
+  | 'resp'
+  | 'non_registered'
+  | 'term_deposit';
+
+export type FireStandardAssetClassId = 'equities' | 'bonds' | 'cash';
+
+export type FireGeographyId = 'canada' | 'us' | 'intl_developed' | 'emerging';
+
+export interface FireAssetClass {
+  id: FireStandardAssetClassId;
+  name: string;
+  shortName: string;
+  color: string;
+}
+
+export interface FireAssetClassAllocation {
+  assetClassId: FireStandardAssetClassId;
+  percentage: number; // 0..100
+}
+
+export interface FireGeographyDefinition {
+  id: FireGeographyId;
+  name: string;
+  shortName: string;
+  color: string;
+}
+
+export interface FireGeographyAllocation {
+  geographyId: FireGeographyId;
+  percentage: number; // 0..100
+}
+
+export interface FirePortfolioAsset {
+  id: string;
+  /** Linked FireAccount id; institution, ownerId, and type are derived from this account */
+  accountId?: string | null;
+  institution: string;
+  ownerId: string | null;
+  name: string;
+  type: FirePortfolioAssetType;
+  value: number;
+  allocations?: FireAssetClassAllocation[];
+  geographyAllocations?: FireGeographyAllocation[];
+}
+
+export interface FirePortfolioValuation {
+  id: string;
+  date: string; // YYYY-MM-DD
+  values: Record<string, number>; // assetId -> dollar value
+  note?: string;
+}
+
+export interface FirePortfolio {
+  asOfDate: string; // YYYY-MM-DD (synced with latest valuation date)
+  assets: FirePortfolioAsset[];
+  /** @deprecated Legacy custom asset classes; replaced by standard retirement asset classes */
+  assetClasses?: FireAssetClass[];
+  valuations?: FirePortfolioValuation[];
+}
+
+export type FireLifeEventType = 'income' | 'expense' | 'contribution' | 'withdrawal';
+
+export interface FireLifeEvent {
+  id: string;
+  name: string;
+  type: FireLifeEventType;
+  /** Annual dollar amount in today's dollars (or nominal if inflationIndexed is false) */
+  amount: number;
+  startAge: number;
+  endAge: number | null;
+  inflationIndexed: boolean;
+}
+
+export interface FireYearOverride {
+  year: number;
+  /** Optional override in today's dollars */
+  annualIncome?: number | null;
+  /** Optional override in today's dollars */
+  annualExpenses?: number | null;
+  note?: string;
+}
+
+export interface FireAssumptions {
+  currentAge: number;
+  targetRetirementAge: number;
+  lifeExpectancyAge: number;
+  annualIncome: number;
+  annualExpenses: number;
+  retirementExpenseRatioPct: number;
+  incomeGrowthRatePct: number;
+  inflationRatePct: number;
+  preRetirementReturnPct: number;
+  postRetirementReturnPct: number;
+  matchPreRetirementReturn?: boolean;
+  safeWithdrawalRatePct: number;
+  retirementTaxRatePct: number;
+  annualIncomeOverride?: number | null;
+  annualExpensesOverride?: number | null;
+  startingPortfolioOverride: number | null;
+  displayInRealDollars: boolean;
+}
+
+export interface FireAnnualExpenseItem {
+  id: string;
+  categoryId?: string | null;
+  name: string;
+  historical12mAmount: number;
+  projectedAnnualAmount: number;
+  notes?: string;
+}
+
+export interface FirePeriodicExpenseItem {
+  id: string;
+  name: string;
+  estimatedCost: number;
+  frequencyYears: number;
+  startingYear: number;
+  notes?: string;
+}
+
+export interface FireExpenseWorksheet {
+  annualItems: FireAnnualExpenseItem[];
+  periodicItems: FirePeriodicExpenseItem[];
+  populatedFromPeriodLabel?: string;
+  populatedAt?: string;
+}
+
+export type FirePersonRole = 'primary' | 'spouse' | 'child';
+
+export interface FirePerson {
+  id: string;
+  name: string;
+  role: FirePersonRole;
+  birthYear: number;
+}
+
+export interface FireEmploymentIncomeItem {
+  id: string;
+  label: string;
+  personId?: string | null;
+  annualAmount: number;
+  annualGrowthPct: number;
+  startYear?: number | null;
+  endYear?: number | null;
+  notes?: string;
+}
+
+export interface FirePensionPlan {
+  id: string;
+  personId: string;
+  cppAnnualAmount: number;
+  cppStartAge: number;
+  oasAnnualAmount: number;
+  oasStartAge: number;
+}
+
+export interface FireCustomPensionItem {
+  id: string;
+  personId: string;
+  name: string;
+  annualAmount: number;
+  startAge: number;
+  endAge?: number | null;
+  inflationIndexed: boolean;
+  notes?: string;
+}
+
+export interface FireWindfallIncomeItem {
+  id: string;
+  name: string;
+  personId?: string | null;
+  year: number;
+  amount: number;
+  inflationIndexed: boolean;
+  notes?: string;
+}
+
+export interface FireIncomeWorksheet {
+  people: FirePerson[];
+  employmentItems: FireEmploymentIncomeItem[];
+  pensions: FirePensionPlan[];
+  customPensions?: FireCustomPensionItem[];
+  windfallItems?: FireWindfallIncomeItem[];
+  portfolioGrowthPct: number;
+  applyGrowthToPostRetirement?: boolean;
+}
+
+export interface FireSetupChecklistState {
+  /** Checklist item IDs manually checked off by the user */
+  checkedIds: string[];
+  /** Auto-detected item IDs manually unchecked by the user */
+  uncheckedAutoIds?: string[];
+  /** Whether the user dismissed the Horizon Projection setup banner */
+  bannerDismissed?: boolean;
+}
+
+export interface FireModelingSettings {
+  /** Link asset weights to Portfolio asset classes or use custom mix override */
+  usePortfolioMix: boolean;
+  customEquityPct: number;
+  customBondPct: number;
+  customCashPct: number;
+  /** Expected nominal arithmetic return & volatility (std dev) per asset class */
+  equityMeanPct: number;
+  equityStdDevPct: number;
+  bondMeanPct: number;
+  bondStdDevPct: number;
+  cashMeanPct: number;
+  cashStdDevPct: number;
+  /** Annual CPI inflation volatility around the world assumption baseline */
+  inflationStdDevPct: number;
+  /** Annual correlation between equity and bond returns (-1 to 1) */
+  equityBondCorr: number;
+  /** Number of simulated Monte Carlo paths */
+  trialCount: number;
+  /** Deterministic PRNG seed for stable comparison across dollar-basis toggles */
+  seed: number;
+  /** Wrap historical cohorts past 2024 back to 1928 for long horizons */
+  wrapHistoricalPeriods: boolean;
+}
+
+export interface FireDocument {
+  version: number;
+  updatedAt: string;
+  currency: string;
+  darkMode?: boolean;
+  assumptions: FireAssumptions;
+  institutions: string[];
+  /** Optional active date ranges keyed by lowercase trimmed institution name */
+  institutionActiveRanges?: Record<string, FireActiveDateRange>;
+  accounts: FireAccount[];
+  portfolio: FirePortfolio;
+  lifeEvents: FireLifeEvent[];
+  yearOverrides: Record<number, FireYearOverride>;
+  expenseWorksheet?: FireExpenseWorksheet;
+  incomeWorksheet?: FireIncomeWorksheet;
+  setupChecklist?: FireSetupChecklistState;
+  modelingSettings?: FireModelingSettings;
+}

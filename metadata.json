@@ -1,0 +1,8 @@
+{
+  "name": "Clear Finance",
+  "description": "Personal finance web app with cashflow tracking, investment tracking, and retirement planning and tracking modules",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

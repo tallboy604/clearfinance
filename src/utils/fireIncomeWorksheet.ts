@@ -1,0 +1,420 @@
+import {
+  FireIncomeWorksheet,
+  FireLifeEvent,
+  FirePensionPlan,
+  FirePerson,
+} from '../types/fire';
+
+export interface IncomeWorksheetSummary {
+  primaryPerson: FirePerson | null;
+  primaryAge: number;
+  spousePerson: FirePerson | null;
+  spouseAge: number | null;
+  childrenCount: number;
+  adultCount: number;
+  activeEmploymentTotal: number;
+  weightedEmploymentGrowthPct: number;
+  activeEmploymentCount: number;
+  employment5YrTotal: number;
+  activeCppTotal: number;
+  activeOasTotal: number;
+  activeOtherPensionTotal: number;
+  combinedPensionTotal: number;
+  earliestPensionAge: number | null;
+  windfallCount: number;
+  windfallTotal: number;
+  activeWindfallCurrentYearTotal: number;
+}
+
+export function calculateAgeFromBirthYear(
+  birthYear: number,
+  currentYear = new Date().getFullYear()
+): number {
+  if (!Number.isFinite(birthYear)) return 0;
+  return Math.max(0, currentYear - Math.round(birthYear));
+}
+
+export function getPrimaryPerson(people: FirePerson[]): FirePerson | null {
+  return people.find((p) => p.role === 'primary') ?? people[0] ?? null;
+}
+
+export function getAdultPeople(people: FirePerson[]): FirePerson[] {
+  return people.filter((p) => p.role === 'primary' || p.role === 'spouse');
+}
+
+export function ensureAdultPensions(worksheet: FireIncomeWorksheet): FirePensionPlan[] {
+  const adults = getAdultPeople(worksheet.people);
+  const byPersonId = new Map<string, FirePensionPlan>();
+  for (const plan of worksheet.pensions) {
+    if (!byPersonId.has(plan.personId)) {
+      byPersonId.set(plan.personId, plan);
+    }
+  }
+
+  return adults.map((person) => {
+    const existing = byPersonId.get(person.id);
+    if (existing) return existing;
+    return {
+      id: `pension_${person.id}`,
+      personId: person.id,
+      cppAnnualAmount: 0,
+      cppStartAge: 65,
+      oasAnnualAmount: 0,
+      oasStartAge: 65,
+    };
+  });
+}
+
+export function summarizeIncomeWorksheet(
+  worksheet: FireIncomeWorksheet,
+  currentYear = new Date().getFullYear()
+): IncomeWorksheetSummary {
+  const primaryPerson = getPrimaryPerson(worksheet.people);
+  const primaryAge = primaryPerson ? calculateAgeFromBirthYear(primaryPerson.birthYear, currentYear) : 35;
+  const spousePerson = worksheet.people.find((p) => p.role === 'spouse') ?? null;
+  const spouseAge = spousePerson ? calculateAgeFromBirthYear(spousePerson.birthYear, currentYear) : null;
+  const childrenCount = worksheet.people.filter((p) => p.role === 'child').length;
+  const adults = getAdultPeople(worksheet.people);
+
+  let activeEmploymentTotal = 0;
+  let weightedGrowthNumerator = 0;
+  let activeEmploymentCount = 0;
+  let employment5YrTotal = 0;
+
+  for (const item of worksheet.employmentItems) {
+    if (item.startYear != null && currentYear < item.startYear) continue;
+    if (item.endYear != null && currentYear > item.endYear) continue;
+    const amt = Math.max(0, item.annualAmount);
+    const growth = Number.isFinite(item.annualGrowthPct) ? item.annualGrowthPct : 0;
+    activeEmploymentCount += 1;
+    activeEmploymentTotal += amt;
+    weightedGrowthNumerator += amt * growth;
+    const endsBeforeFiveYears = item.endYear != null && currentYear + 5 > item.endYear;
+    if (!endsBeforeFiveYears) {
+      employment5YrTotal += amt * Math.pow(1 + growth / 100, 5);
+    }
+  }
+
+  const weightedEmploymentGrowthPct =
+    activeEmploymentTotal > 0
+      ? Number((weightedGrowthNumerator / activeEmploymentTotal).toFixed(2))
+      : 0;
+
+  const adultIds = new Set(adults.map((a) => a.id));
+  const alignedPensions = ensureAdultPensions(worksheet);
+
+  let activeCppTotal = 0;
+  let activeOasTotal = 0;
+  let activeOtherPensionTotal = 0;
+  let earliestPensionAge: number | null = null;
+
+  for (const plan of alignedPensions) {
+    if (!adultIds.has(plan.personId)) continue;
+    const cpp = Math.max(0, plan.cppAnnualAmount);
+    const oas = Math.max(0, plan.oasAnnualAmount);
+    activeCppTotal += cpp;
+    activeOasTotal += oas;
+    if (cpp > 0) {
+      earliestPensionAge =
+        earliestPensionAge === null ? plan.cppStartAge : Math.min(earliestPensionAge, plan.cppStartAge);
+    }
+    if (oas > 0) {
+      earliestPensionAge =
+        earliestPensionAge === null ? plan.oasStartAge : Math.min(earliestPensionAge, plan.oasStartAge);
+    }
+  }
+
+  for (const item of worksheet.customPensions ?? []) {
+    if (item.personId && !adultIds.has(item.personId)) continue;
+    const amt = Math.max(0, item.annualAmount);
+    if (amt <= 0) continue;
+    activeOtherPensionTotal += amt;
+    earliestPensionAge =
+      earliestPensionAge === null ? item.startAge : Math.min(earliestPensionAge, item.startAge);
+  }
+
+  let windfallCount = 0;
+  let windfallTotal = 0;
+  let activeWindfallCurrentYearTotal = 0;
+  for (const wf of worksheet.windfallItems ?? []) {
+    const amt = Math.max(0, wf.amount);
+    if (amt <= 0) continue;
+    windfallCount += 1;
+    windfallTotal += amt;
+    if (Math.round(wf.year) === currentYear) {
+      activeWindfallCurrentYearTotal += amt;
+    }
+  }
+
+  return {
+    primaryPerson,
+    primaryAge,
+    spousePerson,
+    spouseAge,
+    childrenCount,
+    adultCount: adults.length,
+    activeEmploymentTotal,
+    weightedEmploymentGrowthPct,
+    activeEmploymentCount,
+    employment5YrTotal,
+    activeCppTotal,
+    activeOasTotal,
+    activeOtherPensionTotal,
+    combinedPensionTotal: activeCppTotal + activeOasTotal + activeOtherPensionTotal,
+    earliestPensionAge,
+    windfallCount,
+    windfallTotal,
+    activeWindfallCurrentYearTotal,
+  };
+}
+
+export function buildPensionLifeEventsFromWorksheet(
+  worksheet: FireIncomeWorksheet,
+  fallbackPrimaryAge = 35,
+  currentYear = new Date().getFullYear()
+): FireLifeEvent[] {
+  const adults = getAdultPeople(worksheet.people);
+  const primary = getPrimaryPerson(worksheet.people);
+  const primaryBirthYear = primary?.birthYear ?? currentYear - fallbackPrimaryAge;
+  const adultMap = new Map(adults.map((a) => [a.id, a]));
+  const alignedPensions = ensureAdultPensions(worksheet);
+  const events: FireLifeEvent[] = [];
+
+  for (const plan of alignedPensions) {
+    const person = adultMap.get(plan.personId);
+    if (!person) continue;
+
+    // Convert spouse start age into equivalent Primary Planner age so calendar year aligns in projection
+    const ageOffset = person.birthYear - primaryBirthYear;
+
+    if (plan.cppAnnualAmount > 0) {
+      events.push({
+        id: `evt_pension_cpp_${person.id}`,
+        name: `${person.name || 'Planner'} CPP`,
+        type: 'income',
+        amount: Math.round(plan.cppAnnualAmount),
+        startAge: Math.max(1, Math.round(plan.cppStartAge + ageOffset)),
+        endAge: null,
+        inflationIndexed: true,
+      });
+    }
+
+    if (plan.oasAnnualAmount > 0) {
+      events.push({
+        id: `evt_pension_oas_${person.id}`,
+        name: `${person.name || 'Planner'} OAS`,
+        type: 'income',
+        amount: Math.round(plan.oasAnnualAmount),
+        startAge: Math.max(1, Math.round(plan.oasStartAge + ageOffset)),
+        endAge: null,
+        inflationIndexed: true,
+      });
+    }
+  }
+
+  for (const item of worksheet.customPensions ?? []) {
+    if (item.annualAmount <= 0) continue;
+    const person = adultMap.get(item.personId);
+    if (!person) continue;
+    const ageOffset = person.birthYear - primaryBirthYear;
+    const personLabel =
+      person.name || (person.role === 'primary' ? 'Planner' : 'Spouse');
+    events.push({
+      id: `evt_pension_custom_${item.id}`,
+      name: `${personLabel} ${item.name.trim()}`.trim(),
+      type: 'income',
+      amount: Math.round(item.annualAmount),
+      startAge: Math.max(1, Math.round(item.startAge + ageOffset)),
+      endAge:
+        item.endAge != null && Number.isFinite(item.endAge)
+          ? Math.max(1, Math.round(item.endAge + ageOffset))
+          : null,
+      inflationIndexed: item.inflationIndexed,
+    });
+  }
+
+  return events;
+}
+
+export function buildWindfallLifeEventsFromWorksheet(
+  worksheet: FireIncomeWorksheet,
+  fallbackPrimaryAge = 35,
+  currentYear = new Date().getFullYear()
+): FireLifeEvent[] {
+  const primary = getPrimaryPerson(worksheet.people);
+  const primaryBirthYear = primary?.birthYear ?? currentYear - fallbackPrimaryAge;
+  const peopleById = new Map(worksheet.people.map((p) => [p.id, p]));
+  const events: FireLifeEvent[] = [];
+
+  for (const wf of worksheet.windfallItems ?? []) {
+    const amount = Math.max(0, Math.round(wf.amount));
+    if (amount <= 0) continue;
+    const targetAge = Math.max(1, Math.round(wf.year) - Math.round(primaryBirthYear));
+    const person = wf.personId ? peopleById.get(wf.personId) : null;
+    const personPrefix = person?.name.trim() ? `${person.name.trim()} ` : '';
+    events.push({
+      id: `evt_windfall_${wf.id}`,
+      name: `${personPrefix}${wf.name.trim() || 'Windfall'}`.trim(),
+      type: 'income',
+      amount,
+      startAge: targetAge,
+      endAge: targetAge,
+      inflationIndexed: wf.inflationIndexed,
+    });
+  }
+
+  return events;
+}
+
+export interface IncomeTimelineItem {
+  name: string;
+  category: 'employment' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
+  amount: number;
+}
+
+export interface AnnualIncomeTimelinePoint {
+  year: number;
+  primaryAge: number;
+  employmentTotal: number;
+  cppTotal: number;
+  oasTotal: number;
+  otherPensionTotal: number;
+  windfallTotal: number;
+  totalIncome: number;
+  items: IncomeTimelineItem[];
+}
+
+export interface AnnualIncomeTimelineOptions {
+  currentAge: number;
+  inflationRatePct: number;
+}
+
+export function buildAnnualIncomeTimeline(
+  worksheet: FireIncomeWorksheet,
+  startYear: number,
+  horizonYears: number,
+  options: AnnualIncomeTimelineOptions
+): AnnualIncomeTimelinePoint[] {
+  const safeHorizon = Math.max(1, Math.round(horizonYears));
+  const currentAge = Math.max(1, Math.round(options.currentAge));
+  const inflationRate = Math.max(-2, Number.isFinite(options.inflationRatePct) ? options.inflationRatePct : 0) / 100;
+
+  const adults = getAdultPeople(worksheet.people);
+  const adultMap = new Map(adults.map((a) => [a.id, a]));
+  const peopleById = new Map(worksheet.people.map((p) => [p.id, p]));
+  const alignedPensions = ensureAdultPensions(worksheet);
+  const customPensions = worksheet.customPensions ?? [];
+  const windfallItems = worksheet.windfallItems ?? [];
+
+  const points: AnnualIncomeTimelinePoint[] = [];
+
+  for (let yearIndex = 0; yearIndex < safeHorizon; yearIndex += 1) {
+    const year = startYear + yearIndex;
+    const primaryAge = currentAge + yearIndex;
+    const inflationFactor = Math.pow(1 + inflationRate, yearIndex);
+
+    let employmentTotal = 0;
+    let cppTotal = 0;
+    let oasTotal = 0;
+    let otherPensionTotal = 0;
+    let windfallTotal = 0;
+    const items: IncomeTimelineItem[] = [];
+
+    for (const item of worksheet.employmentItems) {
+      if (item.annualAmount <= 0) continue;
+      if (item.startYear != null && year < item.startYear) continue;
+      if (item.endYear != null && year > item.endYear) continue;
+      const growthRate = Number.isFinite(item.annualGrowthPct) ? item.annualGrowthPct / 100 : 0;
+      const realAmount = (item.annualAmount * Math.pow(1 + growthRate, yearIndex)) / inflationFactor;
+      if (realAmount <= 0) continue;
+      employmentTotal += realAmount;
+      items.push({
+        name: item.label.trim() || 'Employment',
+        category: 'employment',
+        amount: realAmount,
+      });
+    }
+
+    for (const plan of alignedPensions) {
+      const person = adultMap.get(plan.personId);
+      if (!person) continue;
+      const personAge = year - Math.round(person.birthYear);
+      const displayName =
+        person.name.trim() || (person.role === 'primary' ? 'Primary Planner' : 'Spouse');
+
+      if (plan.cppAnnualAmount > 0 && personAge >= plan.cppStartAge) {
+        const amt = Math.max(0, plan.cppAnnualAmount);
+        cppTotal += amt;
+        items.push({
+          name: `${displayName} CPP`,
+          category: 'cpp',
+          amount: amt,
+        });
+      }
+
+      if (plan.oasAnnualAmount > 0 && personAge >= plan.oasStartAge) {
+        const amt = Math.max(0, plan.oasAnnualAmount);
+        oasTotal += amt;
+        items.push({
+          name: `${displayName} OAS`,
+          category: 'oas',
+          amount: amt,
+        });
+      }
+    }
+
+    for (const cp of customPensions) {
+      if (cp.annualAmount <= 0) continue;
+      const person = adultMap.get(cp.personId);
+      if (!person) continue;
+      const personAge = year - Math.round(person.birthYear);
+      if (personAge < cp.startAge) continue;
+      if (cp.endAge != null && personAge > cp.endAge) continue;
+      const realAmount = cp.inflationIndexed
+        ? Math.max(0, cp.annualAmount)
+        : Math.max(0, cp.annualAmount) / inflationFactor;
+      if (realAmount <= 0) continue;
+      const displayName =
+        person.name.trim() || (person.role === 'primary' ? 'Primary Planner' : 'Spouse');
+      otherPensionTotal += realAmount;
+      items.push({
+        name: `${displayName} ${cp.name.trim() || 'Pension'}`.trim(),
+        category: 'otherPension',
+        amount: realAmount,
+      });
+    }
+
+    for (const wf of windfallItems) {
+      if (wf.amount <= 0 || Math.round(wf.year) !== year) continue;
+      const realAmount = wf.inflationIndexed
+        ? Math.max(0, wf.amount)
+        : Math.max(0, wf.amount) / inflationFactor;
+      if (realAmount <= 0) continue;
+      const person = wf.personId ? peopleById.get(wf.personId) : null;
+      const personPrefix = person?.name.trim() ? `${person.name.trim()} ` : '';
+      windfallTotal += realAmount;
+      items.push({
+        name: `${personPrefix}${wf.name.trim() || 'Windfall'}`.trim(),
+        category: 'windfall',
+        amount: realAmount,
+      });
+    }
+
+    items.sort((a, b) => b.amount - a.amount);
+
+    points.push({
+      year,
+      primaryAge,
+      employmentTotal,
+      cppTotal,
+      oasTotal,
+      otherPensionTotal,
+      windfallTotal,
+      totalIncome: employmentTotal + cppTotal + oasTotal + otherPensionTotal + windfallTotal,
+      items,
+    });
+  }
+
+  return points;
+}
+
