@@ -1,13 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
-  Banknote,
   Check,
   Flame,
   HelpCircle,
   Pencil,
-  ReceiptText,
-  RotateCcw,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
@@ -16,12 +13,10 @@ import {
   X,
 } from 'lucide-react';
 import { FireAssumptions, FireDocument, FireIncomeWorksheet } from '../types/fire';
-import { formatCurrency } from '../utils/defaults';
 import {
   WORLD_ASSUMPTION_PRESETS,
   WorldAssumptionPresetId,
 } from '../utils/fireDefaults';
-import { FireIncomeSubTab } from '../utils/urlRouting';
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -58,8 +53,6 @@ interface DraftWorldAssumptions {
   matchPreRetirementReturn: boolean;
   retirementExpenseRatioPct: number;
   incomeGrowthRatePct: number;
-  annualIncomeOverride: number | null;
-  annualExpensesOverride: number | null;
 }
 
 const ASSUMPTION_EXPLANATIONS: Record<string, AssumptionExplanation> = {
@@ -224,20 +217,10 @@ interface FireWorldAssumptionsSectionProps {
   fireDoc: FireDocument;
   effectiveAssumptions: FireAssumptions;
   sources: {
-    incomeFromEmployment: boolean;
     hasEmploymentWorksheet: boolean;
     incomeOverridden: boolean;
-    normalAnnualIncome: number;
-    expensesFromWorksheet: boolean;
-    hasExpenseWorksheet: boolean;
-    expensesOverridden: boolean;
-    normalAnnualExpenses: number;
     growthFromInvestment: boolean;
-    activeEmploymentCount: number;
-    activeExpensePeriodicCount: number;
-    expenseRecurringTotal: number;
   };
-  headerExtra?: React.ReactNode;
   onUpdateAssumptions: (
     updater: (prev: FireAssumptions) => FireAssumptions,
     label?: string
@@ -246,26 +229,19 @@ interface FireWorldAssumptionsSectionProps {
     updater: (prev: FireIncomeWorksheet) => FireIncomeWorksheet,
     label?: string
   ) => void;
-  onGoToIncome?: (subTab?: FireIncomeSubTab) => void;
-  onGoToExpenses?: () => void;
 }
 
 export function FireWorldAssumptionsSection({
   fireDoc,
   effectiveAssumptions,
   sources,
-  headerExtra,
   onUpdateAssumptions,
   onUpdateIncomeWorksheet,
-  onGoToIncome,
-  onGoToExpenses,
 }: FireWorldAssumptionsSectionProps) {
-  const { assumptions, currency } = fireDoc;
+  const { assumptions } = fireDoc;
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeHelpKey, setActiveHelpKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftWorldAssumptions | null>(null);
-
-  const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
 
   const isCurrentPostReturnMatched =
     assumptions.matchPreRetirementReturn ??
@@ -301,8 +277,6 @@ export function FireWorldAssumptionsSection({
       matchPreRetirementReturn: isCurrentPostReturnMatched,
       retirementExpenseRatioPct: assumptions.retirementExpenseRatioPct,
       incomeGrowthRatePct: effectiveAssumptions.incomeGrowthRatePct,
-      annualIncomeOverride: assumptions.annualIncomeOverride ?? null,
-      annualExpensesOverride: assumptions.annualExpensesOverride ?? null,
     });
     setActiveHelpKey(null);
     setIsModalOpen(true);
@@ -345,7 +319,7 @@ export function FireWorldAssumptionsSection({
             matchPreRetirementReturn: preset.matchPreRetirementReturn ?? true,
             retirementExpenseRatioPct: preset.retirementExpenseRatioPct,
             incomeGrowthRatePct:
-              sources.hasEmploymentWorksheet && prev.annualIncomeOverride === null
+              sources.hasEmploymentWorksheet && !sources.incomeOverridden
                 ? prev.incomeGrowthRatePct
                 : preset.incomeGrowthRatePct,
           }
@@ -422,17 +396,9 @@ export function FireWorldAssumptionsSection({
         matchPreRetirementReturn: draft.matchPreRetirementReturn,
         retirementExpenseRatioPct: Math.round(draft.retirementExpenseRatioPct * 10) / 10,
         incomeGrowthRatePct:
-          sources.hasEmploymentWorksheet && draft.annualIncomeOverride === null
+          sources.hasEmploymentWorksheet && !sources.incomeOverridden
             ? prev.incomeGrowthRatePct
             : Math.round(draft.incomeGrowthRatePct * 100) / 100,
-        annualIncomeOverride:
-          draft.annualIncomeOverride === null
-            ? null
-            : Math.max(0, draft.annualIncomeOverride),
-        annualExpensesOverride:
-          draft.annualExpensesOverride === null
-            ? null
-            : Math.max(0, draft.annualExpensesOverride),
       }),
       label
     );
@@ -580,10 +546,6 @@ export function FireWorldAssumptionsSection({
       ? 'Custom'
       : WORLD_ASSUMPTION_PRESETS[currentPreset].label;
 
-  const activeOverrideCount =
-    (sources.incomeOverridden ? 1 : 0) +
-    (sources.expensesOverridden ? 1 : 0);
-
   return (
     <>
       {/* READ-ONLY WORLD ASSUMPTIONS PANEL */}
@@ -602,15 +564,9 @@ export function FireWorldAssumptionsSection({
               <span className={`w-1.5 h-1.5 rounded-full ${PRESET_DOT[currentPreset]}`} />
               {presetLabel}
             </span>
-            {activeOverrideCount > 0 && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 shrink-0">
-                {activeOverrideCount} override{activeOverrideCount === 1 ? '' : 's'}
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-1.5 ml-auto">
-            {headerExtra}
             <button
               type="button"
               onClick={openEditModal}
@@ -622,7 +578,7 @@ export function FireWorldAssumptionsSection({
           </div>
         </div>
 
-        <div className="p-2.5 sm:p-3 space-y-2">
+        <div className="p-2.5 sm:p-3">
           {/* 4 World Assumption Scales */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
             <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
@@ -690,105 +646,6 @@ export function FireWorldAssumptionsSection({
               </p>
               <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
                 {getExpenseRatioLabel(assumptions.retirementExpenseRatioPct)}
-              </p>
-            </div>
-          </div>
-
-          {/* 2 Overridable Plan Baseline Inputs */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-2">
-            {/* Annual Income */}
-            <div
-              className={`rounded-lg border px-2.5 py-1.5 min-w-0 ${
-                sources.incomeOverridden
-                  ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                  : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-4 h-4 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                    <Banknote className="w-2.5 h-2.5" />
-                  </span>
-                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                    Annual Income
-                  </p>
-                </div>
-                {sources.incomeOverridden && (
-                  <span className="px-1.5 py-0.25 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0">
-                    Override
-                  </span>
-                )}
-              </div>
-              <p
-                className={`font-mono tabular-nums text-xs sm:text-sm font-semibold truncate mt-0.5 ${
-                  sources.incomeOverridden
-                    ? 'text-amber-900 dark:text-amber-200'
-                    : 'text-slate-900 dark:text-slate-100'
-                }`}
-              >
-                {fmt(effectiveAssumptions.annualIncome)}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {sources.incomeOverridden ? (
-                  <>
-                    Normal:{' '}
-                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                      {fmt(sources.normalAnnualIncome)}
-                    </span>
-                  </>
-                ) : sources.incomeFromEmployment ? (
-                  `${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'}`
-                ) : (
-                  `${effectiveAssumptions.incomeGrowthRatePct}%/yr growth`
-                )}
-              </p>
-            </div>
-
-            {/* Annual Expenses */}
-            <div
-              className={`rounded-lg border px-2.5 py-1.5 min-w-0 ${
-                sources.expensesOverridden
-                  ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
-                  : 'bg-slate-50/70 dark:bg-slate-900/40 border-slate-200/70 dark:border-slate-800'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-4 h-4 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                    <ReceiptText className="w-2.5 h-2.5" />
-                  </span>
-                  <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                    Annual Expenses
-                  </p>
-                </div>
-                {sources.expensesOverridden && (
-                  <span className="px-1.5 py-0.25 rounded-full text-[9px] font-semibold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 shrink-0">
-                    Override
-                  </span>
-                )}
-              </div>
-              <p
-                className={`font-mono tabular-nums text-xs sm:text-sm font-semibold truncate mt-0.5 ${
-                  sources.expensesOverridden
-                    ? 'text-amber-900 dark:text-amber-200'
-                    : 'text-slate-900 dark:text-slate-100'
-                }`}
-              >
-                {fmt(effectiveAssumptions.annualExpenses)}
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {sources.expensesOverridden ? (
-                  <>
-                    Normal:{' '}
-                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                      {fmt(sources.normalAnnualExpenses)}
-                    </span>
-                  </>
-                ) : sources.expensesFromWorksheet ? (
-                  'Synced sheet'
-                ) : (
-                  'Direct entry'
-                )}
               </p>
             </div>
           </div>
@@ -1000,196 +857,50 @@ export function FireWorldAssumptionsSection({
                 })}
               </div>
 
-              {/* Financial Baseline & Overrides */}
-              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Baseline &amp; Overrides
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {/* Income Override */}
-                  <div
-                    className={`border rounded-xl p-2 sm:p-2.5 space-y-1 ${
-                      draft.annualIncomeOverride !== null
-                        ? 'bg-amber-50/60 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800'
-                        : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="w-4 h-4 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                          <Banknote className="w-2.5 h-2.5" />
+              {/* Income Growth */}
+              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
+                <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="w-5 h-5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                      <ArrowUpRight className="w-3 h-3" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                          Income Growth Rate
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          Income
-                        </span>
-                        {renderHelpButton('annualIncome')}
+                        {renderHelpButton('incomeGrowth')}
                       </div>
-                      {draft.annualIncomeOverride !== null ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) =>
-                              prev ? { ...prev, annualIncomeOverride: null } : prev
-                            )
-                          }
-                          className="text-[10px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                        >
-                          <RotateCcw className="w-2.5 h-2.5" />
-                          <span>Reset</span>
-                        </button>
-                      ) : (
-                        onGoToIncome && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              closeEditModal();
-                              onGoToIncome('employment');
-                            }}
-                            className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
-                          >
-                            {sources.hasEmploymentWorksheet ? 'Sheet' : 'Add'}
-                          </button>
-                        )
-                      )}
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                        {sources.hasEmploymentWorksheet && !sources.incomeOverridden
+                          ? 'Weighted average from Income Worksheet employment streams'
+                          : sources.incomeOverridden
+                          ? 'Applied annually to your Annual Income override until retirement'
+                          : 'Applied annually to baseline Annual Income until retirement'}
+                      </p>
                     </div>
+                  </div>
+                  {sources.hasEmploymentWorksheet && !sources.incomeOverridden ? (
+                    <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                      {effectiveAssumptions.incomeGrowthRatePct.toFixed(2)}%/yr
+                    </span>
+                  ) : (
                     <NumericInput
-                      value={draft.annualIncomeOverride}
+                      value={draft.incomeGrowthRatePct}
                       onChange={(val) =>
                         setDraft((prev) =>
-                          prev ? { ...prev, annualIncomeOverride: Math.max(0, val) } : prev
+                          prev ? { ...prev, incomeGrowthRatePct: val } : prev
                         )
                       }
-                      min={0}
-                      step={1000}
-                      placeholder={fmt(sources.normalAnnualIncome)}
-                      className="w-full"
+                      min={-20}
+                      max={50}
+                      step={0.25}
+                      unit="%/yr"
+                      className="w-28 shrink-0"
                       inputClassName="min-h-[28px] h-7 text-right"
-                      ariaLabel="Annual Income Override"
+                      ariaLabel="Income Growth Rate"
                     />
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                      Normal:{' '}
-                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                        {fmt(sources.normalAnnualIncome)}
-                      </span>
-                    </p>
-                  </div>
-
-                  {/* Expenses Override */}
-                  <div
-                    className={`border rounded-xl p-2 sm:p-2.5 space-y-1 ${
-                      draft.annualExpensesOverride !== null
-                        ? 'bg-amber-50/60 dark:bg-amber-950/25 border-amber-300 dark:border-amber-800'
-                        : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="w-4 h-4 rounded bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
-                          <ReceiptText className="w-2.5 h-2.5" />
-                        </span>
-                        <span className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          Expenses
-                        </span>
-                        {renderHelpButton('annualExpenses')}
-                      </div>
-                      {draft.annualExpensesOverride !== null ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft((prev) =>
-                              prev ? { ...prev, annualExpensesOverride: null } : prev
-                            )
-                          }
-                          className="text-[10px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                        >
-                          <RotateCcw className="w-2.5 h-2.5" />
-                          <span>Reset</span>
-                        </button>
-                      ) : (
-                        onGoToExpenses && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              closeEditModal();
-                              onGoToExpenses();
-                            }}
-                            className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
-                          >
-                            {sources.hasExpenseWorksheet ? 'Sheet' : 'Add'}
-                          </button>
-                        )
-                      )}
-                    </div>
-                    <NumericInput
-                      value={draft.annualExpensesOverride}
-                      onChange={(val) =>
-                        setDraft((prev) =>
-                          prev ? { ...prev, annualExpensesOverride: Math.max(0, val) } : prev
-                        )
-                      }
-                      min={0}
-                      step={1000}
-                      placeholder={fmt(sources.normalAnnualExpenses)}
-                      className="w-full"
-                      inputClassName="min-h-[28px] h-7 text-right"
-                      ariaLabel="Annual Expenses Override"
-                    />
-                    <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                      Normal:{' '}
-                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                        {fmt(sources.normalAnnualExpenses)}
-                      </span>
-                    </p>
-                  </div>
-
-                  {/* Income Growth */}
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-2 sm:p-2.5 space-y-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="w-4 h-4 rounded bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                        <ArrowUpRight className="w-2.5 h-2.5" />
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        Income Growth
-                      </span>
-                      {renderHelpButton('incomeGrowth')}
-                    </div>
-                    {sources.hasEmploymentWorksheet && draft.annualIncomeOverride === null ? (
-                      <>
-                        <p className="min-h-[28px] flex items-center text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {effectiveAssumptions.incomeGrowthRatePct.toFixed(2)}%
-                        </p>
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          From income sheet
-                        </p>
-                      </>
-                    ) : (
-                      <>
-                        <NumericInput
-                          value={draft.incomeGrowthRatePct}
-                          onChange={(val) =>
-                            setDraft((prev) =>
-                              prev ? { ...prev, incomeGrowthRatePct: val } : prev
-                            )
-                          }
-                          min={-20}
-                          max={50}
-                          step={0.25}
-                          unit="%"
-                          className="w-full"
-                          inputClassName="min-h-[28px] h-7 text-right"
-                          ariaLabel="Income Growth Rate"
-                        />
-                        <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                          {draft.annualIncomeOverride !== null
-                            ? 'Applied to override'
-                            : 'Annual wage growth'}
-                        </p>
-                      </>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
             </div>

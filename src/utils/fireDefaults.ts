@@ -94,8 +94,8 @@ export const DEFAULT_FIRE_ASSUMPTIONS: FireAssumptions = {
   currentAge: 35,
   targetRetirementAge: 50,
   lifeExpectancyAge: 88,
-  annualIncome: 150000,
-  annualExpenses: 80000,
+  annualIncome: 0,
+  annualExpenses: 0,
   retirementExpenseRatioPct: 80,
   incomeGrowthRatePct: 2.5,
   inflationRatePct: 2.5,
@@ -602,7 +602,11 @@ export function createSampleFireDocument(currency = 'CAD'): FireDocument {
     version: 3,
     updatedAt: new Date().toISOString(),
     currency,
-    assumptions: { ...DEFAULT_FIRE_ASSUMPTIONS },
+    assumptions: {
+      ...DEFAULT_FIRE_ASSUMPTIONS,
+      annualIncome: 150000,
+      annualExpenses: 80000,
+    },
     institutions,
     accounts,
     portfolio: {

@@ -455,7 +455,7 @@ export function buildFireChecklistSummary(
       title: 'Set current age, target retirement age & horizon',
       description:
         'Confirm how many years you plan to keep working and what age your portfolio needs to last through (e.g., Age 90 or 95).',
-      tip: 'Adjust Horizon Age anytime in the top Life Horizon Controls panel.',
+      tip: 'Adjust Horizon Age anytime in the top Projection Parameters panel.',
       isAutoCompleted: agesCustomized,
       isChecked: resolveChecked('enter_quick_ages', agesCustomized),
       statusDetail: `Age ${fireDoc.assumptions.currentAge} · Retire ${fireDoc.assumptions.targetRetirementAge} · Horizon ${fireDoc.assumptions.lifeExpectancyAge}`,
@@ -473,7 +473,7 @@ export function buildFireChecklistSummary(
         stage: 'enter',
         title: 'Enter a rough Starting Balance override',
         description:
-          'Expand Life Horizon Controls at the top of Horizon Projection and type your total investable savings into Starting Balance—no account or FI setup needed.',
+          'Expand Projection Parameters at the top of Life Horizon Projection and type your total investable savings into Starting Balance—no account or FI setup needed.',
         tip: 'You can always switch to full Portfolio tracking later and clear the override.',
         isAutoCompleted: quickBalanceReady,
         isChecked: resolveChecked('enter_quick_starting_balance', quickBalanceReady),

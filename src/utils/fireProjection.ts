@@ -445,7 +445,11 @@ function simulateHorizon(
     const fiTargetReal = annualRetirementNeedToday / swr;
     const fiTargetNominal = fiTargetReal * inflationFactor;
     const fiProgressPct =
-      fiTargetNominal > 0 ? (endingPortfolioNominal / fiTargetNominal) * 100 : 100;
+      fiTargetNominal > 0
+        ? (endingPortfolioNominal / fiTargetNominal) * 100
+        : endingPortfolioNominal > 0
+        ? 100
+        : 0;
     const withdrawalPct =
       startingPortfolioNominal > 0
         ? (totalExpensesNominal / startingPortfolioNominal) * 100

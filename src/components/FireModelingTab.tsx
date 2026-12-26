@@ -472,6 +472,9 @@ export function FireModelingTab({
     );
   };
 
+  const isEmptyPlan =
+    effectiveStartingPortfolio <= 0 && effectiveAssumptions.annualExpenses <= 0;
+
   const formatFiRangeLabel = (
     reachedNow: boolean,
     p10Year: number | null,
@@ -480,6 +483,12 @@ export function FireModelingTab({
     fiPct: number,
     horizonYear: number
   ): { headline: string; detail: string } => {
+    if (isEmptyPlan) {
+      return {
+        headline: '-',
+        detail: 'Add portfolio & expenses',
+      };
+    }
     if (reachedNow) {
       return {
         headline: 'FI Reached',
@@ -812,9 +821,6 @@ export function FireModelingTab({
       ? historical.yearlyPercentiles[histHoveredIdx]
       : null;
 
-  const isEmptyPlan =
-    effectiveStartingPortfolio <= 0 && effectiveAssumptions.annualExpenses <= 0;
-
   return (
     <div className="space-y-4">
       {/* Tab Intro Description + Detailed Methodology Trigger */}
@@ -878,7 +884,7 @@ export function FireModelingTab({
             </div>
             <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                {monteCarlo.successRatePct >= 70 && (
+                {!isEmptyPlan && monteCarlo.successRatePct >= 70 && (
                   <button
                     type="button"
                     onClick={() => onCelebrate?.()}
@@ -890,11 +896,13 @@ export function FireModelingTab({
                   </button>
                 )}
                 <p
-                  className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${successToneClass(
-                    monteCarlo.successRatePct
-                  )}`}
+                  className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${
+                    isEmptyPlan
+                      ? 'text-slate-400 dark:text-slate-500'
+                      : successToneClass(monteCarlo.successRatePct)
+                  }`}
                 >
-                  {monteCarlo.successRatePct.toFixed(1)}%
+                  {isEmptyPlan ? '-' : `${monteCarlo.successRatePct.toFixed(1)}%`}
                 </p>
                 <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums self-baseline">
                   Monte Carlo
@@ -904,12 +912,16 @@ export function FireModelingTab({
                 {effectiveAssumptions.safeWithdrawalRatePct}% SWR:{' '}
                 <span
                   className={
-                    baselineFundedToHorizon
+                    isEmptyPlan
+                      ? 'text-slate-400 dark:text-slate-500'
+                      : baselineFundedToHorizon
                       ? 'text-emerald-600 dark:text-emerald-400'
                       : 'text-rose-600 dark:text-rose-400'
                   }
                 >
-                  {baselineFundedToHorizon
+                  {isEmptyPlan
+                    ? '-'
+                    : baselineFundedToHorizon
                     ? 'Funded'
                     : `Depl. ${deterministicProjection.depletionAge}`}
                 </span>
@@ -919,12 +931,16 @@ export function FireModelingTab({
               {effectiveAssumptions.safeWithdrawalRatePct}% SWR baseline:{' '}
               <span
                 className={
-                  baselineFundedToHorizon
+                  isEmptyPlan
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : baselineFundedToHorizon
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
                 }
               >
-                {baselineFundedToHorizon
+                {isEmptyPlan
+                  ? '-'
+                  : baselineFundedToHorizon
                   ? 'Funded to horizon'
                   : `Depletes Age ${deterministicProjection.depletionAge}`}
               </span>
@@ -1028,7 +1044,7 @@ export function FireModelingTab({
               </span>
             </div>
             <div className="flex items-center gap-1 sm:gap-2 min-w-0">
-              {historical.successRatePct >= 70 && (
+              {!isEmptyPlan && historical.successRatePct >= 70 && (
                 <button
                   type="button"
                   onClick={() => onCelebrate?.()}
@@ -1040,27 +1056,39 @@ export function FireModelingTab({
                 </button>
               )}
               <p
-                className={`font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight ${successToneClass(
-                  historical.successRatePct
-                )}`}
+                className={`font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight ${
+                  isEmptyPlan
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : successToneClass(historical.successRatePct)
+                }`}
               >
-                {historical.successRatePct.toFixed(1)}%
+                {isEmptyPlan ? '-' : `${historical.successRatePct.toFixed(1)}%`}
               </p>
               <span className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate self-baseline">
-                {historical.survivedCount}/{historical.totalCohorts}
-                <span className="hidden sm:inline"> survived</span>
+                {isEmptyPlan ? (
+                  '-'
+                ) : (
+                  <>
+                    {historical.survivedCount}/{historical.totalCohorts}
+                    <span className="hidden sm:inline"> survived</span>
+                  </>
+                )}
               </span>
             </div>
             <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
               {effectiveAssumptions.safeWithdrawalRatePct}% SWR:{' '}
               <span
                 className={
-                  baselineFundedToHorizon
+                  isEmptyPlan
+                    ? 'text-slate-400 dark:text-slate-500'
+                    : baselineFundedToHorizon
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
                 }
               >
-                {baselineFundedToHorizon
+                {isEmptyPlan
+                  ? '-'
+                  : baselineFundedToHorizon
                   ? 'Funded'
                   : `Depletes ${deterministicProjection.depletionAge}`}
               </span>
@@ -1253,7 +1281,7 @@ export function FireModelingTab({
         </div>
       )}
 
-      {/* Market Conditions & Trial Controls (Monte Carlo only; Asset Mix lives in Life Horizon Controls) */}
+      {/* Market Conditions & Trial Controls (Monte Carlo only; Asset Mix lives in Projection Parameters) */}
       {mode === 'montecarlo' && (
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
           <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 border-b border-slate-200 dark:border-slate-800">
@@ -1645,7 +1673,9 @@ export function FireModelingTab({
                         isReal ? activeMcHoverRow.p50Real : activeMcHoverRow.p50Nominal
                       )} · P90: ${fmt(
                         isReal ? activeMcHoverRow.p90Real : activeMcHoverRow.p90Nominal
-                      )} · Survival: ${activeMcHoverRow.survivalPct.toFixed(1)}%`
+                      )} · Survival: ${
+                        isEmptyPlan ? '-' : `${activeMcHoverRow.survivalPct.toFixed(1)}%`
+                      }`
                     : 'Hover or tap any year to inspect P10 / P50 / P90 distribution and survival odds'}
                 </p>
                 <p className="sm:hidden text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
@@ -2030,11 +2060,13 @@ export function FireModelingTab({
                             Funded Odds
                           </p>
                           <p
-                            className={`text-sm font-mono font-semibold tabular-nums ${successToneClass(
-                              item.row.survivalPct
-                            )}`}
+                            className={`text-sm font-mono font-semibold tabular-nums ${
+                              isEmptyPlan
+                                ? 'text-slate-400 dark:text-slate-500'
+                                : successToneClass(item.row.survivalPct)
+                            }`}
                           >
-                            {item.row.survivalPct.toFixed(1)}%
+                            {isEmptyPlan ? '-' : `${item.row.survivalPct.toFixed(1)}%`}
                           </p>
                         </div>
                       </div>
@@ -2785,11 +2817,13 @@ export function FireModelingTab({
                             Funded Odds
                           </p>
                           <p
-                            className={`text-sm font-mono font-semibold tabular-nums ${successToneClass(
-                              item.row.survivalPct
-                            )}`}
+                            className={`text-sm font-mono font-semibold tabular-nums ${
+                              isEmptyPlan
+                                ? 'text-slate-400 dark:text-slate-500'
+                                : successToneClass(item.row.survivalPct)
+                            }`}
                           >
-                            {item.row.survivalPct.toFixed(1)}%
+                            {isEmptyPlan ? '-' : `${item.row.survivalPct.toFixed(1)}%`}
                           </p>
                         </div>
                       </div>
@@ -3288,7 +3322,9 @@ export function FireModelingTab({
                           )}
                         </td>
                         <td className="px-3 py-2 whitespace-nowrap">
-                          {c.survived ? (
+                          {isEmptyPlan ? (
+                            <span className="text-slate-400 dark:text-slate-500 font-mono">-</span>
+                          ) : c.survived ? (
                             <span className="text-emerald-600 dark:text-emerald-400 font-medium inline-flex items-center gap-1">
                               <span aria-hidden="true">✅</span>
                               <span>Funded to {historical.horizonAge}</span>

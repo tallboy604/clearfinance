@@ -6,6 +6,7 @@ import {
   ArrowDownToLine,
   ArrowRight,
   ArrowUp,
+  Banknote,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -21,6 +22,7 @@ import {
   Minus,
   PieChart,
   Plus,
+  ReceiptText,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
@@ -234,6 +236,8 @@ export function FireProjectionView({
 
   const swrRateDecimal = Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct) / 100;
   const currentMaxWithdrawal = Math.max(0, effectiveStartingPortfolio) * swrRateDecimal;
+  const isEmptyPlan =
+    effectiveStartingPortfolio <= 0 && effectiveAssumptions.annualExpenses <= 0;
 
   const modelingSettings: FireModelingSettings = useMemo(
     () => ({
@@ -319,11 +323,19 @@ export function FireProjectionView({
   );
   const [isControlsExpanded, setIsControlsExpanded] = useState(false);
   const [activeControlInfo, setActiveControlInfo] = useState<
-    'horizonAge' | 'startingBalance' | 'swr' | 'dollarBasis' | 'assetMix' | null
+    | 'horizonAge'
+    | 'startingBalance'
+    | 'annualIncome'
+    | 'annualExpenses'
+    | 'swr'
+    | 'dollarBasis'
+    | 'assetMix'
+    | null
   >(null);
   const [activeModelInfo, setActiveModelInfo] = useState<
     'basic' | 'trinity' | 'montecarlo' | 'backtesting' | null
   >(null);
+  const [isModelsDetailOpen, setIsModelsDetailOpen] = useState(false);
   const [horizonDraftInput, setHorizonDraftInput] = useState<string>(String(displayedHorizonAge));
   const [draftSwr, setDraftSwr] = useState(effectiveAssumptions.safeWithdrawalRatePct);
   const [startingBalanceDraft, setStartingBalanceDraft] = useState<string>(
@@ -332,6 +344,40 @@ export function FireProjectionView({
       : ''
   );
   const [isStartingBalanceFocused, setIsStartingBalanceFocused] = useState(false);
+
+  const incomeUsesOverrideOnly = sources.hasEmploymentWorksheet || sources.incomeOverridden;
+  const expensesUsesOverrideOnly = sources.hasExpenseWorksheet || sources.expensesOverridden;
+
+  const getInitialIncomeDraft = () => {
+    if (sources.hasEmploymentWorksheet) {
+      return assumptions.annualIncomeOverride !== null && assumptions.annualIncomeOverride !== undefined
+        ? String(Math.round(assumptions.annualIncomeOverride))
+        : '';
+    }
+    const raw =
+      assumptions.annualIncomeOverride !== null && assumptions.annualIncomeOverride !== undefined
+        ? assumptions.annualIncomeOverride
+        : assumptions.annualIncome;
+    return raw > 0 ? String(Math.round(raw)) : '';
+  };
+
+  const getInitialExpensesDraft = () => {
+    if (sources.hasExpenseWorksheet) {
+      return assumptions.annualExpensesOverride !== null && assumptions.annualExpensesOverride !== undefined
+        ? String(Math.round(assumptions.annualExpensesOverride))
+        : '';
+    }
+    const raw =
+      assumptions.annualExpensesOverride !== null && assumptions.annualExpensesOverride !== undefined
+        ? assumptions.annualExpensesOverride
+        : assumptions.annualExpenses;
+    return raw > 0 ? String(Math.round(raw)) : '';
+  };
+
+  const [annualIncomeDraft, setAnnualIncomeDraft] = useState<string>(getInitialIncomeDraft);
+  const [isAnnualIncomeFocused, setIsAnnualIncomeFocused] = useState(false);
+  const [annualExpensesDraft, setAnnualExpensesDraft] = useState<string>(getInitialExpensesDraft);
+  const [isAnnualExpensesFocused, setIsAnnualExpensesFocused] = useState(false);
 
   useEffect(() => {
     setHorizonDraftInput(String(displayedHorizonAge));
@@ -349,6 +395,50 @@ export function FireProjectionView({
         : ''
     );
   }, [effectiveAssumptions.startingPortfolioOverride, isStartingBalanceFocused]);
+
+  useEffect(() => {
+    if (isAnnualIncomeFocused) return;
+    if (sources.hasEmploymentWorksheet) {
+      setAnnualIncomeDraft(
+        assumptions.annualIncomeOverride !== null && assumptions.annualIncomeOverride !== undefined
+          ? String(Math.round(assumptions.annualIncomeOverride))
+          : ''
+      );
+    } else {
+      const raw =
+        assumptions.annualIncomeOverride !== null && assumptions.annualIncomeOverride !== undefined
+          ? assumptions.annualIncomeOverride
+          : assumptions.annualIncome;
+      setAnnualIncomeDraft(raw > 0 ? String(Math.round(raw)) : '');
+    }
+  }, [
+    assumptions.annualIncome,
+    assumptions.annualIncomeOverride,
+    isAnnualIncomeFocused,
+    sources.hasEmploymentWorksheet,
+  ]);
+
+  useEffect(() => {
+    if (isAnnualExpensesFocused) return;
+    if (sources.hasExpenseWorksheet) {
+      setAnnualExpensesDraft(
+        assumptions.annualExpensesOverride !== null && assumptions.annualExpensesOverride !== undefined
+          ? String(Math.round(assumptions.annualExpensesOverride))
+          : ''
+      );
+    } else {
+      const raw =
+        assumptions.annualExpensesOverride !== null && assumptions.annualExpensesOverride !== undefined
+          ? assumptions.annualExpensesOverride
+          : assumptions.annualExpenses;
+      setAnnualExpensesDraft(raw > 0 ? String(Math.round(raw)) : '');
+    }
+  }, [
+    assumptions.annualExpenses,
+    assumptions.annualExpensesOverride,
+    isAnnualExpensesFocused,
+    sources.hasExpenseWorksheet,
+  ]);
 
   const commitStartingBalanceOverride = (raw: string) => {
     const cleaned = raw.replace(/[$,\s]/g, '').trim();
@@ -389,17 +479,128 @@ export function FireProjectionView({
     );
   };
 
+  const commitAnnualIncomeInput = (raw: string) => {
+    const cleaned = raw.replace(/[$,\s]/g, '').trim();
+    if (cleaned === '') {
+      setAnnualIncomeDraft('');
+      if (incomeUsesOverrideOnly) {
+        if (assumptions.annualIncomeOverride !== null) {
+          onUpdateAssumptions(
+            (prev) => ({ ...prev, annualIncomeOverride: null }),
+            'Reset Annual Income override'
+          );
+        }
+      } else if (assumptions.annualIncome !== 0) {
+        onUpdateAssumptions(
+          (prev) => ({ ...prev, annualIncome: 0 }),
+          'Set baseline Annual Income to $0'
+        );
+      }
+      return;
+    }
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed)) {
+      setAnnualIncomeDraft(getInitialIncomeDraft());
+      return;
+    }
+    const next = Math.max(0, Math.round(parsed));
+    setAnnualIncomeDraft(sources.hasEmploymentWorksheet || next > 0 ? String(next) : '');
+    if (sources.hasEmploymentWorksheet || sources.incomeOverridden) {
+      if (assumptions.annualIncomeOverride !== next) {
+        onUpdateAssumptions(
+          (prev) => ({ ...prev, annualIncomeOverride: next }),
+          `Set Annual Income override to ${fmt(next)}`
+        );
+      }
+    } else if (assumptions.annualIncome !== next) {
+      onUpdateAssumptions(
+        (prev) => ({ ...prev, annualIncome: next }),
+        `Set Annual Income to ${fmt(next)}`
+      );
+    }
+  };
+
+  const resetAnnualIncomeOverride = () => {
+    setAnnualIncomeDraft(
+      sources.hasEmploymentWorksheet
+        ? ''
+        : assumptions.annualIncome > 0
+        ? String(Math.round(assumptions.annualIncome))
+        : ''
+    );
+    onUpdateAssumptions(
+      (prev) => ({ ...prev, annualIncomeOverride: null }),
+      'Reset Annual Income override'
+    );
+  };
+
+  const commitAnnualExpensesInput = (raw: string) => {
+    const cleaned = raw.replace(/[$,\s]/g, '').trim();
+    if (cleaned === '') {
+      setAnnualExpensesDraft('');
+      if (expensesUsesOverrideOnly) {
+        if (assumptions.annualExpensesOverride !== null) {
+          onUpdateAssumptions(
+            (prev) => ({ ...prev, annualExpensesOverride: null }),
+            'Reset Annual Expenses override'
+          );
+        }
+      } else if (assumptions.annualExpenses !== 0) {
+        onUpdateAssumptions(
+          (prev) => ({ ...prev, annualExpenses: 0 }),
+          'Set baseline Annual Expenses to $0'
+        );
+      }
+      return;
+    }
+    const parsed = Number(cleaned);
+    if (!Number.isFinite(parsed)) {
+      setAnnualExpensesDraft(getInitialExpensesDraft());
+      return;
+    }
+    const next = Math.max(0, Math.round(parsed));
+    setAnnualExpensesDraft(sources.hasExpenseWorksheet || next > 0 ? String(next) : '');
+    if (sources.hasExpenseWorksheet || sources.expensesOverridden) {
+      if (assumptions.annualExpensesOverride !== next) {
+        onUpdateAssumptions(
+          (prev) => ({ ...prev, annualExpensesOverride: next }),
+          `Set Annual Expenses override to ${fmt(next)}`
+        );
+      }
+    } else if (assumptions.annualExpenses !== next) {
+      onUpdateAssumptions(
+        (prev) => ({ ...prev, annualExpenses: next }),
+        `Set Annual Expenses to ${fmt(next)}`
+      );
+    }
+  };
+
+  const resetAnnualExpensesOverride = () => {
+    setAnnualExpensesDraft(
+      sources.hasExpenseWorksheet
+        ? ''
+        : assumptions.annualExpenses > 0
+        ? String(Math.round(assumptions.annualExpenses))
+        : ''
+    );
+    onUpdateAssumptions(
+      (prev) => ({ ...prev, annualExpensesOverride: null }),
+      'Reset Annual Expenses override'
+    );
+  };
+
   useEffect(() => {
-    if (!activeControlInfo && !activeModelInfo) return;
+    if (!activeControlInfo && !activeModelInfo && !isModelsDetailOpen) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveControlInfo(null);
         setActiveModelInfo(null);
+        setIsModelsDetailOpen(false);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activeModelInfo, activeControlInfo]);
+  }, [activeModelInfo, activeControlInfo, isModelsDetailOpen]);
 
   const updateHorizonAge = (nextAge: number) => {
     if (!Number.isFinite(nextAge)) return;
@@ -456,7 +657,7 @@ export function FireProjectionView({
   };
 
   useEffect(() => {
-    if (activeSubTab !== 'overview' || hasCelebratedRef.current) return;
+    if (activeSubTab !== 'overview' || hasCelebratedRef.current || isEmptyPlan) return;
     const sessionKey = 'clearfire_horizon_overview_celebrated_v1';
     try {
       if (window.sessionStorage.getItem(sessionKey) === '1') {
@@ -470,7 +671,7 @@ export function FireProjectionView({
     hasCelebratedRef.current = true;
     setCelebrationKey((k) => k + 1);
     setShowCelebration(true);
-  }, [activeSubTab]);
+  }, [activeSubTab, isEmptyPlan]);
 
   const incomeByPerson = useMemo(
     () => computeIncomeByPersonForHorizon(fireDoc, projection.rows, currentYear, isReal),
@@ -979,7 +1180,14 @@ export function FireProjectionView({
             Life Horizon Projection
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
-            Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.
+            Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.{' '}
+            <button
+              type="button"
+              onClick={() => setIsModelsDetailOpen(true)}
+              className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer whitespace-nowrap"
+            >
+              More detail
+            </button>
           </p>
         </div>
 
@@ -1072,7 +1280,7 @@ export function FireProjectionView({
           </div>
         )}
 
-      {/* Cohesive Life Horizon Controls: Horizon Age, Starting Balance, SWR with Slider, and Dollar Basis */}
+      {/* Cohesive Projection Parameters: Horizon Age, Starting Balance, Income, Expenses, SWR, Dollar Basis, and Asset Mix */}
       {!isControlsExpanded ? (
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 shadow-2xs">
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3.5 sm:gap-y-1 text-[11px] sm:text-xs leading-tight min-w-0 flex-1">
@@ -1126,7 +1334,73 @@ export function FireProjectionView({
 
             <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
 
-            {/* Metric 3: SWR */}
+            {/* Metric 3: Annual Income */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <Banknote
+                className={`w-3 h-3 shrink-0 ${
+                  sources.incomeOverridden
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">Income</span>
+              <span
+                className={`font-semibold font-mono tabular-nums truncate privacy-blur sm:hidden ${
+                  sources.incomeOverridden
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {formatCompactAxis(effectiveAssumptions.annualIncome, currency)}
+              </span>
+              <span
+                className={`hidden sm:inline font-semibold font-mono tabular-nums truncate privacy-blur ${
+                  sources.incomeOverridden
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {fmt(effectiveAssumptions.annualIncome)}
+              </span>
+            </div>
+
+            <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 4: Annual Expenses */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <ReceiptText
+                className={`w-3 h-3 shrink-0 ${
+                  sources.expensesOverridden
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">Expenses</span>
+              <span
+                className={`font-semibold font-mono tabular-nums truncate privacy-blur sm:hidden ${
+                  sources.expensesOverridden
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {formatCompactAxis(effectiveAssumptions.annualExpenses, currency)}
+              </span>
+              <span
+                className={`hidden sm:inline font-semibold font-mono tabular-nums truncate privacy-blur ${
+                  sources.expensesOverridden
+                    ? 'text-amber-700 dark:text-amber-300'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}
+              >
+                {fmt(effectiveAssumptions.annualExpenses)}
+              </span>
+            </div>
+
+            <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 5: SWR */}
             <div className="flex items-center gap-1 min-w-0 truncate">
               <ShieldCheck className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
               <span className="text-slate-500 dark:text-slate-400 shrink-0">SWR</span>
@@ -1140,7 +1414,7 @@ export function FireProjectionView({
 
             <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
 
-            {/* Metric 4: Dollar Basis */}
+            {/* Metric 6: Dollar Basis */}
             <div className="flex items-center gap-1 min-w-0 truncate">
               <SlidersHorizontal className="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
               <span className="text-slate-500 dark:text-slate-400 shrink-0">Basis</span>
@@ -1150,14 +1424,11 @@ export function FireProjectionView({
               <span className="hidden sm:inline font-semibold text-slate-900 dark:text-slate-100 truncate">
                 {isReal ? "Today's Dollars" : 'Future Nominal'}
               </span>
-              <span className="hidden xl:inline text-slate-400 dark:text-slate-500">
-                ({isReal ? 'real' : 'inflated'})
-              </span>
             </div>
 
             <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
 
-            {/* Metric 5: Asset Mix */}
+            {/* Metric 7: Asset Mix */}
             <div className="flex items-center gap-1 min-w-0 truncate col-span-2 sm:col-span-1">
               {modelingSettings.usePortfolioMix ? (
                 <Lock className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
@@ -1184,7 +1455,7 @@ export function FireProjectionView({
             type="button"
             onClick={() => setIsControlsExpanded(true)}
             aria-expanded={false}
-            aria-label="Adjust Life Horizon settings"
+            aria-label="Adjust Projection Parameters"
             className="min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <SlidersHorizontal className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -1195,21 +1466,45 @@ export function FireProjectionView({
         </div>
       ) : (
         <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-3.5 sm:p-4 space-y-3.5 shadow-sm transition-all">
-          <div className="flex items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
                 <SlidersHorizontal className="w-4 h-4" />
               </span>
               <div className="min-w-0">
                 <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
-                  Life Horizon Controls
+                  Projection Parameters
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Shared assumptions governing horizon span, starting balance, withdrawal rate, dollar basis, and asset mix
+                  Shared assumptions across Overview, Basic, Monte Carlo, and Back Testing
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              {cashflowAnnualSummary &&
+                (!sources.hasExpenseWorksheet || !sources.hasEmploymentWorksheet) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateAssumptions(
+                        (prev) => ({
+                          ...prev,
+                          annualExpenses: Math.round(cashflowAnnualSummary.expenses),
+                          annualIncome:
+                            cashflowAnnualSummary.income > 0
+                              ? Math.round(cashflowAnnualSummary.income)
+                              : prev.annualIncome,
+                        }),
+                        `Sync income & expenses from ClearCashflow (${cashflowAnnualSummary.year})`
+                      )
+                    }
+                    title={`Apply ${cashflowAnnualSummary.year} ClearCashflow totals`}
+                    className="min-h-[30px] px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <ArrowDownToLine className="w-3.5 h-3.5" />
+                    <span>Sync {cashflowAnnualSummary.year} Cashflow</span>
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={() => setIsControlsExpanded(false)}
@@ -1222,7 +1517,7 @@ export function FireProjectionView({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {/* 1. Horizon Age Input Box */}
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
@@ -1391,7 +1686,223 @@ export function FireProjectionView({
               </div>
             </div>
 
-            {/* 3. Safe Withdrawal Rate with Slider */}
+            {/* 3. Annual Income Input Box */}
+            <div
+              className={`border rounded-xl p-3 flex flex-col justify-between gap-2.5 ${
+                sources.incomeOverridden
+                  ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
+                  : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <label
+                      htmlFor="annual-income-control-input"
+                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                    >
+                      <Banknote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span>Annual Income</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('annualIncome')}
+                      aria-label="About Annual Income"
+                      title="About Annual Income"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {sources.incomeOverridden ? (
+                    <button
+                      type="button"
+                      onClick={resetAnnualIncomeOverride}
+                      className="text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  ) : (
+                    onGoToIncome && (
+                      <button
+                        type="button"
+                        onClick={() => onGoToIncome('employment')}
+                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                      >
+                        {sources.hasEmploymentWorksheet ? 'Income Sheet' : 'Add Sheet'}
+                      </button>
+                    )
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {sources.hasEmploymentWorksheet
+                    ? 'Annual employment income (or override)'
+                    : 'Pre-retirement gross annual income'}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <input
+                  id="annual-income-control-input"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={fmt(sources.hasEmploymentWorksheet ? sources.normalAnnualIncome : 0)}
+                  value={annualIncomeDraft}
+                  onFocus={() => setIsAnnualIncomeFocused(true)}
+                  onChange={(e) => {
+                    const nextRaw = e.target.value;
+                    setAnnualIncomeDraft(nextRaw);
+                    const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
+                    if (cleaned === '') {
+                      return;
+                    }
+                    const parsed = Number(cleaned);
+                    if (Number.isFinite(parsed) && parsed >= 0) {
+                      const next = Math.round(parsed);
+                      if (sources.hasEmploymentWorksheet || sources.incomeOverridden) {
+                        onUpdateAssumptions(
+                          (prev) => ({ ...prev, annualIncomeOverride: next }),
+                          `Set Annual Income override to ${fmt(next)}`
+                        );
+                      } else {
+                        onUpdateAssumptions(
+                          (prev) => ({ ...prev, annualIncome: next }),
+                          `Set Annual Income to ${fmt(next)}`
+                        );
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    setIsAnnualIncomeFocused(false);
+                    commitAnnualIncomeInput(annualIncomeDraft);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full h-9 px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                />
+                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                  {sources.incomeOverridden
+                    ? `Custom override · Sheet ${fmt(sources.normalAnnualIncome)}`
+                    : sources.incomeFromEmployment
+                    ? `Synced from ${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'} · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr`
+                    : `Direct baseline · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr growth`}
+                </p>
+              </div>
+            </div>
+
+            {/* 4. Annual Expenses Input Box */}
+            <div
+              className={`border rounded-xl p-3 flex flex-col justify-between gap-2.5 ${
+                sources.expensesOverridden
+                  ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
+                  : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <label
+                      htmlFor="annual-expenses-control-input"
+                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                    >
+                      <ReceiptText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span>Annual Expenses</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('annualExpenses')}
+                      aria-label="About Annual Expenses"
+                      title="About Annual Expenses"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  {sources.expensesOverridden ? (
+                    <button
+                      type="button"
+                      onClick={resetAnnualExpensesOverride}
+                      className="text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Reset</span>
+                    </button>
+                  ) : (
+                    onGoToExpenses && (
+                      <button
+                        type="button"
+                        onClick={onGoToExpenses}
+                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                      >
+                        {sources.hasExpenseWorksheet ? 'Expense Sheet' : 'Add Sheet'}
+                      </button>
+                    )
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  {sources.hasExpenseWorksheet
+                    ? 'Annual living spend (or override)'
+                    : "Annual spending budget (today's $)"}
+                </p>
+              </div>
+
+              <div className="space-y-1.5">
+                <input
+                  id="annual-expenses-control-input"
+                  type="text"
+                  inputMode="numeric"
+                  placeholder={fmt(sources.hasExpenseWorksheet ? sources.normalAnnualExpenses : 0)}
+                  value={annualExpensesDraft}
+                  onFocus={() => setIsAnnualExpensesFocused(true)}
+                  onChange={(e) => {
+                    const nextRaw = e.target.value;
+                    setAnnualExpensesDraft(nextRaw);
+                    const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
+                    if (cleaned === '') {
+                      return;
+                    }
+                    const parsed = Number(cleaned);
+                    if (Number.isFinite(parsed) && parsed >= 0) {
+                      const next = Math.round(parsed);
+                      if (sources.hasExpenseWorksheet || sources.expensesOverridden) {
+                        onUpdateAssumptions(
+                          (prev) => ({ ...prev, annualExpensesOverride: next }),
+                          `Set Annual Expenses override to ${fmt(next)}`
+                        );
+                      } else {
+                        onUpdateAssumptions(
+                          (prev) => ({ ...prev, annualExpenses: next }),
+                          `Set Annual Expenses to ${fmt(next)}`
+                        );
+                      }
+                    }
+                  }}
+                  onBlur={() => {
+                    setIsAnnualExpensesFocused(false);
+                    commitAnnualExpensesInput(annualExpensesDraft);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.currentTarget.blur();
+                    }
+                  }}
+                  className="w-full h-9 px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                />
+                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                  {sources.expensesOverridden
+                    ? `Custom override · Sheet ${fmt(sources.normalAnnualExpenses)}`
+                    : sources.expensesFromWorksheet
+                    ? `Synced sheet · FI ${fmt(projection.fiTargetToday)}`
+                    : `Retire ${effectiveAssumptions.retirementExpenseRatioPct}% · FI ${fmt(projection.fiTargetToday)}`}
+                </p>
+              </div>
+            </div>
+
+            {/* 5. Safe Withdrawal Rate with Slider */}
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -1467,7 +1978,7 @@ export function FireProjectionView({
               </div>
             </div>
 
-            {/* 3. Today / Future Selector */}
+            {/* 6. Today / Future Selector */}
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
                 <div className="flex items-center gap-1 min-w-0">
@@ -1821,7 +2332,7 @@ export function FireProjectionView({
               {/* 1. Basic Model */}
               <div
                 className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
-                  depletionYear === null
+                  !isEmptyPlan && depletionYear === null
                     ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
                     : 'bg-white dark:bg-[#161D22]'
                 }`}
@@ -1847,7 +2358,7 @@ export function FireProjectionView({
                     </span>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5">
-                    {depletionYear === null && (
+                    {!isEmptyPlan && depletionYear === null && (
                       <button
                         type="button"
                         onClick={triggerCelebration}
@@ -1860,28 +2371,36 @@ export function FireProjectionView({
                     )}
                     <p
                       className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${
-                        depletionYear === null
+                        isEmptyPlan
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : depletionYear === null
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {basicFundedPct}%
+                      {isEmptyPlan ? '-' : `${basicFundedPct}%`}
                     </p>
                   </div>
                   <div
                     className={`inline-flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] font-medium leading-tight ${
-                      depletionYear === null
+                      isEmptyPlan
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : depletionYear === null
                         ? 'text-emerald-700 dark:text-emerald-400'
                         : 'text-rose-700 dark:text-rose-400'
                     }`}
                   >
-                    {depletionYear === null ? (
+                    {isEmptyPlan ? (
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    ) : depletionYear === null ? (
                       <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     ) : (
                       <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     )}
                     <span className="truncate">
-                      {depletionYear === null
+                      {isEmptyPlan
+                        ? 'Add portfolio & expenses'
+                        : depletionYear === null
                         ? `Funded to Age ${displayedHorizonAge}`
                         : `Depletes Age ${projection.depletionAge}`}
                     </span>
@@ -1890,7 +2409,7 @@ export function FireProjectionView({
 
                 <div
                   className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
-                    depletionYear === null
+                    !isEmptyPlan && depletionYear === null
                       ? 'border-emerald-200/80 dark:border-emerald-900/60'
                       : 'border-slate-100 dark:border-slate-800/80'
                   }`}
@@ -1901,7 +2420,9 @@ export function FireProjectionView({
                       <span className="hidden sm:inline">FI Timing</span>
                     </span>
                     <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 truncate">
-                      {isFiReachedNow ? (
+                      {isEmptyPlan ? (
+                        '-'
+                      ) : isFiReachedNow ? (
                         'Reached now'
                       ) : projection.projectedFiYear !== null ? (
                         <>
@@ -1943,7 +2464,7 @@ export function FireProjectionView({
               {/* 2. Trinity Rule */}
               <div
                 className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
-                  trinity.passesRuleAtRetirement
+                  !isEmptyPlan && trinity.passesRuleAtRetirement
                     ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
                     : 'bg-white dark:bg-[#161D22]'
                 }`}
@@ -1970,7 +2491,7 @@ export function FireProjectionView({
                     </span>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5">
-                    {trinity.passesRuleAtRetirement && (
+                    {!isEmptyPlan && trinity.passesRuleAtRetirement && (
                       <button
                         type="button"
                         onClick={triggerCelebration}
@@ -1983,34 +2504,44 @@ export function FireProjectionView({
                     )}
                     <p
                       className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${
-                        trinity.passesRuleAtRetirement
+                        isEmptyPlan
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : trinity.passesRuleAtRetirement
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : trinity.retirementCoveragePct >= 80
                           ? 'text-amber-600 dark:text-amber-400'
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {trinity.passesRuleAtRetirement
+                      {isEmptyPlan
+                        ? '-'
+                        : trinity.passesRuleAtRetirement
                         ? '100%'
                         : `${Math.min(99, Math.round(trinity.retirementCoveragePct))}%`}
                     </p>
                   </div>
                   <div
                     className={`inline-flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] font-medium leading-tight ${
-                      trinity.passesRuleAtRetirement
+                      isEmptyPlan
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : trinity.passesRuleAtRetirement
                         ? 'text-emerald-700 dark:text-emerald-400'
                         : trinity.retirementCoveragePct >= 80
                         ? 'text-amber-700 dark:text-amber-400'
                         : 'text-rose-700 dark:text-rose-400'
                     }`}
                   >
-                    {trinity.passesRuleAtRetirement ? (
+                    {isEmptyPlan ? (
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    ) : trinity.passesRuleAtRetirement ? (
                       <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     ) : (
                       <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     )}
                     <span className="truncate">
-                      {trinity.passesRuleAtRetirement ? (
+                      {isEmptyPlan ? (
+                        'Add portfolio & expenses'
+                      ) : trinity.passesRuleAtRetirement ? (
                         `Meets ${trinity.swrPct}% target`
                       ) : (
                         <>
@@ -2028,7 +2559,7 @@ export function FireProjectionView({
 
                 <div
                   className={`space-y-1 sm:space-y-1.5 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
-                    trinity.passesRuleAtRetirement
+                    !isEmptyPlan && trinity.passesRuleAtRetirement
                       ? 'border-emerald-200/80 dark:border-emerald-900/60'
                       : 'border-slate-100 dark:border-slate-800/80'
                   }`}
@@ -2091,7 +2622,7 @@ export function FireProjectionView({
               {/* 3. Monte Carlo */}
               <div
                 className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
-                  monteCarlo.successRatePct >= 70
+                  !isEmptyPlan && monteCarlo.successRatePct >= 70
                     ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
                     : 'bg-white dark:bg-[#161D22]'
                 }`}
@@ -2117,7 +2648,7 @@ export function FireProjectionView({
                     </span>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5">
-                    {monteCarlo.successRatePct >= 70 && (
+                    {!isEmptyPlan && monteCarlo.successRatePct >= 70 && (
                       <button
                         type="button"
                         onClick={triggerCelebration}
@@ -2130,7 +2661,9 @@ export function FireProjectionView({
                     )}
                     <p
                       className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${
-                        monteCarlo.successRatePct >= 85
+                        isEmptyPlan
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : monteCarlo.successRatePct >= 85
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : monteCarlo.successRatePct >= 70
                           ? 'text-blue-600 dark:text-blue-400'
@@ -2139,12 +2672,14 @@ export function FireProjectionView({
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {monteCarlo.successRatePct.toFixed(1)}%
+                      {isEmptyPlan ? '-' : `${monteCarlo.successRatePct.toFixed(1)}%`}
                     </p>
                   </div>
                   <div
                     className={`inline-flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] font-medium leading-tight ${
-                      monteCarlo.successRatePct >= 85
+                      isEmptyPlan
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : monteCarlo.successRatePct >= 85
                         ? 'text-emerald-700 dark:text-emerald-400'
                         : monteCarlo.successRatePct >= 70
                         ? 'text-blue-700 dark:text-blue-400'
@@ -2153,13 +2688,17 @@ export function FireProjectionView({
                         : 'text-rose-700 dark:text-rose-400'
                     }`}
                   >
-                    {monteCarlo.successRatePct >= 70 ? (
+                    {isEmptyPlan ? (
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    ) : monteCarlo.successRatePct >= 70 ? (
                       <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     ) : (
                       <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     )}
                     <span className="truncate">
-                      {monteCarlo.successRatePct >= 85
+                      {isEmptyPlan
+                        ? 'Add portfolio & expenses'
+                        : monteCarlo.successRatePct >= 85
                         ? 'High probability'
                         : monteCarlo.successRatePct >= 70
                         ? 'Solid odds'
@@ -2172,7 +2711,7 @@ export function FireProjectionView({
 
                 <div
                   className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
-                    monteCarlo.successRatePct >= 70
+                    !isEmptyPlan && monteCarlo.successRatePct >= 70
                       ? 'border-emerald-200/80 dark:border-emerald-900/60'
                       : 'border-slate-100 dark:border-slate-800/80'
                   }`}
@@ -2183,7 +2722,9 @@ export function FireProjectionView({
                       <span className="hidden sm:inline">FI Year (P10–P90)</span>
                     </span>
                     <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 truncate">
-                      {monteCarlo.fiReachedNow
+                      {isEmptyPlan
+                        ? '-'
+                        : monteCarlo.fiReachedNow
                         ? 'Reached now'
                         : monteCarlo.fiYearP10 !== null && monteCarlo.fiYearP90 !== null
                         ? monteCarlo.fiYearP10 === monteCarlo.fiYearP90
@@ -2216,7 +2757,7 @@ export function FireProjectionView({
               {/* 4. Historical Back Testing */}
               <div
                 className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
-                  historical.successRatePct >= 70
+                  !isEmptyPlan && historical.successRatePct >= 70
                     ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
                     : 'bg-white dark:bg-[#161D22]'
                 }`}
@@ -2242,7 +2783,7 @@ export function FireProjectionView({
                     </span>
                   </div>
                   <div className="flex items-center gap-1 sm:gap-1.5">
-                    {historical.successRatePct >= 70 && (
+                    {!isEmptyPlan && historical.successRatePct >= 70 && (
                       <button
                         type="button"
                         onClick={triggerCelebration}
@@ -2255,7 +2796,9 @@ export function FireProjectionView({
                     )}
                     <p
                       className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${
-                        historical.successRatePct >= 85
+                        isEmptyPlan
+                          ? 'text-slate-400 dark:text-slate-500'
+                          : historical.successRatePct >= 85
                           ? 'text-emerald-600 dark:text-emerald-400'
                           : historical.successRatePct >= 70
                           ? 'text-blue-600 dark:text-blue-400'
@@ -2264,12 +2807,14 @@ export function FireProjectionView({
                           : 'text-rose-600 dark:text-rose-400'
                       }`}
                     >
-                      {historical.successRatePct.toFixed(1)}%
+                      {isEmptyPlan ? '-' : `${historical.successRatePct.toFixed(1)}%`}
                     </p>
                   </div>
                   <div
                     className={`inline-flex items-center gap-1 sm:gap-1.5 text-[10px] sm:text-[11px] font-medium leading-tight ${
-                      historical.successRatePct >= 85
+                      isEmptyPlan
+                        ? 'text-slate-500 dark:text-slate-400'
+                        : historical.successRatePct >= 85
                         ? 'text-emerald-700 dark:text-emerald-400'
                         : historical.successRatePct >= 70
                         ? 'text-blue-700 dark:text-blue-400'
@@ -2278,25 +2823,33 @@ export function FireProjectionView({
                         : 'text-rose-700 dark:text-rose-400'
                     }`}
                   >
-                    {historical.successRatePct >= 70 ? (
+                    {isEmptyPlan ? (
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                    ) : historical.successRatePct >= 70 ? (
                       <CheckCircle2 className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     ) : (
                       <AlertTriangle className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                     )}
                     <span className="truncate">
-                      <span className="sm:hidden">
-                        {historical.survivedCount}/{historical.totalCohorts} survived
-                      </span>
-                      <span className="hidden sm:inline">
-                        {historical.survivedCount}/{historical.totalCohorts} eras survived
-                      </span>
+                      {isEmptyPlan ? (
+                        'Add portfolio & expenses'
+                      ) : (
+                        <>
+                          <span className="sm:hidden">
+                            {historical.survivedCount}/{historical.totalCohorts} survived
+                          </span>
+                          <span className="hidden sm:inline">
+                            {historical.survivedCount}/{historical.totalCohorts} eras survived
+                          </span>
+                        </>
+                      )}
                     </span>
                   </div>
                 </div>
 
                 <div
                   className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
-                    historical.successRatePct >= 70
+                    !isEmptyPlan && historical.successRatePct >= 70
                       ? 'border-emerald-200/80 dark:border-emerald-900/60'
                       : 'border-slate-100 dark:border-slate-800/80'
                   }`}
@@ -2307,7 +2860,9 @@ export function FireProjectionView({
                       <span className="hidden sm:inline">FI Year (Median)</span>
                     </span>
                     <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 truncate">
-                      {historical.fiReachedNow
+                      {isEmptyPlan
+                        ? '-'
+                        : historical.fiReachedNow
                         ? 'Reached now'
                         : historical.fiYearMedian !== null
                         ? `${historical.fiYearMedian}`
@@ -2565,34 +3120,6 @@ export function FireProjectionView({
         sources={sources}
         onUpdateAssumptions={onUpdateAssumptions}
         onUpdateIncomeWorksheet={onUpdateIncomeWorksheet}
-        onGoToIncome={onGoToIncome}
-        onGoToExpenses={onGoToExpenses}
-        headerExtra={
-          cashflowAnnualSummary &&
-          (!sources.hasExpenseWorksheet || !sources.hasEmploymentWorksheet) ? (
-            <button
-              type="button"
-              onClick={() =>
-                onUpdateAssumptions(
-                  (prev) => ({
-                    ...prev,
-                    annualExpenses: Math.round(cashflowAnnualSummary.expenses),
-                    annualIncome:
-                      cashflowAnnualSummary.income > 0
-                        ? Math.round(cashflowAnnualSummary.income)
-                        : prev.annualIncome,
-                  }),
-                  `Sync income & expenses from ClearCashflow (${cashflowAnnualSummary.year})`
-                )
-              }
-              title={`Apply ${cashflowAnnualSummary.year} ClearCashflow totals`}
-              className="px-2.5 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-[11px] font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <ArrowDownToLine className="w-3 h-3" />
-              Sync {cashflowAnnualSummary.year} Cashflow
-            </button>
-          ) : undefined
-        }
       />
 
       {/* Full-Width Chart Card */}
@@ -3526,68 +4053,214 @@ export function FireProjectionView({
         </div>
       )}
 
-      {/* Life Horizon Controls Field Info Modal */}
+      {/* Projection Parameters Field Info Modal */}
       {activeControlInfo && (() => {
         const controlInfoMap: Record<
-          'horizonAge' | 'startingBalance' | 'swr' | 'dollarBasis' | 'assetMix',
+          | 'horizonAge'
+          | 'startingBalance'
+          | 'annualIncome'
+          | 'annualExpenses'
+          | 'swr'
+          | 'dollarBasis'
+          | 'assetMix',
           {
             title: string;
             subtitle: string;
             icon: ReactNode;
-            paragraphs: string[];
+            overview: string;
+            modelUsage: Array<{ model: string; detail: string }>;
+            note?: string;
           }
         > = {
           horizonAge: {
             title: 'Horizon Age',
-            subtitle: 'Shared end age across Overview, Basic, Monte Carlo, and Back Testing',
+            subtitle: `Shared finish line at Age ${displayedHorizonAge} (${horizonYear} · ${horizonSpanYears} yrs)`,
             icon: <Hourglass className="w-4 h-4" />,
-            paragraphs: [
-              `Sets the final age your portfolio must support—currently Age ${displayedHorizonAge} (${horizonYear}), spanning ${horizonSpanYears} years from today.`,
-              'Increasing Horizon Age stress-tests a longer retirement to protect against longevity risk, while keeping all projection models aligned to the exact same finish line.',
-              `Horizon Age cannot be set below your target retirement age (Age ${minHorizonAge}).`,
+            overview: `Sets the final age your portfolio must support—currently Age ${displayedHorizonAge} (${horizonYear}), spanning ${horizonSpanYears} years from today. Must stay at or above your target retirement age (Age ${minHorizonAge}).`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: `Simulates steady returns year-by-year from today through Age ${displayedHorizonAge} and checks whether your balance survives every year or hits a depletion age.`,
+              },
+              {
+                model: 'Trinity Study',
+                detail: `Sets the retirement withdrawal duration to ${trinity.retirementSpanYears} years (Age ${trinity.targetRetirementAge} through Age ${displayedHorizonAge}) when scoring rolling historical SWR survival.`,
+              },
+              {
+                model: 'Monte Carlo',
+                detail: `Sets the ${horizonSpanYears}-year simulation length for all ${monteCarlo.trialCount.toLocaleString()} trials; a trial counts as successful only if wealth stays above $0 through Age ${displayedHorizonAge}.`,
+              },
+              {
+                model: 'Back Testing',
+                detail: `Sets each historical cohort window to ${horizonSpanYears} years from your current age through Age ${displayedHorizonAge}, wrapping past the dataset end if needed.`,
+              },
             ],
           },
           startingBalance: {
             title: 'Starting Balance',
-            subtitle: 'Beginning portfolio value used across all projection models',
-            icon: <Landmark className="w-4 h-4" />,
-            paragraphs: [
+            subtitle:
               effectiveAssumptions.startingPortfolioOverride !== null
-                ? `Currently using a custom override of ${fmt(effectiveStartingPortfolio)} instead of your live Portfolio total (${fmt(portfolioBalance)}).`
-                : `Currently synced to your live Portfolio balance of ${fmt(portfolioBalance)}.`,
-              'Enter a custom amount to run quick "what-if" scenarios—such as a future windfall, home sale, or market drawdown—without changing your saved accounts or snapshots.',
-              'Clear the field or click Reset anytime to return to your live portfolio balance.',
+                ? `Custom override (${fmt(effectiveStartingPortfolio)}) vs live Portfolio (${fmt(portfolioBalance)})`
+                : `Synced to live Portfolio balance (${fmt(portfolioBalance)})`,
+            icon: <Landmark className="w-4 h-4" />,
+            overview:
+              effectiveAssumptions.startingPortfolioOverride !== null
+                ? `Using a custom what-if starting balance of ${fmt(effectiveStartingPortfolio)} instead of your live Portfolio total (${fmt(portfolioBalance)}). Clear or click Reset anytime to restore your live accounts.`
+                : `Synced automatically from your live Portfolio balance (${fmt(portfolioBalance)}). Enter any custom amount to run temporary what-if tests without changing saved accounts.`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: 'Sets the Year 1 opening balance before applying annual cashflows, life events, and steady expected investment growth.',
+              },
+              {
+                model: 'Trinity Study',
+                detail: 'Compares your current balance directly against your FI Target today and anchors the projection used to estimate your Portfolio at Retirement.',
+              },
+              {
+                model: 'Monte Carlo',
+                detail: `Initializes every one of the ${monteCarlo.trialCount.toLocaleString()} randomized lifetime trials at this exact Year 1 balance.`,
+              },
+              {
+                model: 'Back Testing',
+                detail: `Sets the identical Year 1 starting portfolio across all ${historical.totalCohorts} historical market starting years.`,
+              },
+            ],
+          },
+          annualIncome: {
+            title: 'Annual Income',
+            subtitle: sources.incomeOverridden
+              ? `Custom override (${fmt(effectiveAssumptions.annualIncome)}/yr)`
+              : sources.incomeFromEmployment
+              ? `Synced from Income Worksheet (${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'})`
+              : `Pre-retirement baseline (${fmt(effectiveAssumptions.annualIncome)}/yr)`,
+            icon: <Banknote className="w-4 h-4" />,
+            overview: sources.hasEmploymentWorksheet
+              ? `Your baseline employment income comes from your Income Worksheet streams (${fmt(sources.normalAnnualIncome)}/yr). Enter a custom value here for quick what-if scenarios, or click Reset to return to your sheet.`
+              : `Your baseline pre-retirement gross annual employment income in today's dollars (${fmt(effectiveAssumptions.annualIncome)}/yr), growing at ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr until retirement—or add itemized streams in the Income Worksheet.`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: 'Combined with pensions, windfalls, and taxes to calculate how much surplus cash gets invested each working year (or any pre-retirement shortfall withdrawn).',
+              },
+              {
+                model: 'Trinity Study',
+                detail: 'Not added directly inside the post-retirement Trinity withdrawal table, but shapes your projected Portfolio at Retirement via pre-retirement savings.',
+              },
+              {
+                model: 'Monte Carlo',
+                detail: 'Feeds your real annual net cashflow schedule so pre-retirement savings compound across randomized returns and inflation before withdrawals begin.',
+              },
+              {
+                model: 'Back Testing',
+                detail: 'Feeds the same annual net cashflow schedule into every historical cohort, testing how working-year savings interact with real historical crashes and booms.',
+              },
+            ],
+          },
+          annualExpenses: {
+            title: 'Annual Expenses',
+            subtitle: sources.expensesOverridden
+              ? `Custom override (${fmt(effectiveAssumptions.annualExpenses)}/yr)`
+              : sources.expensesFromWorksheet
+              ? `Synced from Expense Worksheet (${fmt(effectiveAssumptions.annualExpenses)}/yr)`
+              : `Living expenses baseline (${fmt(effectiveAssumptions.annualExpenses)}/yr)`,
+            icon: <ReceiptText className="w-4 h-4" />,
+            overview: sources.hasExpenseWorksheet
+              ? `Pulled from your Expense Worksheet recurring and amortized periodic spending (${fmt(sources.normalAnnualExpenses)}/yr). Set an override here to test a leaner or fuller lifestyle budget.`
+              : `Your baseline annual household spending in today's dollars (${fmt(effectiveAssumptions.annualExpenses)}/yr), scaled in retirement by Retire Spending (${effectiveAssumptions.retirementExpenseRatioPct}%) and Retirement Tax (${effectiveAssumptions.retirementTaxRatePct}%).`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: `Subtracted annually from cashflow (including Expense Worksheet periodic costs) and sets your FI Target (${fmt(projection.fiTargetToday)} = Annual Retirement Need ÷ ${effectiveAssumptions.safeWithdrawalRatePct.toFixed(1)}% SWR).`,
+              },
+              {
+                model: 'Trinity Study',
+                detail: `Directly sets your projected retirement spending need (${fmt(trinity.annualRetirementNeedToday)}/yr after tax) and required withdrawal rate (WR) compared against your ${trinity.swrPct}% SWR capacity.`,
+              },
+              {
+                model: 'Monte Carlo',
+                detail: 'Drives annual retirement withdrawals across every simulated path and sets the FI Target milestone tracked for FI Success % and FI timing percentiles.',
+              },
+              {
+                model: 'Back Testing',
+                detail: 'Drives real cash outflows replayed through historical bear markets and inflation spikes, and defines the FI Target milestone across every historical cohort.',
+              },
             ],
           },
           swr: {
             title: 'Withdrawal Rate (SWR)',
-            subtitle: 'Annual safe withdrawal percentage applied in retirement',
+            subtitle: `Currently ${effectiveAssumptions.safeWithdrawalRatePct.toFixed(1)}% (${(100 / Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct)).toFixed(1)}× expenses FI target)`,
             icon: <ShieldCheck className="w-4 h-4" />,
-            paragraphs: [
-              `Sets the percentage of your portfolio withdrawn at retirement—currently ${effectiveAssumptions.safeWithdrawalRatePct.toFixed(1)}% (${(100 / Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct)).toFixed(1)}× annual expenses target, or ${fmt(currentMaxWithdrawal)}/yr initial draw on today's balance).`,
-              'Under the Trinity benchmark rule, you withdraw this percentage in year one of retirement and adjust that amount for inflation each year thereafter.',
-              'Lower rates (3.0%–3.5%) add a larger safety cushion for long horizons, while higher rates (4.5%+) allow greater spending but raise the risk of running short during early downturns.',
+            overview: `Defines your target Safe Withdrawal Rate—currently ${effectiveAssumptions.safeWithdrawalRatePct.toFixed(1)}% (${fmt(currentMaxWithdrawal)}/yr initial draw on today's balance). Lower rates increase safety margins; higher rates lower your FI Target.`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: `Sets your FI Target (${fmt(projection.fiTargetToday)}), Coast FIRE target, FI progress percentage, and projected FI Year/Age. Year-by-year table cashflows still follow your actual modeled expenses.`,
+              },
+              {
+                model: 'Trinity Study',
+                detail: `Core benchmark input: computes your Safe Withdrawal Capacity at retirement (${fmt(trinity.retirementSwrCapacity)}/yr) and scores how often a fixed inflation-adjusted ${trinity.swrPct}% draw survived ${trinity.retirementSpanYears}-year historical spans.`,
+              },
+              {
+                model: 'Monte Carlo',
+                detail: 'Sets the FI Target wealth threshold used to measure FI Success % and P10/Median/P90 FI Years; trial withdrawals still use your modeled cashflows.',
+              },
+              {
+                model: 'Back Testing',
+                detail: 'Sets the FI Target threshold tracked across historical cohorts (FI Success % and Median FI Year); cohort withdrawals still use your modeled cashflows.',
+              },
             ],
           },
           dollarBasis: {
             title: 'Dollar Basis',
-            subtitle: 'Controls whether figures are adjusted for future inflation',
+            subtitle: isReal
+              ? "Currently viewing Today's Dollars (real purchasing power)"
+              : 'Currently viewing Future Nominal dollars (includes inflation)',
             icon: <SlidersHorizontal className="w-4 h-4" />,
-            paragraphs: [
-              isReal
-                ? "Currently viewing Today's Dollars (real), which removes future inflation so projected balances and budgets match what money buys right now."
-                : 'Currently viewing Future Nominal dollars, which includes compounded inflation to show the actual larger dollar figures you would see on future statements.',
-              'Switching Dollar Basis only changes how numbers are displayed in charts and tables—it does not change your underlying plan or success rates.',
+            overview: isReal
+              ? "Today's Dollars strip out future inflation so every projected balance, income, and expense figure reflects what money buys right now."
+              : 'Future Nominal shows the actual larger future dollar numbers you would expect on future statements after compounding inflation.',
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: 'Converts projected portfolio balances, cashflows, and FI Target lines in charts and tables using your World Assumption Inflation Rate without altering depletion or FI timing.',
+              },
+              {
+                model: 'Trinity Study',
+                detail: 'Formats FI Target, Retirement Portfolio, and SWR budgets in real or nominal dollars; SWR percentages and historical success rates remain unchanged.',
+              },
+              {
+                model: 'Monte Carlo',
+                detail: 'Displays percentile bands (P10–P90), sample trajectories, and terminal balances in either constant purchasing power or each trial’s compounded random inflation.',
+              },
+              {
+                model: 'Back Testing',
+                detail: 'Scales every historical cohort trajectory and FI Target line by either constant today’s dollars or cumulative historical inflation for that era.',
+              },
             ],
+            note: 'Switching Dollar Basis changes display units only—survival odds and FI readiness never change.',
           },
           assetMix: {
             title: 'Asset Mix',
-            subtitle: 'Equities, bonds, and cash weights shared across retirement models',
+            subtitle: `${effectiveWeights.equityPct.toFixed(0)}% Equities · ${effectiveWeights.bondPct.toFixed(0)}% Bonds · ${effectiveWeights.cashPct.toFixed(0)}% Cash (${modelingSettings.usePortfolioMix ? 'Portfolio-synced' : 'Custom override'})`,
             icon: <PieChart className="w-4 h-4" />,
-            paragraphs: [
-              `Currently set to ${effectiveWeights.equityPct.toFixed(0)}% Equities, ${effectiveWeights.bondPct.toFixed(0)}% Bonds, and ${effectiveWeights.cashPct.toFixed(0)}% Cash (${modelingSettings.usePortfolioMix ? 'locked to your live Portfolio' : 'using a custom override'}).`,
-              'Higher equity exposure generally raises expected long-term returns alongside bigger market swings; bonds help cushion downturns, while cash lowers short-term volatility at the cost of lower real growth.',
-              'Select Custom Override to stress-test alternative allocations without modifying your real holdings. If custom percentages do not total 100%, they are automatically normalized.',
+            overview: `Your allocation across Equities (${effectiveWeights.equityPct.toFixed(0)}%), Bonds (${effectiveWeights.bondPct.toFixed(0)}%), and Cash (${effectiveWeights.cashPct.toFixed(0)}%). Custom Override lets you stress-test different allocations without touching your saved holdings (auto-normalized to 100%).`,
+            modelUsage: [
+              {
+                model: 'Basic',
+                detail: 'Shown as portfolio context only—Basic calculates growth directly from your explicit Pre-Retirement and Post-Retirement Return settings in World Assumptions rather than blending asset weights.',
+              },
+              {
+                model: 'Trinity Study',
+                detail: 'Weights historical annual Equity, Bond, and Cash returns directly when scoring historical survival for both your target SWR and implied retirement withdrawal rate.',
+              },
+              {
+                model: 'Monte Carlo',
+                detail: 'Blends expected returns, standard deviations, and equity-bond correlation across these three asset classes to generate randomized annual returns in every trial.',
+              },
+              {
+                model: 'Back Testing',
+                detail: 'Blends actual historical annual Equity, Bond, and Cash returns year-by-year across every historical market cohort.',
+              },
             ],
           },
         };
@@ -3603,7 +4276,7 @@ export function FireProjectionView({
               if (e.target === e.currentTarget) setActiveControlInfo(null);
             }}
           >
-            <div className={`${MODAL_PANEL_BASE} max-w-lg`}>
+            <div className={`${MODAL_PANEL_BASE} max-w-xl`}>
               <div className={MODAL_HEADER}>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span className={MODAL_ICON_BLUE}>{info.icon}</span>
@@ -3624,10 +4297,35 @@ export function FireProjectionView({
                 </button>
               </div>
 
-              <div className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
-                {info.paragraphs.map((text, idx) => (
-                  <p key={idx}>{text}</p>
-                ))}
+              <div className={`${MODAL_BODY} space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
+                <p>{info.overview}</p>
+
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    How each model uses this
+                  </p>
+                  <div className="space-y-1.5">
+                    {info.modelUsage.map((entry) => (
+                      <div
+                        key={entry.model}
+                        className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#161D22] px-3 py-2"
+                      >
+                        <p className="text-[11px] font-semibold text-slate-900 dark:text-slate-100">
+                          {entry.model}
+                        </p>
+                        <p className="text-[11.5px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
+                          {entry.detail}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {info.note && (
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                    {info.note}
+                  </p>
+                )}
               </div>
 
               <div className={MODAL_FOOTER}>
@@ -3768,6 +4466,299 @@ export function FireProjectionView({
           </div>
         );
       })()}
+
+      {/* Models Comparison & Input Usage Detail Modal */}
+      {isModelsDetailOpen && (
+        <div
+          className={MODAL_BACKDROP}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="models-detail-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsModelsDetailOpen(false);
+          }}
+        >
+          <div className={`${MODAL_PANEL_BASE} max-w-5xl`}>
+            <div className={MODAL_HEADER}>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className={MODAL_ICON_BLUE}>
+                  <Info className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h3 id="models-detail-modal-title" className={MODAL_TITLE}>
+                    Projection Models &amp; Input Guide
+                  </h3>
+                  <p className={MODAL_SUBTITLE}>
+                    Strengths, weaknesses, and how every parameter feeds each model
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsModelsDetailOpen(false)}
+                aria-label="Close projection models guide"
+                className={MODAL_CLOSE_BTN}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className={`${MODAL_BODY} space-y-5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
+              {/* Section 1: Strengths & Weaknesses */}
+              <div className="space-y-2.5">
+                <div>
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    Model Strengths &amp; Weaknesses
+                  </h4>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    No single forecast predicts the future. Reviewing all four lenses together separates clean budget math from market volatility and real historical stress.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {[
+                    {
+                      title: 'Basic Projection',
+                      subtitle: 'Deterministic steady returns & cashflows',
+                      strengths:
+                        'Transparent year-by-year accounting of exact employment streams, taxes, CPP/OAS pensions, periodic expenses, windfalls, and per-year overrides. Ideal for verifying budget mechanics and FI math.',
+                      weaknesses:
+                        'Assumes identical smooth returns and fixed inflation every year—completely hides market volatility and sequence-of-returns risk.',
+                      tab: 'basic' as FireProjectionSubTab,
+                      actionLabel: 'Open Basic',
+                    },
+                    {
+                      title: 'Trinity Study (SWR)',
+                      subtitle: 'Historical fixed safe withdrawal rate benchmark',
+                      strengths:
+                        'Grounds your FI Target (Need ÷ SWR) in classic empirical safe withdrawal research. Simple pass/fail benchmark against long rolling historical periods.',
+                      weaknesses:
+                        'Assumes rigid inflation-adjusted withdrawals from retirement onward—ignores dynamic spending, changing post-retirement pensions, or uneven one-time outflows inside the SWR rule loop itself.',
+                      tab: 'basic' as FireProjectionSubTab,
+                      actionLabel: 'Check Basic & FI Target',
+                    },
+                    {
+                      title: 'Monte Carlo Simulation',
+                      subtitle: 'Stochastic probability paths by Asset Mix',
+                      strengths:
+                        'Quantifies sequence-of-returns risk across 1,000+ randomized return and inflation trajectories, revealing P10–P90 wealth bands, failure odds, and likely FI timing.',
+                      weaknesses:
+                        'Depends on assumed expected returns, volatilities, correlations, and log-normal curves; severe prolonged regimes or structural economic shifts can exceed modeled tails.',
+                      tab: 'montecarlo' as FireProjectionSubTab,
+                      actionLabel: 'Open Monte Carlo',
+                    },
+                    {
+                      title: 'Historical Back Testing',
+                      subtitle: 'Century of actual annual returns & CPI',
+                      strengths:
+                        'Stress-tests your real plan against authentic historical crises—1929 Depression, 1970s stagflation, dot-com bust, 2008—preserving real multi-year crash and inflation clusters.',
+                      weaknesses:
+                        'Past market regimes may not repeat identically; overlapping historical eras share major shocks, and long horizons wrap around when datasets reach the latest year.',
+                      tab: 'backtesting' as FireProjectionSubTab,
+                      actionLabel: 'Open Back Testing',
+                    },
+                  ].map((item) => (
+                    <div
+                      key={item.title}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] p-3.5 flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h5 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                              {item.title}
+                            </h5>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsModelsDetailOpen(false);
+                              handleSelectSubTab(item.tab);
+                            }}
+                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                          >
+                            <span>{item.actionLabel}</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+
+                        <div className="space-y-1.5 text-[11.5px] leading-snug">
+                          <div className="rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/60 dark:border-emerald-900/40 px-2.5 py-1.5">
+                            <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                              Strengths:{' '}
+                            </span>
+                            <span className="text-slate-700 dark:text-slate-300">
+                              {item.strengths}
+                            </span>
+                          </div>
+                          <div className="rounded-lg bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/60 dark:border-amber-900/40 px-2.5 py-1.5">
+                            <span className="font-semibold text-amber-800 dark:text-amber-300">
+                              Weaknesses:{' '}
+                            </span>
+                            <span className="text-slate-700 dark:text-slate-300">
+                              {item.weaknesses}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Section 2: Input-by-Model Matrix */}
+              <div className="space-y-2">
+                <div>
+                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                    How Each Input Is Used Across Models
+                  </h4>
+                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                    Projection Parameters apply across models, while market-return and Asset Mix inputs behave differently depending on the methodology.
+                  </p>
+                </div>
+
+                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-[#161D22]">
+                  <div className="overflow-x-auto thin-scrollbar">
+                    <table className="w-full text-left border-collapse min-w-[740px]">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <th className="py-2.5 px-3 w-[16%]">Input / Parameter</th>
+                          <th className="py-2.5 px-3 w-[21%]">Basic Projection</th>
+                          <th className="py-2.5 px-3 w-[21%]">Trinity Study</th>
+                          <th className="py-2.5 px-3 w-[21%]">Monte Carlo</th>
+                          <th className="py-2.5 px-3 w-[21%]">Back Testing</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px] leading-snug align-top">
+                        {[
+                          {
+                            input: 'Horizon Age',
+                            basic:
+                              'End age of the deterministic year-by-year table; checks if balance lasts or depletes.',
+                            trinity:
+                              'Sets retirement benchmark duration (Horizon Age − Retire Age + 1 years).',
+                            mc: 'Simulation length from current age through Horizon Age for all randomized trials.',
+                            bt: 'Length of each historical cohort window (wraps to start of dataset if enabled).',
+                          },
+                          {
+                            input: 'Starting Balance',
+                            basic:
+                              'Sets Year 1 opening balance before annual cashflows and steady returns.',
+                            trinity:
+                              'Checked vs current FI Target; anchors projected Portfolio at Retirement.',
+                            mc: 'Identical Year 1 starting portfolio for every randomized trial.',
+                            bt: 'Identical Year 1 starting portfolio for every historical starting year.',
+                          },
+                          {
+                            input: 'Annual Income / Income Sheet',
+                            basic:
+                              'Applies employment streams (or baseline × wage growth) until retirement to compute annual surplus savings.',
+                            trinity:
+                              'Not added inside the post-retirement SWR loop; indirectly shapes projected Portfolio at Retirement.',
+                            mc: 'Feeds real annual net cashflow before retirement while random market returns apply.',
+                            bt: 'Feeds exact same pre-retirement net cashflow schedule into every historical era.',
+                          },
+                          {
+                            input: 'Annual Expenses / Expense Sheet',
+                            basic:
+                              'Drives living & periodic outflows each year and sets FI Target (Annual Retirement Need ÷ SWR).',
+                            trinity:
+                              'Sets projected retirement spending need (after Retire Spending % & tax) and implied withdrawal rate (WR).',
+                            mc: 'Drives annual retirement withdrawals and sets the FI Target wealth milestone.',
+                            bt: 'Drives real cash outflows replayed through historical bear markets and sets FI Target.',
+                          },
+                          {
+                            input: 'Withdrawal Rate (SWR)',
+                            basic:
+                              'Computes FI Target, Coast FIRE target, and FI progress % (table draws still use modeled expenses).',
+                            trinity:
+                              'Core benchmark rule: calculates SWR capacity and tests historical survival at that fixed rate.',
+                            mc: 'Sets FI Target line used for FI Success % and FI timing percentiles (draws follow expenses).',
+                            bt: 'Sets FI Target line used for historical FI Success % and median FI Year (draws follow expenses).',
+                          },
+                          {
+                            input: 'Dollar Basis (Today’s $ vs Nominal)',
+                            basic:
+                              'Converts charts & table figures via World Assumption inflation; never changes FI age or survival.',
+                            trinity:
+                              'Formats FI Target, Retirement Portfolio, and SWR capacity without altering survival %.',
+                            mc: 'Converts percentile bands & sample trajectories using each trial’s simulated inflation.',
+                            bt: 'Converts cohort trajectories using cumulative historical CPI for each era.',
+                          },
+                          {
+                            input: 'Asset Mix (Eq / Bd / Cash)',
+                            basic:
+                              'Context only—Basic uses explicit World Assumptions Pre/Post returns instead of blending asset weights.',
+                            trinity:
+                              'Blends historical Equity, Bond, and Cash returns directly in rolling SWR tests.',
+                            mc: 'Weights expected returns, volatilities, and correlation to synthesize random returns.',
+                            bt: 'Blends actual historical annual Equity, Bond, and Cash returns year-by-year.',
+                          },
+                          {
+                            input: 'World Assumptions (Inflation, Pre/Post Return, Retire Spending %)',
+                            basic:
+                              'Uses all four directly: Pre/Post returns grow wealth, Inflation scales nominal columns, Retire Spending scales retirement draws.',
+                            trinity:
+                              'Uses Retire Spending % for WR and fixed inflation/returns before retirement; post-retirement loop uses historical CPI & Asset Mix.',
+                            mc: 'Uses Inflation mean & Retire Spending %; ignores Basic Pre/Post returns (uses Asset Mix + Market Conditions).',
+                            bt: 'Uses Retire Spending % & pre-retirement timing; ignores Basic returns & fixed inflation (uses empirical returns & CPI).',
+                          },
+                          {
+                            input: 'Pensions, Windfalls & Taxes',
+                            basic:
+                              'Applies CPP/OAS/DB pensions, lump sums, retirement tax gross-up, and per-year overrides directly.',
+                            trinity:
+                              'Captured inside Portfolio at Retirement build-up; tax scales WR need, while rolling SWR loop tests pure constant portfolio draws.',
+                            mc: 'Included year-by-year in the cashflow schedule passed to every Monte Carlo trial.',
+                            bt: 'Included year-by-year in the cashflow schedule replayed across historical cohorts.',
+                          },
+                        ].map((row) => (
+                          <tr
+                            key={row.input}
+                            className="hover:bg-slate-50/70 dark:hover:bg-slate-900/30 transition-colors"
+                          >
+                            <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
+                              {row.input}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                              {row.basic}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                              {row.trinity}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                              {row.mc}
+                            </td>
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                              {row.bt}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className={MODAL_FOOTER}>
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                Click any info icon inside Projection Parameters for live values from your plan.
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsModelsDetailOpen(false)}
+                className={MODAL_PRIMARY_BTN}
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
