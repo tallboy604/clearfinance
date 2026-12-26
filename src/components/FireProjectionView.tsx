@@ -1781,7 +1781,13 @@ export function FireProjectionView({
 
             <div className="border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 xl:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800">
               {/* 1. Basic Model */}
-              <div className="bg-white dark:bg-[#161D22] p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+              <div
+                className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
+                  depletionYear === null
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
+                    : 'bg-white dark:bg-[#161D22]'
+                }`}
+              >
                 <div className="space-y-1 sm:space-y-2">
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                     <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
@@ -1844,7 +1850,13 @@ export function FireProjectionView({
                   </div>
                 </div>
 
-                <div className="space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[10px] sm:text-[11px]">
+                <div
+                  className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
+                    depletionYear === null
+                      ? 'border-emerald-200/80 dark:border-emerald-900/60'
+                      : 'border-slate-100 dark:border-slate-800/80'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                     <span className="text-slate-500 dark:text-slate-400 shrink-0">
                       <span className="sm:hidden">FI</span>
@@ -1891,7 +1903,13 @@ export function FireProjectionView({
               </div>
 
               {/* 2. Trinity Rule */}
-              <div className="bg-white dark:bg-[#161D22] p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+              <div
+                className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
+                  trinity.passesRuleAtRetirement
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
+                    : 'bg-white dark:bg-[#161D22]'
+                }`}
+              >
                 <div className="space-y-1 sm:space-y-2">
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                     <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
@@ -1970,7 +1988,13 @@ export function FireProjectionView({
                   </div>
                 </div>
 
-                <div className="space-y-1 sm:space-y-1.5 pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[10px] sm:text-[11px]">
+                <div
+                  className={`space-y-1 sm:space-y-1.5 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
+                    trinity.passesRuleAtRetirement
+                      ? 'border-emerald-200/80 dark:border-emerald-900/60'
+                      : 'border-slate-100 dark:border-slate-800/80'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                     <span className="text-slate-500 dark:text-slate-400 shrink-0">
                       <span className="sm:hidden">Hist. {trinity.swrPct}%</span>
@@ -2027,7 +2051,13 @@ export function FireProjectionView({
               </div>
 
               {/* 3. Monte Carlo */}
-              <div className="bg-white dark:bg-[#161D22] p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+              <div
+                className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
+                  monteCarlo.successRatePct >= 70
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
+                    : 'bg-white dark:bg-[#161D22]'
+                }`}
+              >
                 <div className="space-y-1 sm:space-y-2">
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                     <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
@@ -2102,7 +2132,13 @@ export function FireProjectionView({
                   </div>
                 </div>
 
-                <div className="space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[10px] sm:text-[11px]">
+                <div
+                  className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
+                    monteCarlo.successRatePct >= 70
+                      ? 'border-emerald-200/80 dark:border-emerald-900/60'
+                      : 'border-slate-100 dark:border-slate-800/80'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                     <span className="text-slate-500 dark:text-slate-400 shrink-0">
                       <span className="sm:hidden">FI</span>
@@ -2140,7 +2176,13 @@ export function FireProjectionView({
               </div>
 
               {/* 4. Historical Back Testing */}
-              <div className="bg-white dark:bg-[#161D22] p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0">
+              <div
+                className={`p-2.5 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 min-w-0 transition-colors ${
+                  historical.successRatePct >= 70
+                    ? 'bg-emerald-50/75 dark:bg-emerald-950/35'
+                    : 'bg-white dark:bg-[#161D22]'
+                }`}
+              >
                 <div className="space-y-1 sm:space-y-2">
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                     <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
@@ -2214,7 +2256,13 @@ export function FireProjectionView({
                   </div>
                 </div>
 
-                <div className="space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t border-slate-100 dark:border-slate-800/80 text-[10px] sm:text-[11px]">
+                <div
+                  className={`space-y-1 sm:space-y-2 pt-1.5 sm:pt-2 border-t text-[10px] sm:text-[11px] ${
+                    historical.successRatePct >= 70
+                      ? 'border-emerald-200/80 dark:border-emerald-900/60'
+                      : 'border-slate-100 dark:border-slate-800/80'
+                  }`}
+                >
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                     <span className="text-slate-500 dark:text-slate-400 shrink-0">
                       <span className="sm:hidden">FI Med.</span>
@@ -2254,128 +2302,6 @@ export function FireProjectionView({
                 </div>
               </div>
             </div>
-          </div>
-
-          {/* Compact Unified KPI Summary Card */}
-          <div
-            className={`bg-white dark:bg-[#161D22] border rounded-2xl overflow-hidden grid grid-cols-2 lg:grid-cols-4 ${
-              isFiReachedNow
-                ? 'border-emerald-300/90 dark:border-emerald-800/80 shadow-xs'
-                : 'border-slate-200 dark:border-slate-800'
-            }`}
-          >
-            {/* 1. Current Portfolio */}
-            <div
-              className={`px-3 py-2.5 sm:px-3.5 sm:py-3 space-y-0.5 border-b lg:border-b-0 border-r border-slate-200 dark:border-slate-800 ${
-                isFiReachedNow ? 'bg-emerald-50/45 dark:bg-emerald-950/20' : ''
-              }`}
-            >
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400">
-                Current Portfolio
-              </p>
-              <div className="flex items-center gap-1.5 min-w-0">
-                {isFiReachedNow && (
-                  <button
-                    type="button"
-                    onClick={triggerCelebration}
-                    aria-label="Replay FI celebration"
-                    title="Celebrate!"
-                    className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
-                  >
-                    <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-bounce" />
-                  </button>
-                )}
-                <p className="font-mono tabular-nums font-bold text-base sm:text-xl leading-tight text-slate-900 dark:text-slate-50 truncate privacy-blur">
-                  {fmt(effectiveStartingPortfolio)}
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-1.5 text-[11px] leading-tight text-slate-500 dark:text-slate-400">
-                <span
-                  className={`font-mono tabular-nums truncate ${
-                    isFiReachedNow ? 'text-emerald-700 dark:text-emerald-400 font-medium' : ''
-                  }`}
-                >
-                  {isFiReachedNow
-                    ? 'FI Reached!'
-                    : projection.fiTargetToday > 0
-                    ? `${((effectiveStartingPortfolio / projection.fiTargetToday) * 100).toFixed(0)}% of FI`
-                    : '—'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onGoToPortfolio()}
-                  className="text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer shrink-0"
-                >
-                  Manage
-                </button>
-              </div>
-            </div>
-
-            {/* 2. Max Withdrawal (SWR) */}
-            <div className="px-3 py-2.5 sm:px-3.5 sm:py-3 space-y-0.5 border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-slate-800">
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400">
-                Max Withdrawal ({effectiveAssumptions.safeWithdrawalRatePct}% SWR)
-              </p>
-              <p className="font-mono tabular-nums font-bold text-base sm:text-xl leading-tight text-slate-900 dark:text-slate-50 truncate privacy-blur">
-                {fmt(currentMaxWithdrawal)}
-                <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-0.5">/yr</span>
-              </p>
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
-                {fmt(currentMaxWithdrawal / 12)}/mo
-              </p>
-            </div>
-
-            {/* 3. Income & Growth */}
-            <button
-              type="button"
-              onClick={() =>
-                currentYearSnapshot &&
-                setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'income' })
-              }
-              className="text-left px-3 py-2.5 sm:px-3.5 sm:py-3 space-y-0.5 border-r border-slate-200 dark:border-slate-800 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer min-w-0"
-            >
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 truncate">
-                Income &amp; Growth ({currentYear})
-              </p>
-              <p className="font-mono tabular-nums font-bold text-base sm:text-xl leading-tight text-emerald-600 dark:text-emerald-400 truncate privacy-blur">
-                {currentYearSnapshot ? fmt(currentYearSnapshot.totalIncomeWithGrowth) : '—'}
-                {currentYearSnapshot && (
-                  <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-0.5">/yr</span>
-                )}
-              </p>
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
-                {currentYearSnapshot
-                  ? `Inc ${formatCompactAxis(currentYearSnapshot.totalIncomeEarned, currency)} · Grw ${formatCompactAxis(currentYearSnapshot.portfolioGrowth, currency)}`
-                  : '—'}
-              </p>
-            </button>
-
-            {/* 4. Expenses */}
-            <button
-              type="button"
-              onClick={() =>
-                currentYearSnapshot &&
-                setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'expenses' })
-              }
-              className="text-left px-3 py-2.5 sm:px-3.5 sm:py-3 space-y-0.5 hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer min-w-0"
-            >
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 truncate">
-                Expenses ({currentYear})
-              </p>
-              <p className="font-mono tabular-nums font-bold text-base sm:text-xl leading-tight text-rose-600 dark:text-rose-400 truncate privacy-blur">
-                {currentYearSnapshot ? fmt(currentYearSnapshot.totalExpenses) : '—'}
-                {currentYearSnapshot && (
-                  <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-0.5">/yr</span>
-                )}
-              </p>
-              <p className="text-[11px] leading-tight text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
-                {currentYearSnapshot
-                  ? `${fmt(currentYearSnapshot.totalExpenses / 12)}/mo · Net ${
-                      currentYearSnapshot.netChange >= 0 ? '+' : '-'
-                    }${formatCompactAxis(Math.abs(currentYearSnapshot.netChange), currency)}`
-                  : '—'}
-              </p>
-            </button>
           </div>
 
       {/* Current Year Snapshot Panel (Household Ages + Mini Stacked Income/Growth vs Expense Chart) */}

@@ -860,41 +860,62 @@ export function FireModelingTab({
 
       {/* Primary Outcome Highlight Strip: Success Rate through Horizon Age + FI Year Range */}
       {mode === 'montecarlo' ? (
-        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-1 md:grid-cols-3">
+        <div className="bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-2 md:grid-cols-3 gap-px">
           {/* Card 1: Success Rate through Horizon Age */}
-          <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 space-y-1">
+          <div className="col-span-2 md:col-span-1 bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Success Rate through Age {monteCarlo.horizonAge} ({monteCarlo.horizonYear})
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <span className="sm:hidden">
+                  Success (Age {monteCarlo.horizonAge})
+                </span>
+                <span className="hidden sm:inline">
+                  Success Rate through Age {monteCarlo.horizonAge} ({monteCarlo.horizonYear})
+                </span>
               </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                 {monteCarlo.trialCount.toLocaleString()} trials
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              {monteCarlo.successRatePct >= 70 && (
-                <button
-                  type="button"
-                  onClick={() => onCelebrate?.()}
-                  aria-label="Celebrate Monte Carlo success"
-                  title="Celebrate!"
-                  className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+            <div className="flex items-center justify-between md:justify-start gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                {monteCarlo.successRatePct >= 70 && (
+                  <button
+                    type="button"
+                    onClick={() => onCelebrate?.()}
+                    aria-label="Celebrate Monte Carlo success"
+                    title="Celebrate!"
+                    className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
+                  >
+                    <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                  </button>
+                )}
+                <p
+                  className={`font-mono tabular-nums font-bold text-xl sm:text-2xl leading-tight ${successToneClass(
+                    monteCarlo.successRatePct
+                  )}`}
                 >
-                  <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
-                </button>
-              )}
-              <p
-                className={`font-mono tabular-nums font-bold text-2xl leading-tight ${successToneClass(
-                  monteCarlo.successRatePct
-                )}`}
-              >
-                {monteCarlo.successRatePct.toFixed(1)}%
+                  {monteCarlo.successRatePct.toFixed(1)}%
+                </p>
+                <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums self-baseline">
+                  Monte Carlo
+                </span>
+              </div>
+              <p className="md:hidden text-[10px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                {effectiveAssumptions.safeWithdrawalRatePct}% SWR:{' '}
+                <span
+                  className={
+                    baselineFundedToHorizon
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-rose-600 dark:text-rose-400'
+                  }
+                >
+                  {baselineFundedToHorizon
+                    ? 'Funded'
+                    : `Depl. ${deterministicProjection.depletionAge}`}
+                </span>
               </p>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums self-baseline">
-                Monte Carlo
-              </span>
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+            <p className="hidden md:block text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
               {effectiveAssumptions.safeWithdrawalRatePct}% SWR baseline:{' '}
               <span
                 className={
@@ -911,54 +932,72 @@ export function FireModelingTab({
           </div>
 
           {/* Card 2: Projected FI Year Range */}
-          <div className="px-4 py-3.5 border-b md:border-b-0 md:border-r border-slate-200 dark:border-slate-800 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                FI Year Range (10th – 90th Pct)
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <span className="sm:hidden">FI Year</span>
+                <span className="hidden sm:inline">FI Year Range (10th – 90th Pct)</span>
               </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 privacy-blur">
+              <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 privacy-blur shrink-0">
                 Target {formatCompactAxis(deterministicProjection.fiTargetToday, currency)}
               </span>
             </div>
-            <div className="flex items-baseline gap-2.5">
-              <p className="font-mono tabular-nums font-bold text-2xl leading-tight text-slate-900 dark:text-slate-50">
+            <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
+              <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate">
                 {mcFiSummary.headline}
               </p>
               {!monteCarlo.fiReachedNow && monteCarlo.fiAgeP10 !== null && monteCarlo.fiAgeP90 !== null && (
-                <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                <span className="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
                   Age {monteCarlo.fiAgeP10 === monteCarlo.fiAgeP90 ? monteCarlo.fiAgeP10 : `${monteCarlo.fiAgeP10}–${monteCarlo.fiAgeP90}`}
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
               {mcFiSummary.detail}
             </p>
           </div>
 
           {/* Card 3: Portfolio at Horizon Age */}
-          <div className="px-4 py-3.5 space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Median Terminal Balance ({isReal ? "Today's $" : 'Nominal'})
+          <div className="bg-white dark:bg-[#161D22] px-2.5 py-2 sm:px-4 sm:py-3.5 space-y-0.5 sm:space-y-1 min-w-0">
+            <div className="flex items-center justify-between gap-1 sm:gap-2">
+              <p className="text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate">
+                <span className="sm:hidden">Median</span>
+                <span className="hidden sm:inline">
+                  Median Terminal Balance ({isReal ? "Today's $" : 'Nominal'})
+                </span>
               </p>
-              <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+              <span className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                 Age {monteCarlo.horizonAge}
               </span>
             </div>
-            <p className="font-mono tabular-nums font-bold text-2xl leading-tight text-slate-900 dark:text-slate-50 privacy-blur">
+            <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate privacy-blur">
               {fmt(isReal ? monteCarlo.medianTerminalReal : monteCarlo.medianTerminalNominal)}
             </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
-              P10 downside:{' '}
-              {formatCompactAxis(
-                isReal ? monteCarlo.p10TerminalReal : monteCarlo.p10TerminalNominal,
-                currency
-              )}{' '}
-              · P90 upside:{' '}
-              {formatCompactAxis(
-                isReal ? monteCarlo.p90TerminalReal : monteCarlo.p90TerminalNominal,
-                currency
-              )}
+            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate privacy-blur">
+              <span className="sm:hidden">
+                P10:{' '}
+                {formatCompactAxis(
+                  isReal ? monteCarlo.p10TerminalReal : monteCarlo.p10TerminalNominal,
+                  currency
+                )}{' '}
+                · P90:{' '}
+                {formatCompactAxis(
+                  isReal ? monteCarlo.p90TerminalReal : monteCarlo.p90TerminalNominal,
+                  currency
+                )}
+              </span>
+              <span className="hidden sm:inline">
+                P10 downside:{' '}
+                {formatCompactAxis(
+                  isReal ? monteCarlo.p10TerminalReal : monteCarlo.p10TerminalNominal,
+                  currency
+                )}{' '}
+                · P90 upside:{' '}
+                {formatCompactAxis(
+                  isReal ? monteCarlo.p90TerminalReal : monteCarlo.p90TerminalNominal,
+                  currency
+                )}
+              </span>
             </p>
           </div>
         </div>
