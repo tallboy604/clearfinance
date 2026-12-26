@@ -103,7 +103,7 @@ export function TransactionRowItem({
         </span>
       </p>
 
-      <div className="mt-0.5">
+      <div className="mt-1">
         {isEditingCategory ? (
           <div
             onClick={(e) => e.stopPropagation()}
@@ -141,27 +141,37 @@ export function TransactionRowItem({
             </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-h-[22px]">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 min-h-[22px]">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onStartEditCategory(tx.id);
               }}
-              className="group min-w-0 inline-flex items-center gap-1 text-left rounded-md px-1 py-0.5 -mx-1 hover:bg-slate-100 dark:hover:bg-slate-800/60 transition-colors cursor-pointer max-w-full"
+              className={`group min-w-0 inline-flex items-center gap-1 text-left rounded-md px-1.5 py-0.5 transition-colors cursor-pointer max-w-full ${
+                tx.categoryId
+                  ? 'bg-sky-50 hover:bg-sky-100/80 dark:bg-sky-950/50 dark:hover:bg-sky-900/60'
+                  : 'bg-amber-50 hover:bg-amber-100/80 dark:bg-amber-950/40 dark:hover:bg-amber-900/50'
+              }`}
               title="Click to change category"
               aria-label={`Category: ${categoryLabel}. Click to change`}
             >
               <span
                 className={`text-[11px] sm:text-xs leading-tight truncate ${
                   tx.categoryId
-                    ? 'text-sky-700 dark:text-sky-400 group-hover:text-sky-800 dark:group-hover:text-sky-300 font-medium'
+                    ? 'text-sky-700 dark:text-sky-300 group-hover:text-sky-800 dark:group-hover:text-sky-200 font-medium'
                     : 'text-amber-700 dark:text-amber-400 font-medium italic'
                 }`}
               >
                 {categoryLabel}
               </span>
-              <span className="inline-flex items-center text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors shrink-0">
+              <span
+                className={`inline-flex items-center transition-colors shrink-0 ${
+                  tx.categoryId
+                    ? 'text-sky-500/80 group-hover:text-sky-700 dark:text-sky-400/70 dark:group-hover:text-sky-200'
+                    : 'text-amber-500/80 group-hover:text-amber-700 dark:text-amber-400/70 dark:group-hover:text-amber-200'
+                }`}
+              >
                 <Pencil className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
               </span>
             </button>

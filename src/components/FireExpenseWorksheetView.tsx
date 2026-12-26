@@ -28,6 +28,7 @@ import {
   buildUpcomingPeriodicSchedule,
   computePeriodicAnnualAmortized,
   getLatest12LedgerMonthsPeriod,
+  getPeriodicItemLastYear,
   getPrevious12FullMonthsPeriod,
   summarizeExpenseWorksheet,
 } from '../utils/fireExpenseWorksheet';
@@ -110,6 +111,8 @@ export function FireExpenseWorksheetView({
   const [draftPerCost, setDraftPerCost] = useState('');
   const [draftPerFreq, setDraftPerFreq] = useState('5');
   const [draftPerStartYear, setDraftPerStartYear] = useState<number>(new Date().getFullYear() + 1);
+  const [draftPerOccurrences, setDraftPerOccurrences] = useState('');
+  const [draftPerEndYear, setDraftPerEndYear] = useState<number | null>(null);
   const [draftPerNotes, setDraftPerNotes] = useState('');
 
   // Tax Drag Modal State
@@ -344,6 +347,8 @@ export function FireExpenseWorksheetView({
     setDraftPerCost('5000');
     setDraftPerFreq('5');
     setDraftPerStartYear(new Date().getFullYear() + 1);
+    setDraftPerOccurrences('');
+    setDraftPerEndYear(null);
     setDraftPerNotes('');
     setPeriodicModalMode('add');
   };
@@ -354,6 +359,14 @@ export function FireExpenseWorksheetView({
     setDraftPerCost(String(item.estimatedCost));
     setDraftPerFreq(String(item.frequencyYears));
     setDraftPerStartYear(item.startingYear);
+    setDraftPerOccurrences(
+      item.occurrences != null && Number.isFinite(item.occurrences) && item.occurrences >= 1
+        ? String(Math.round(item.occurrences))
+        : ''
+    );
+    setDraftPerEndYear(
+      item.endYear != null && Number.isFinite(item.endYear) ? Math.round(item.endYear) : null
+    );
     setDraftPerNotes(item.notes ?? '');
     setPeriodicModalMode('edit');
   };
@@ -370,6 +383,15 @@ export function FireExpenseWorksheetView({
     const estimatedCost = Math.max(0, Number(draftPerCost) || 0);
     const frequencyYears = Math.max(1, Math.min(100, Math.round(Number(draftPerFreq) || 1)));
     const startingYear = Math.round(draftPerStartYear || new Date().getFullYear());
+    const parsedOcc = Number(draftPerOccurrences.trim());
+    const occurrences =
+      draftPerOccurrences.trim() !== '' && Number.isFinite(parsedOcc) && parsedOcc >= 1
+        ? Math.min(200, Math.round(parsedOcc))
+        : null;
+    const endYear =
+      draftPerEndYear != null && Number.isFinite(draftPerEndYear)
+        ? Math.max(startingYear, Math.round(draftPerEndYear))
+        : null;
     const notes = draftPerNotes.trim();
 
     if (periodicModalMode === 'add') {
@@ -379,6 +401,8 @@ export function FireExpenseWorksheetView({
         estimatedCost,
         frequencyYears,
         startingYear,
+        ...(occurrences !== null ? { occurrences } : {}),
+        ...(endYear !== null ? { endYear } : {}),
         notes,
       };
       onUpdateWorksheet(
@@ -400,6 +424,8 @@ export function FireExpenseWorksheetView({
                   estimatedCost,
                   frequencyYears,
                   startingYear,
+                  occurrences,
+                  endYear,
                   notes,
                 }
               : item
@@ -1093,6 +1119,18 @@ export function FireExpenseWorksheetView({
                             </span>
                             <span aria-hidden="true">·</span>
                             <span>Starts {item.startingYear}</span>
+                            {item.occurrences != null && item.occurrences >= 1 && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{Math.round(item.occurrences)}×</span>
+                              </>
+                            )}
+                            {item.endYear != null && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>Until {Math.round(item.endYear)}</span>
+                              </>
+                            )}
                             <span aria-hidden="true">·</span>
                             <span>Est. cost: {fmt(item.estimatedCost)}</span>
                             {item.notes && (
@@ -1458,6 +1496,12 @@ export function FireExpenseWorksheetView({
                     {fmt(editingPeriodicItem.estimatedCost)} every{' '}
                     {editingPeriodicItem.frequencyYears} yrs · Starts{' '}
                     {editingPeriodicItem.startingYear}
+                    {editingPeriodicItem.occurrences != null
+                      ? ` · ${Math.round(editingPeriodicItem.occurrences)}×`
+                      : ''}
+                    {editingPeriodicItem.endYear != null
+                      ? ` · Until ${Math.round(editingPeriodicItem.endYear)}`
+                      : ''}
                   </p>
                 )}
               </div>
@@ -1540,6 +1584,41 @@ export function FireExpenseWorksheetView({
                 </div>
               </div>
 
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Occurrences (Optional)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    step={1}
+                    value={draftPerOccurrences}
+                    onChange={(e) => setDraftPerOccurrences(e.target.value)}
+                    placeholder="Unlimited"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    End Year (Optional)
+                  </label>
+                  <YearInput
+                    value={draftPerEndYear}
+                    min={draftPerStartYear || 1970}
+                    max={2150}
+                    allowEmpty
+                    defaultStepYear={(draftPerStartYear || new Date().getFullYear()) + Math.max(1, Math.round(Number(draftPerFreq) || 5))}
+                    placeholder="No end year"
+                    ariaLabel="Optional end year"
+                    onChange={(next) => setDraftPerEndYear(next)}
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                   Notes (Optional)
@@ -1553,11 +1632,30 @@ export function FireExpenseWorksheetView({
                 />
               </div>
 
-              <div className="flex items-center justify-end text-xs pt-1">
-                <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
-                  Amortized: {fmt(previewModalAmortized)}/yr
-                </span>
-              </div>
+              {(() => {
+                const parsedOcc = Number(draftPerOccurrences.trim());
+                const previewLastYear = getPeriodicItemLastYear({
+                  startingYear: Math.round(draftPerStartYear || new Date().getFullYear()),
+                  frequencyYears: Math.max(1, Math.round(Number(draftPerFreq) || 1)),
+                  occurrences:
+                    draftPerOccurrences.trim() !== '' && Number.isFinite(parsedOcc) && parsedOcc >= 1
+                      ? Math.round(parsedOcc)
+                      : null,
+                  endYear: draftPerEndYear,
+                });
+                return (
+                  <div className="flex items-center justify-between gap-2 text-xs pt-1">
+                    <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                      {previewLastYear !== null
+                        ? `Last occurrence: ${previewLastYear}`
+                        : 'Repeats indefinitely'}
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                      Amortized: {fmt(previewModalAmortized)}/yr
+                    </span>
+                  </div>
+                );
+              })()}
 
               </div>
 

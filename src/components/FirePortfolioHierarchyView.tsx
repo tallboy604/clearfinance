@@ -32,7 +32,7 @@ import {
   FirePortfolioAsset,
   FirePortfolioAssetType,
 } from '../types/fire';
-import { formatCurrency, generateId } from '../utils/defaults';
+import { formatCurrency, generateId, maskAccountNumber } from '../utils/defaults';
 import {
   FIRE_ACCOUNT_CATEGORY_OPTIONS,
   FIRE_ACCOUNT_TAX_OPTIONS,
@@ -176,11 +176,24 @@ export function FirePortfolioHierarchyView({
   const [acctInstitutionDraft, setAcctInstitutionDraft] = useState('');
   const [acctCustomInstDraft, setAcctCustomInstDraft] = useState('');
   const [acctNameDraft, setAcctNameDraft] = useState('');
+  const [acctNumberDraft, setAcctNumberDraft] = useState('');
+  const [showAcctNumberDraft, setShowAcctNumberDraft] = useState(false);
   const [acctOwnerIdDraft, setAcctOwnerIdDraft] = useState('');
   const [acctCategoryDraft, setAcctCategoryDraft] = useState<FireAccountCategory>('investment');
   const [acctTaxDraft, setAcctTaxDraft] = useState<FireAccountTaxType>('tfsa');
   const [acctActiveFromDraft, setAcctActiveFromDraft] = useState('');
   const [acctActiveToDraft, setAcctActiveToDraft] = useState('');
+
+  // Revealed account numbers (default all masked to last 4 digits)
+  const [revealedAccountNumbers, setRevealedAccountNumbers] = useState<Set<string>>(() => new Set());
+  const toggleRevealAccountNumber = (accountId: string) => {
+    setRevealedAccountNumbers((prev) => {
+      const next = new Set(prev);
+      if (next.has(accountId)) next.delete(accountId);
+      else next.add(accountId);
+      return next;
+    });
+  };
 
   // Account delete confirm modal (when assets reference it)
   const [deletingAccountId, setDeletingAccountId] = useState<string | null>(null);
@@ -344,11 +357,13 @@ export function FirePortfolioHierarchyView({
       if (!q) return true;
       const ownerName = getOwnerDisplayName(acct.ownerId ?? null, people).toLowerCase();
       const taxLabel = getAccountTaxLabel(acct.taxType).toLowerCase();
+      const maskedLast4 = acct.accountNumber ? maskAccountNumber(acct.accountNumber).toLowerCase() : '';
       return (
         acct.name.toLowerCase().includes(q) ||
         acct.institution.toLowerCase().includes(q) ||
         ownerName.includes(q) ||
-        taxLabel.includes(q)
+        taxLabel.includes(q) ||
+        Boolean(maskedLast4 && maskedLast4.includes(q))
       );
     };
 
@@ -601,6 +616,8 @@ export function FirePortfolioHierarchyView({
     setAcctInstitutionDraft(presetInstitution ?? allInstitutions[0] ?? '__CUSTOM__');
     setAcctCustomInstDraft('');
     setAcctNameDraft('');
+    setAcctNumberDraft('');
+    setShowAcctNumberDraft(false);
     setAcctOwnerIdDraft(primaryPersonId ?? '');
     setAcctCategoryDraft('investment');
     setAcctTaxDraft('tfsa');
@@ -617,6 +634,8 @@ export function FirePortfolioHierarchyView({
     setAcctInstitutionDraft(instExists ? acct.institution : acct.institution || '__CUSTOM__');
     setAcctCustomInstDraft('');
     setAcctNameDraft(acct.name);
+    setAcctNumberDraft(acct.accountNumber ?? '');
+    setShowAcctNumberDraft(false);
     setAcctOwnerIdDraft(acct.ownerId ?? '');
     setAcctCategoryDraft(acct.category);
     setAcctTaxDraft(acct.taxType);
@@ -628,6 +647,7 @@ export function FirePortfolioHierarchyView({
   const closeAccountModal = () => {
     setAccountModalMode(null);
     setEditingAccountId(null);
+    setShowAcctNumberDraft(false);
   };
 
   const acctDateRangeInvalid = Boolean(
@@ -663,6 +683,7 @@ export function FirePortfolioHierarchyView({
       onAddInstitution(resolvedInst);
     }
 
+    const trimmedAccountNumber = acctNumberDraft.trim() || null;
     const activeFrom = acctActiveFromDraft.trim() || null;
     const activeTo = acctActiveToDraft.trim() || null;
 
@@ -675,6 +696,7 @@ export function FirePortfolioHierarchyView({
         category: acctCategoryDraft,
         taxType: acctTaxDraft,
         includeInFirePortfolio: acctCategoryDraft === 'investment' || acctCategoryDraft === 'cash',
+        ...(trimmedAccountNumber ? { accountNumber: trimmedAccountNumber } : {}),
         ...(activeFrom ? { activeFrom } : {}),
         ...(activeTo ? { activeTo } : {}),
       };
@@ -683,22 +705,26 @@ export function FirePortfolioHierarchyView({
       setSelectedInstKey(getInstitutionKey(resolvedInst));
     } else if (accountModalMode === 'edit' && editingAccountId) {
       onUpdateAccounts(
-        accounts.map((a) =>
-          a.id === editingAccountId
-            ? {
-                ...a,
-                name: trimmedName,
-                institution: resolvedInst,
-                ownerId: acctOwnerIdDraft || null,
-                category: acctCategoryDraft,
-                taxType: acctTaxDraft,
-                includeInFirePortfolio:
-                  acctCategoryDraft === 'investment' || acctCategoryDraft === 'cash',
-                activeFrom,
-                activeTo,
-              }
-            : a
-        ),
+        accounts.map((a) => {
+          if (a.id !== editingAccountId) return a;
+          const next: FireAccount = {
+            ...a,
+            name: trimmedName,
+            institution: resolvedInst,
+            ownerId: acctOwnerIdDraft || null,
+            category: acctCategoryDraft,
+            taxType: acctTaxDraft,
+            includeInFirePortfolio:
+              acctCategoryDraft === 'investment' || acctCategoryDraft === 'cash',
+            accountNumber: trimmedAccountNumber,
+            activeFrom,
+            activeTo,
+          };
+          if (!trimmedAccountNumber) {
+            delete next.accountNumber;
+          }
+          return next;
+        }),
         `Update account "${trimmedName}"`
       );
     }
@@ -1725,7 +1751,7 @@ export function FirePortfolioHierarchyView({
                                         </span>
                                       )}
                                     </div>
-                                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
                                       <span>{ownerName}</span>
                                       <span aria-hidden="true">·</span>
                                       <span>{categoryLabel}</span>
@@ -1733,6 +1759,50 @@ export function FirePortfolioHierarchyView({
                                       <span className="font-mono tabular-nums">
                                         {totalAssetCount} asset{totalAssetCount === 1 ? '' : 's'}
                                       </span>
+                                      {account.accountNumber && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
+                                            <span>
+                                              {revealedAccountNumbers.has(account.id)
+                                                ? account.accountNumber
+                                                : maskAccountNumber(account.accountNumber)}
+                                            </span>
+                                            <span
+                                              role="button"
+                                              tabIndex={0}
+                                              aria-label={
+                                                revealedAccountNumbers.has(account.id)
+                                                  ? `Hide account number for ${account.name}`
+                                                  : `Show account number for ${account.name}`
+                                              }
+                                              title={
+                                                revealedAccountNumbers.has(account.id)
+                                                  ? 'Mask account number'
+                                                  : 'Show full account number'
+                                              }
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                toggleRevealAccountNumber(account.id);
+                                              }}
+                                              onKeyDown={(e) => {
+                                                if (e.key === 'Enter' || e.key === ' ') {
+                                                  e.preventDefault();
+                                                  e.stopPropagation();
+                                                  toggleRevealAccountNumber(account.id);
+                                                }
+                                              }}
+                                              className="inline-flex items-center justify-center p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700/70 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                                            >
+                                              {revealedAccountNumbers.has(account.id) ? (
+                                                <EyeOff className="w-3 h-3" />
+                                              ) : (
+                                                <Eye className="w-3 h-3" />
+                                              )}
+                                            </span>
+                                          </span>
+                                        </>
+                                      )}
                                     </div>
                                   </div>
                                 </button>
@@ -2095,6 +2165,47 @@ export function FirePortfolioHierarchyView({
                   placeholder="e.g., Wealthsimple TFSA, TD HISA"
                   className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="hierarchy-acct-number"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Account Number <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="hierarchy-acct-number"
+                    type={showAcctNumberDraft ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={acctNumberDraft}
+                    onChange={(e) => setAcctNumberDraft(e.target.value)}
+                    placeholder="e.g., 1234-5678-9012"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                  {acctNumberDraft && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAcctNumberDraft((v) => !v)}
+                      aria-label={
+                        showAcctNumberDraft ? 'Mask account number' : 'Show account number'
+                      }
+                      title={showAcctNumberDraft ? 'Mask account number' : 'Show account number'}
+                      className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      {showAcctNumberDraft ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  Stored locally. Only the last 4 digits are shown by default.
+                </p>
               </div>
 
               <div>

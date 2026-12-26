@@ -29,6 +29,8 @@ export interface FireAccount {
   closed?: boolean;
   /** Optional link to an account name from ClearCashflow */
   linkedCashflowAccount?: string | null;
+  /** Optional account number (masked to last 4 digits by default in UI) */
+  accountNumber?: string | null;
   /** Optional inclusive active start date (YYYY-MM-DD) */
   activeFrom?: string | null;
   /** Optional inclusive active end date (YYYY-MM-DD) */
@@ -156,6 +158,8 @@ export interface FirePeriodicExpenseItem {
   estimatedCost: number;
   frequencyYears: number;
   startingYear: number;
+  occurrences?: number | null;
+  endYear?: number | null;
   notes?: string;
 }
 
@@ -181,6 +185,7 @@ export interface FireEmploymentIncomeItem {
   personId?: string | null;
   annualAmount: number;
   annualGrowthPct: number;
+  inflationIndexed?: boolean;
   startYear?: number | null;
   endYear?: number | null;
   notes?: string;
@@ -191,8 +196,10 @@ export interface FirePensionPlan {
   personId: string;
   cppAnnualAmount: number;
   cppStartAge: number;
+  cppNotes?: string;
   oasAnnualAmount: number;
   oasStartAge: number;
+  oasNotes?: string;
 }
 
 export interface FireCustomPensionItem {
@@ -226,6 +233,19 @@ export interface FireIncomeWorksheet {
   applyGrowthToPostRetirement?: boolean;
 }
 
+export type ChecklistUseCase =
+  | 'portfolio'
+  | 'full_planning'
+  | 'quick_planning'
+  | 'portfolio_full'
+  | 'portfolio_quick';
+
+export type ChecklistButtonPosition =
+  | 'top-right'
+  | 'top-left'
+  | 'bottom-right'
+  | 'bottom-left';
+
 export interface FireSetupChecklistState {
   /** Checklist item IDs manually checked off by the user */
   checkedIds: string[];
@@ -233,6 +253,12 @@ export interface FireSetupChecklistState {
   uncheckedAutoIds?: string[];
   /** Whether the user dismissed the Horizon Projection setup banner */
   bannerDismissed?: boolean;
+  /** Whether the user hid the floating Setup Checklist button */
+  buttonHidden?: boolean;
+  /** Preferred corner for the floating Setup Checklist button */
+  buttonPosition?: ChecklistButtonPosition;
+  /** Selected onboarding focus that customizes checklist items */
+  useCase?: ChecklistUseCase;
 }
 
 export interface FireModelingSettings {

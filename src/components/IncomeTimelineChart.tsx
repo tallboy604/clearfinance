@@ -49,9 +49,9 @@ export function IncomeTimelineChart({
     () =>
       buildAnnualIncomeTimeline(worksheet, startYear, horizonYears, {
         currentAge,
-        inflationRatePct,
+        inflationRatePct: 0,
       }),
-    [currentAge, horizonYears, inflationRatePct, startYear, worksheet]
+    [currentAge, horizonYears, startYear, worksheet]
   );
 
   const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
@@ -138,7 +138,7 @@ export function IncomeTimelineChart({
               Annual Income Over Time
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Employment, CPP, OAS, other pensions, and windfalls over your planning horizon (today&apos;s {currency}).
+              Employment, CPP, OAS, other pensions, and windfalls over your planning horizon ({currency}, excluding inflation).
             </p>
           </div>
         </div>

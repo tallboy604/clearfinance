@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -13,7 +13,6 @@ import {
   Download,
   Edit3,
   Flame,
-  HelpCircle,
   History,
   Hourglass,
   Info,
@@ -35,7 +34,6 @@ import {
   FireAssumptions,
   FireDocument,
   FireIncomeWorksheet,
-  FireLifeEvent,
   FireModelingSettings,
   FireYearOverride,
 } from '../types/fire';
@@ -113,14 +111,13 @@ interface FireProjectionViewProps {
     updater: (prev: FireIncomeWorksheet) => FireIncomeWorksheet,
     label?: string
   ) => void;
-  onUpdateLifeEvents: (events: FireLifeEvent[], label?: string) => void;
   onUpdateYearOverride: (year: number, override: FireYearOverride | null) => void;
   onLoadSamplePortfolio: () => void;
   onGoToPortfolio: (subTab?: 'overview' | 'assets' | 'valuations') => void;
   onGoToPeopleAccounts?: (subTab?: FirePeopleAccountsSubTab) => void;
   onGoToExpenses?: () => void;
   onGoToIncome?: (subTab?: FireIncomeSubTab) => void;
-  checklistProgress?: { completed: number; total: number; isCoreComplete: boolean };
+  checklistProgress?: { completed: number; total: number; isCoreComplete: boolean; summaryText?: string };
   onOpenChecklist?: () => void;
   onDismissChecklistBanner?: () => void;
   todoTargets?: FirePageTodoTarget[];
@@ -321,7 +318,9 @@ export function FireProjectionView({
     displayedHorizonAge - Math.round(effectiveAssumptions.currentAge) + 1
   );
   const [isControlsExpanded, setIsControlsExpanded] = useState(false);
-  const [showHorizonHelp, setShowHorizonHelp] = useState(false);
+  const [activeControlInfo, setActiveControlInfo] = useState<
+    'horizonAge' | 'startingBalance' | 'swr' | 'dollarBasis' | 'assetMix' | null
+  >(null);
   const [activeModelInfo, setActiveModelInfo] = useState<
     'basic' | 'trinity' | 'montecarlo' | 'backtesting' | null
   >(null);
@@ -391,16 +390,16 @@ export function FireProjectionView({
   };
 
   useEffect(() => {
-    if (!showHorizonHelp && !activeModelInfo) return;
+    if (!activeControlInfo && !activeModelInfo) return;
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowHorizonHelp(false);
+        setActiveControlInfo(null);
         setActiveModelInfo(null);
       }
     };
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  }, [activeModelInfo, showHorizonHelp]);
+  }, [activeModelInfo, activeControlInfo]);
 
   const updateHorizonAge = (nextAge: number) => {
     if (!Number.isFinite(nextAge)) return;
@@ -979,19 +978,8 @@ export function FireProjectionView({
           <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
             Life Horizon Projection
           </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {isFiReachedNow
-              ? `Financial independence reached · ${currentYear}–${horizonYear}`
-              : yearsUntilFi !== null
-              ? `${yearsUntilFi} ${yearsUntilFi === 1 ? 'year' : 'years'} until FI (${projection.projectedFiYear}) · ${currentYear}–${horizonYear}`
-              : `Horizon ${currentYear}–${horizonYear}`}{' '}
-            ·{' '}
-            {effectiveAssumptions.startingPortfolioOverride !== null
-              ? 'Using custom starting portfolio'
-              : portfolioAssetCount > 0
-              ? `Seeded from Portfolio (${portfolioAsOfDate})`
-              : 'No portfolio assets added yet'}
-            {sources.householdSummaryLabel ? ` · Household: ${sources.householdSummaryLabel}` : ''}
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
+            Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.
           </p>
         </div>
 
@@ -1031,7 +1019,10 @@ export function FireProjectionView({
                   <span className="font-semibold text-slate-900 dark:text-slate-100">
                     Getting started?
                   </span>{' '}
-                  Gather your T4s, bank/investment balances, and credit card statements, then follow the setup checklist (
+                  {checklistProgress.summaryText
+                    ? checklistProgress.summaryText
+                    : 'Gather your T4s, bank/investment balances, and credit card statements, then follow the setup checklist'}{' '}
+                  (
                   <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
                     {checklistProgress.completed}/{checklistProgress.total}
                   </span>{' '}
@@ -1221,14 +1212,6 @@ export function FireProjectionView({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowHorizonHelp(true)}
-                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 inline-flex items-center gap-1 cursor-pointer hidden sm:inline-flex"
-              >
-                <HelpCircle className="w-3.5 h-3.5" />
-                <span>How Horizon works</span>
-              </button>
-              <button
-                type="button"
                 onClick={() => setIsControlsExpanded(false)}
                 aria-expanded={true}
                 className="min-h-[30px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
@@ -1244,11 +1227,22 @@ export function FireProjectionView({
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="horizon-age-input" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <Hourglass className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                    Horizon Age
-                  </label>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <label htmlFor="horizon-age-input" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <Hourglass className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span>Horizon Age</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('horizonAge')}
+                      aria-label="About Horizon Age"
+                      title="About Horizon Age"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                     Min Age {minHorizonAge}
                   </span>
                 </div>
@@ -1317,13 +1311,24 @@ export function FireProjectionView({
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="starting-balance-override-input"
-                    className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
-                  >
-                    <Landmark className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
-                    Starting Balance
-                  </label>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <label
+                      htmlFor="starting-balance-override-input"
+                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                    >
+                      <Landmark className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span>Starting Balance</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('startingBalance')}
+                      aria-label="About Starting Balance"
+                      title="About Starting Balance"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                   {effectiveAssumptions.startingPortfolioOverride !== null ? (
                     <button
                       type="button"
@@ -1390,11 +1395,22 @@ export function FireProjectionView({
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="swr-slider" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Withdrawal Rate (SWR)
-                  </label>
-                  <span className="font-mono tabular-nums font-bold text-sm text-emerald-600 dark:text-emerald-400">
+                  <div className="flex items-center gap-1 min-w-0">
+                    <label htmlFor="swr-slider" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span className="truncate">Withdrawal Rate (SWR)</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('swr')}
+                      aria-label="About Withdrawal Rate (SWR)"
+                      title="About Withdrawal Rate (SWR)"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <span className="font-mono tabular-nums font-bold text-sm text-emerald-600 dark:text-emerald-400 shrink-0">
                     {draftSwr.toFixed(1)}%
                   </span>
                 </div>
@@ -1454,10 +1470,21 @@ export function FireProjectionView({
             {/* 3. Today / Future Selector */}
             <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
               <div>
-                <label className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                  Dollar Basis
-                </label>
+                <div className="flex items-center gap-1 min-w-0">
+                  <label className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Dollar Basis</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setActiveControlInfo('dollarBasis')}
+                    aria-label="About Dollar Basis"
+                    title="About Dollar Basis"
+                    className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                  </button>
+                </div>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Inflation view for charts and tables
                 </p>
@@ -1527,8 +1554,19 @@ export function FireProjectionView({
                         : 'text-indigo-600 dark:text-indigo-400'
                     }`}
                   />
-                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                    Asset Mix
+                  <span className="inline-flex items-center gap-1">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Asset Mix
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('assetMix')}
+                      aria-label="About Asset Mix"
+                      title="About Asset Mix"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3.5 h-3.5" />
+                    </button>
                   </span>
                   <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
                     {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
@@ -2314,7 +2352,7 @@ export function FireProjectionView({
             </span>
             <button
               type="button"
-              onClick={() => onGoToIncome?.('investment')}
+              onClick={() => onGoToIncome?.('overview')}
               className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer whitespace-nowrap"
             >
               {effectiveAssumptions.preRetirementReturnPct.toFixed(1)}%/yr return
@@ -3075,11 +3113,6 @@ export function FireProjectionView({
               Click Income or Expenses values to inspect the calculation, or click a row to customize that year
             </p>
           </div>
-          {projection.currentSavingsRatePct !== null && (
-            <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-              Current savings rate: {projection.currentSavingsRatePct.toFixed(1)}%
-            </span>
-          )}
         </div>
 
         <div className="overflow-x-auto thin-scrollbar">
@@ -3493,79 +3526,124 @@ export function FireProjectionView({
         </div>
       )}
 
-      {/* Horizon Age Info Popout Modal */}
-      {showHorizonHelp && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="horizon-age-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowHorizonHelp(false);
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-lg`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>
-                  <Hourglass className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id="horizon-age-modal-title" className={MODAL_TITLE}>
-                    About Horizon Age
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>
-                    Shared end age across Overview, Basic, Monte Carlo, and Back Testing
-                  </p>
+      {/* Life Horizon Controls Field Info Modal */}
+      {activeControlInfo && (() => {
+        const controlInfoMap: Record<
+          'horizonAge' | 'startingBalance' | 'swr' | 'dollarBasis' | 'assetMix',
+          {
+            title: string;
+            subtitle: string;
+            icon: ReactNode;
+            paragraphs: string[];
+          }
+        > = {
+          horizonAge: {
+            title: 'Horizon Age',
+            subtitle: 'Shared end age across Overview, Basic, Monte Carlo, and Back Testing',
+            icon: <Hourglass className="w-4 h-4" />,
+            paragraphs: [
+              `Sets the final age your portfolio must support—currently Age ${displayedHorizonAge} (${horizonYear}), spanning ${horizonSpanYears} years from today.`,
+              'Increasing Horizon Age stress-tests a longer retirement to protect against longevity risk, while keeping all projection models aligned to the exact same finish line.',
+              `Horizon Age cannot be set below your target retirement age (Age ${minHorizonAge}).`,
+            ],
+          },
+          startingBalance: {
+            title: 'Starting Balance',
+            subtitle: 'Beginning portfolio value used across all projection models',
+            icon: <Landmark className="w-4 h-4" />,
+            paragraphs: [
+              effectiveAssumptions.startingPortfolioOverride !== null
+                ? `Currently using a custom override of ${fmt(effectiveStartingPortfolio)} instead of your live Portfolio total (${fmt(portfolioBalance)}).`
+                : `Currently synced to your live Portfolio balance of ${fmt(portfolioBalance)}.`,
+              'Enter a custom amount to run quick "what-if" scenarios—such as a future windfall, home sale, or market drawdown—without changing your saved accounts or snapshots.',
+              'Clear the field or click Reset anytime to return to your live portfolio balance.',
+            ],
+          },
+          swr: {
+            title: 'Withdrawal Rate (SWR)',
+            subtitle: 'Annual safe withdrawal percentage applied in retirement',
+            icon: <ShieldCheck className="w-4 h-4" />,
+            paragraphs: [
+              `Sets the percentage of your portfolio withdrawn at retirement—currently ${effectiveAssumptions.safeWithdrawalRatePct.toFixed(1)}% (${(100 / Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct)).toFixed(1)}× annual expenses target, or ${fmt(currentMaxWithdrawal)}/yr initial draw on today's balance).`,
+              'Under the Trinity benchmark rule, you withdraw this percentage in year one of retirement and adjust that amount for inflation each year thereafter.',
+              'Lower rates (3.0%–3.5%) add a larger safety cushion for long horizons, while higher rates (4.5%+) allow greater spending but raise the risk of running short during early downturns.',
+            ],
+          },
+          dollarBasis: {
+            title: 'Dollar Basis',
+            subtitle: 'Controls whether figures are adjusted for future inflation',
+            icon: <SlidersHorizontal className="w-4 h-4" />,
+            paragraphs: [
+              isReal
+                ? "Currently viewing Today's Dollars (real), which removes future inflation so projected balances and budgets match what money buys right now."
+                : 'Currently viewing Future Nominal dollars, which includes compounded inflation to show the actual larger dollar figures you would see on future statements.',
+              'Switching Dollar Basis only changes how numbers are displayed in charts and tables—it does not change your underlying plan or success rates.',
+            ],
+          },
+          assetMix: {
+            title: 'Asset Mix',
+            subtitle: 'Equities, bonds, and cash weights shared across retirement models',
+            icon: <PieChart className="w-4 h-4" />,
+            paragraphs: [
+              `Currently set to ${effectiveWeights.equityPct.toFixed(0)}% Equities, ${effectiveWeights.bondPct.toFixed(0)}% Bonds, and ${effectiveWeights.cashPct.toFixed(0)}% Cash (${modelingSettings.usePortfolioMix ? 'locked to your live Portfolio' : 'using a custom override'}).`,
+              'Higher equity exposure generally raises expected long-term returns alongside bigger market swings; bonds help cushion downturns, while cash lowers short-term volatility at the cost of lower real growth.',
+              'Select Custom Override to stress-test alternative allocations without modifying your real holdings. If custom percentages do not total 100%, they are automatically normalized.',
+            ],
+          },
+        };
+        const info = controlInfoMap[activeControlInfo];
+
+        return (
+          <div
+            className={MODAL_BACKDROP}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="control-info-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setActiveControlInfo(null);
+            }}
+          >
+            <div className={`${MODAL_PANEL_BASE} max-w-lg`}>
+              <div className={MODAL_HEADER}>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className={MODAL_ICON_BLUE}>{info.icon}</span>
+                  <div className="min-w-0">
+                    <h3 id="control-info-modal-title" className={MODAL_TITLE}>
+                      About {info.title}
+                    </h3>
+                    <p className={MODAL_SUBTITLE}>{info.subtitle}</p>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveControlInfo(null)}
+                  aria-label={`Close ${info.title} explanation`}
+                  className={MODAL_CLOSE_BTN}
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setShowHorizonHelp(false)}
-                aria-label="Close Horizon Age explanation"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
 
-            <div className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
-              <p>
-                Horizon Age sets the final age your portfolio must support—currently{' '}
-                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                  Age {displayedHorizonAge} ({horizonYear})
-                </span>
-                , spanning{' '}
-                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                  {horizonSpanYears} years
-                </span>{' '}
-                from today.
-              </p>
-              <p>
-                Increasing Horizon Age tests a longer retirement (protecting against longevity risk), while keeping all four models synchronized to the exact same finish line.
-              </p>
-              <p>
-                Horizon Age cannot be set below your target retirement age (Age{' '}
-                <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                  {minHorizonAge}
-                </span>
-                ).
-              </p>
-            </div>
+              <div className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
+                {info.paragraphs.map((text, idx) => (
+                  <p key={idx}>{text}</p>
+                ))}
+              </div>
 
-            <div className={MODAL_FOOTER}>
-              <span />
-              <button
-                type="button"
-                onClick={() => setShowHorizonHelp(false)}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Done
-              </button>
+              <div className={MODAL_FOOTER}>
+                <span />
+                <button
+                  type="button"
+                  onClick={() => setActiveControlInfo(null)}
+                  className={MODAL_PRIMARY_BTN}
+                >
+                  Done
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {/* Model Comparison Info Popover */}
       {activeModelInfo && (() => {
         const infoMap: Record<

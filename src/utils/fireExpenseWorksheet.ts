@@ -103,6 +103,60 @@ export function buildAnnualExpensesFromCashflow(
   };
 }
 
+export interface PeriodicRecurrenceSpec {
+  startingYear: number;
+  frequencyYears: number;
+  occurrences?: number | null;
+  endYear?: number | null;
+}
+
+export function getPeriodicItemLastYear(item: PeriodicRecurrenceSpec): number | null {
+  const firstYear = Math.round(item.startingYear || new Date().getFullYear());
+  const freq = Math.max(1, Math.round(item.frequencyYears || 1));
+  const occ =
+    typeof item.occurrences === 'number' &&
+    Number.isFinite(item.occurrences) &&
+    item.occurrences >= 1
+      ? Math.round(item.occurrences)
+      : null;
+  const endYr =
+    typeof item.endYear === 'number' && Number.isFinite(item.endYear)
+      ? Math.round(item.endYear)
+      : null;
+
+  const occLastYear = occ !== null ? firstYear + (occ - 1) * freq : null;
+  const boundYear =
+    occLastYear !== null && endYr !== null
+      ? Math.min(occLastYear, endYr)
+      : occLastYear ?? endYr;
+
+  if (boundYear === null || boundYear < firstYear) return null;
+  const steps = Math.floor((boundYear - firstYear) / freq);
+  return firstYear + steps * freq;
+}
+
+export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: number): boolean {
+  const firstYear = Math.round(item.startingYear || year);
+  const freq = Math.max(1, Math.round(item.frequencyYears || 1));
+  if (year < firstYear) return false;
+  if ((year - firstYear) % freq !== 0) return false;
+
+  if (
+    typeof item.occurrences === 'number' &&
+    Number.isFinite(item.occurrences) &&
+    item.occurrences >= 1
+  ) {
+    const occurrenceIndex = Math.floor((year - firstYear) / freq) + 1;
+    if (occurrenceIndex > Math.round(item.occurrences)) return false;
+  }
+
+  if (typeof item.endYear === 'number' && Number.isFinite(item.endYear)) {
+    if (year > Math.round(item.endYear)) return false;
+  }
+
+  return true;
+}
+
 export function computePeriodicAnnualAmortized(item: FirePeriodicExpenseItem): number {
   const cost = Math.max(0, Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0);
   const freq = Math.max(1, Number.isFinite(item.frequencyYears) ? item.frequencyYears : 1);
@@ -168,9 +222,7 @@ export function buildUpcomingPeriodicSchedule(
     let total = 0;
     const labels: string[] = [];
     for (const item of items) {
-      const freq = Math.max(1, Math.round(item.frequencyYears || 1));
-      const firstYear = Math.round(item.startingYear || startYear);
-      if (y >= firstYear && (y - firstYear) % freq === 0 && item.estimatedCost > 0) {
+      if (item.estimatedCost > 0 && periodicItemOccursInYear(item, y)) {
         total += item.estimatedCost;
         labels.push(item.name);
       }
@@ -228,9 +280,7 @@ export function buildAnnualExpenseTimeline(
     for (const item of periodicItems) {
       const cost = Math.max(0, Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0);
       if (cost <= 0) continue;
-      const freq = Math.max(1, Math.round(item.frequencyYears || 1));
-      const firstYear = Math.round(item.startingYear || startYear);
-      if (year >= firstYear && (year - firstYear) % freq === 0) {
+      if (periodicItemOccursInYear(item, year)) {
         infrequentTotal += cost;
         infrequentItems.push({ id: item.id, name: item.name, amount: cost });
       }

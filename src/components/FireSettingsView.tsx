@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import { Database, Palette, Trash2 } from 'lucide-react';
+import { ClipboardCheck, Database, Palette, Trash2 } from 'lucide-react';
 import { formatApproximateBytes } from '../services/browserStorage';
-import { FireAssumptions, FireDocument } from '../types/fire';
+import { ChecklistButtonPosition, FireAssumptions, FireDocument } from '../types/fire';
 import { FireSettingsSubTab } from '../utils/urlRouting';
 import { SubpageTabs } from './SubpageTabs';
 
@@ -32,6 +32,11 @@ interface FireSettingsViewProps {
   onSelectSubTab: (tab: FireSettingsSubTab) => void;
   isDark: boolean;
   onSetDarkMode: (isDark: boolean) => void;
+  checklistButtonHidden: boolean;
+  onSetChecklistButtonHidden: (hidden: boolean) => void;
+  checklistButtonPosition: ChecklistButtonPosition;
+  onSetChecklistButtonPosition: (position: ChecklistButtonPosition) => void;
+  onOpenChecklist: () => void;
   browserSavedAt: string | null;
   isFileBusy: boolean;
   onRequestClearBrowserStorage: () => void;
@@ -45,6 +50,11 @@ export function FireSettingsView({
   onSelectSubTab,
   isDark,
   onSetDarkMode,
+  checklistButtonHidden,
+  onSetChecklistButtonHidden,
+  checklistButtonPosition,
+  onSetChecklistButtonPosition,
+  onOpenChecklist,
   browserSavedAt,
   isFileBusy,
   onRequestClearBrowserStorage,
@@ -190,6 +200,65 @@ export function FireSettingsView({
               </button>
             </div>
           </div>
+
+          <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                Setup Checklist Button
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Show, hide, or choose which corner holds the floating checklist button.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+              <button
+                type="button"
+                onClick={onOpenChecklist}
+                className="min-h-[34px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800/80 text-amber-900 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <ClipboardCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Open Checklist</span>
+              </button>
+              <select
+                aria-label="Setup Checklist button corner position"
+                value={checklistButtonPosition}
+                onChange={(e) =>
+                  onSetChecklistButtonPosition(e.target.value as ChecklistButtonPosition)
+                }
+                disabled={checklistButtonHidden}
+                className="min-h-[34px] bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+              >
+                <option value="top-right">Top Right</option>
+                <option value="top-left">Top Left</option>
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
+              </select>
+              <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => onSetChecklistButtonHidden(false)}
+                  className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                    !checklistButtonHidden
+                      ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Shown
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSetChecklistButtonHidden(true)}
+                  className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                    checklistButtonHidden
+                      ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  Hidden
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -211,8 +280,7 @@ export function FireSettingsView({
               </p>
               <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
                 {fireDoc.portfolio.assets.length} portfolio assets · {fireDoc.accounts.length}{' '}
-                accounts · {fireDoc.institutions.length} institutions ·{' '}
-                {fireDoc.lifeEvents.length} life events
+                accounts · {fireDoc.institutions.length} institutions
                 {approxStorageSize ? ` · ${approxStorageSize}` : ''}
               </p>
             </div>

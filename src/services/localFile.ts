@@ -181,6 +181,21 @@ function finalizeNormalizedLedger(
       }
       return normalized;
     })(),
+    accountNumbers: (() => {
+      const normalized: Record<string, string> = {};
+      if (
+        obj.accountNumbers &&
+        typeof obj.accountNumbers === 'object' &&
+        !Array.isArray(obj.accountNumbers)
+      ) {
+        for (const [acct, rawNum] of Object.entries(obj.accountNumbers)) {
+          if (acct && typeof rawNum === 'string' && rawNum.trim()) {
+            normalized[acct] = rawNum.trim();
+          }
+        }
+      }
+      return normalized;
+    })(),
     customAccounts: Array.isArray(obj.customAccounts)
       ? obj.customAccounts.filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
       : [],

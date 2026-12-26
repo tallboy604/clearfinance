@@ -36,7 +36,7 @@ import {
   FirePortfolioValuation,
   FireStandardAssetClassId,
 } from '../types/fire';
-import { formatCurrency, generateId } from '../utils/defaults';
+import { formatCurrency, generateId, maskAccountNumber } from '../utils/defaults';
 import {
   getPortfolioAssetTypeLabel,
   getTodayIsoDate,
@@ -229,6 +229,8 @@ export function FirePortfolioView({
   const [draftValAmounts, setDraftValAmounts] = useState<Record<string, string>>({});
   const [showInactiveAssetsInValForm, setShowInactiveAssetsInValForm] = useState(false);
   const [showInactiveAssetsInValView, setShowInactiveAssetsInValView] = useState(false);
+  const [collapsedValFis, setCollapsedValFis] = useState<Set<string>>(() => new Set());
+  const [expandedValAccounts, setExpandedValAccounts] = useState<Set<string>>(() => new Set());
 
   const summary = useMemo(
     () => summarizePortfolio(portfolio, people),
@@ -1009,6 +1011,236 @@ export function FirePortfolioView({
     showInactiveAssetsInValView,
     valuationSortedAssets,
   ]);
+
+  const valViewAccountGroups = useMemo(() => {
+    if (!selectedValuationPoint) return [];
+
+    interface ValAssetRow {
+      asset: FirePortfolioAsset;
+      val: number;
+      prevVal: number | null;
+      diff: number | null;
+      diffPct: number | null;
+      sharePct: number;
+      inactiveHint: string | null;
+    }
+
+    interface ValAccountGroup {
+      key: string;
+      accountLabel: string;
+      institution: string;
+      typeLabel: string;
+      ownerLabel: string;
+      total: number;
+      prevTotal: number | null;
+      diff: number | null;
+      diffPct: number | null;
+      sharePct: number;
+      inactiveHint: string | null;
+      assets: ValAssetRow[];
+    }
+
+    const groupMap = new Map<string, ValAccountGroup>();
+
+    for (const asset of valViewAssetsInfo.assetsToShow) {
+      const val = Math.max(0, selectedValuationPoint.assetValues[asset.id] ?? 0);
+      const prevVal = prevValuationPoint
+        ? Math.max(0, prevValuationPoint.assetValues[asset.id] ?? 0)
+        : null;
+      const diff = prevVal !== null ? val - prevVal : null;
+      const diffPct =
+        prevVal !== null && prevVal > 0 && diff !== null ? (diff / prevVal) * 100 : null;
+      const sharePct =
+        selectedValuationPoint.totalBalance > 0
+          ? (val / selectedValuationPoint.totalBalance) * 100
+          : 0;
+
+      const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
+      const activeStatus = linkedAcct
+        ? getEffectiveAccountActiveStatus(
+            linkedAcct,
+            selectedValuationPoint.date,
+            institutionActiveRanges
+          )
+        : null;
+      const inactiveHint =
+        activeStatus && !activeStatus.isActive
+          ? `${activeStatus.source === 'institution' ? 'FI ' : ''}${
+              formatShortActiveStatusLabel(
+                activeStatus.status,
+                activeStatus.activeFrom,
+                activeStatus.activeTo
+              ) ?? 'Inactive'
+            }`
+          : null;
+
+      const institution = (
+        linkedAcct?.institution ||
+        asset.institution ||
+        'Unassigned Institution'
+      ).trim();
+      const ownerLabel = getOwnerDisplayName(
+        linkedAcct?.ownerId ?? asset.ownerId ?? null,
+        people
+      );
+      const typeLabel = getPortfolioAssetTypeLabel(
+        linkedAcct ? mapAccountToPortfolioAssetType(linkedAcct) : asset.type
+      );
+      const accountLabel = linkedAcct?.name?.trim() || typeLabel;
+      const key = linkedAcct
+        ? `acct:${linkedAcct.id}`
+        : `inst:${institution}|type:${asset.type}|owner:${ownerLabel}`;
+
+      let group = groupMap.get(key);
+      if (!group) {
+        group = {
+          key,
+          accountLabel,
+          institution,
+          typeLabel,
+          ownerLabel,
+          total: 0,
+          prevTotal: prevValuationPoint ? 0 : null,
+          diff: null,
+          diffPct: null,
+          sharePct: 0,
+          inactiveHint,
+          assets: [],
+        };
+        groupMap.set(key, group);
+      }
+
+      group.total += val;
+      if (group.prevTotal !== null && prevVal !== null) {
+        group.prevTotal += prevVal;
+      }
+      group.assets.push({
+        asset,
+        val,
+        prevVal,
+        diff,
+        diffPct,
+        sharePct,
+        inactiveHint,
+      });
+    }
+
+    return Array.from(groupMap.values())
+      .map((group) => {
+        group.assets.sort((a, b) =>
+          a.asset.name.localeCompare(b.asset.name, undefined, { sensitivity: 'base' })
+        );
+        group.sharePct =
+          selectedValuationPoint.totalBalance > 0
+            ? (group.total / selectedValuationPoint.totalBalance) * 100
+            : 0;
+        if (group.prevTotal !== null) {
+          group.diff = group.total - group.prevTotal;
+          group.diffPct =
+            group.prevTotal > 0 ? (group.diff / group.prevTotal) * 100 : null;
+        }
+        return group;
+      })
+      .sort(
+        (a, b) =>
+          a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' }) ||
+          a.accountLabel.localeCompare(b.accountLabel, undefined, { sensitivity: 'base' }) ||
+          a.ownerLabel.localeCompare(b.ownerLabel, undefined, { sensitivity: 'base' })
+      );
+  }, [
+    accountById,
+    institutionActiveRanges,
+    people,
+    prevValuationPoint,
+    selectedValuationPoint,
+    valViewAssetsInfo.assetsToShow,
+  ]);
+
+  const valViewFiGroups = useMemo(() => {
+    if (!selectedValuationPoint) return [];
+
+    type AccountGroup = (typeof valViewAccountGroups)[number];
+    interface ValFiGroup {
+      institution: string;
+      total: number;
+      prevTotal: number | null;
+      diff: number | null;
+      diffPct: number | null;
+      sharePct: number;
+      accounts: AccountGroup[];
+    }
+
+    const fiMap = new Map<string, ValFiGroup>();
+    for (const acct of valViewAccountGroups) {
+      let fi = fiMap.get(acct.institution);
+      if (!fi) {
+        fi = {
+          institution: acct.institution,
+          total: 0,
+          prevTotal: prevValuationPoint ? 0 : null,
+          diff: null,
+          diffPct: null,
+          sharePct: 0,
+          accounts: [],
+        };
+        fiMap.set(acct.institution, fi);
+      }
+      fi.total += acct.total;
+      if (fi.prevTotal !== null && acct.prevTotal !== null) {
+        fi.prevTotal += acct.prevTotal;
+      }
+      fi.accounts.push(acct);
+    }
+
+    return Array.from(fiMap.values())
+      .map((fi) => {
+        fi.sharePct =
+          selectedValuationPoint.totalBalance > 0
+            ? (fi.total / selectedValuationPoint.totalBalance) * 100
+            : 0;
+        if (fi.prevTotal !== null) {
+          fi.diff = fi.total - fi.prevTotal;
+          fi.diffPct = fi.prevTotal > 0 ? (fi.diff / fi.prevTotal) * 100 : null;
+        }
+        return fi;
+      })
+      .sort((a, b) =>
+        a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' })
+      );
+  }, [prevValuationPoint, selectedValuationPoint, valViewAccountGroups]);
+
+  const areAllValAccountsExpanded =
+    valViewAccountGroups.length > 0 &&
+    collapsedValFis.size === 0 &&
+    valViewAccountGroups.every((g) => expandedValAccounts.has(g.key));
+
+  const toggleValFi = (institution: string) => {
+    setCollapsedValFis((prev) => {
+      const next = new Set(prev);
+      if (next.has(institution)) next.delete(institution);
+      else next.add(institution);
+      return next;
+    });
+  };
+
+  const toggleValAccount = (accountKey: string) => {
+    setExpandedValAccounts((prev) => {
+      const next = new Set(prev);
+      if (next.has(accountKey)) next.delete(accountKey);
+      else next.add(accountKey);
+      return next;
+    });
+  };
+
+  const handleToggleAllValAccounts = () => {
+    if (areAllValAccountsExpanded) {
+      setExpandedValAccounts(new Set());
+      setCollapsedValFis(new Set());
+    } else {
+      setCollapsedValFis(new Set());
+      setExpandedValAccounts(new Set(valViewAccountGroups.map((g) => g.key)));
+    }
+  };
 
   const handleSaveValuationForm = (e: React.FormEvent) => {
     e.preventDefault();
@@ -2231,21 +2463,32 @@ export function FirePortfolioView({
 
       {/* ================= VALUATIONS TAB ================= */}
       {activeSubTab === 'valuations' && (
-        <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-                Portfolio Valuations
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Inspect full point-in-time snapshots directly on the page and switch between dates to track changes. The latest snapshot updates your starting balance for Horizon Projection.
+        <div className="space-y-2.5 sm:space-y-4">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display font-bold text-base sm:text-lg text-slate-900 dark:text-slate-50 tracking-tight truncate">
+                  Portfolio Valuations
+                </h2>
+                <button
+                  type="button"
+                  onClick={openCaptureValuationInline}
+                  disabled={portfolio.assets.length === 0 || valuationPanelMode === 'add'}
+                  className="sm:hidden min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" />
+                  Capture
+                </button>
+              </div>
+              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
+                Track your portfolio's value and shape over time and institutions.
               </p>
             </div>
             <button
               type="button"
               onClick={openCaptureValuationInline}
               disabled={portfolio.assets.length === 0 || valuationPanelMode === 'add'}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex min-h-[34px] px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-medium items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               Capture Valuation
@@ -2288,33 +2531,33 @@ export function FirePortfolioView({
           ) : (
             <div className="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-4 lg:items-start">
               {/* Mobile Horizontal Snapshot Switcher */}
-              <div className="lg:hidden space-y-1.5">
+              <div className="lg:hidden space-y-1">
                 <div className="flex items-center justify-between px-0.5">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Snapshots ({valuations.length})
                   </span>
                 </div>
                 <div
                   role="tablist"
                   aria-label="Choose valuation snapshot"
-                  className="flex items-stretch gap-2 overflow-x-auto pb-1 thin-scrollbar"
+                  className="flex items-stretch gap-1.5 overflow-x-auto pb-1 thin-scrollbar"
                 >
                   {valuationPanelMode === 'add' && (
                     <button
                       type="button"
                       role="tab"
                       aria-selected={true}
-                      className="shrink-0 min-w-[148px] text-left rounded-xl border border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 px-3 py-2 shadow-xs"
+                      className="shrink-0 min-w-[122px] text-left rounded-lg border border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 px-2.5 py-1.5 shadow-xs"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-300">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-mono tabular-nums text-[11px] font-semibold text-blue-700 dark:text-blue-300">
                           {draftValDate || 'New'}
                         </span>
-                        <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                        <span className="text-[9.5px] font-semibold text-blue-600 dark:text-blue-400">
                           Draft
                         </span>
                       </div>
-                      <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 mt-0.5">
+                      <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 leading-tight mt-0.5">
                         {fmt(draftValuationTotal)}
                       </p>
                     </button>
@@ -2330,15 +2573,15 @@ export function FirePortfolioView({
                         role="tab"
                         aria-selected={isSelected}
                         onClick={() => selectValuationSnapshot(pt.id)}
-                        className={`shrink-0 min-w-[148px] text-left rounded-xl border px-3 py-2 transition-colors cursor-pointer ${
+                        className={`shrink-0 min-w-[128px] text-left rounded-lg border px-2.5 py-1.5 transition-colors cursor-pointer ${
                           isSelected
                             ? 'border-blue-500 bg-blue-50/80 dark:bg-blue-950/40 shadow-xs'
                             : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800/40'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-1.5">
                           <span
-                            className={`font-mono tabular-nums text-xs font-semibold ${
+                            className={`font-mono tabular-nums text-[11px] font-semibold leading-tight ${
                               isSelected
                                 ? 'text-blue-700 dark:text-blue-300'
                                 : 'text-slate-900 dark:text-slate-100'
@@ -2347,31 +2590,31 @@ export function FirePortfolioView({
                             {pt.date}
                           </span>
                           {isLatest && (
-                            <span className="text-[10px] font-semibold text-blue-600 dark:text-blue-400">
+                            <span className="text-[9.5px] font-semibold text-blue-600 dark:text-blue-400 leading-tight">
                               Latest
                             </span>
                           )}
                         </div>
-                        <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 mt-0.5">
-                          {fmt(pt.totalBalance)}
-                        </p>
-                        <p
-                          className={`font-mono tabular-nums text-[10px] mt-0.5 ${
-                            pt.deltaAmount === null
-                              ? 'text-slate-400 dark:text-slate-500'
-                              : pt.deltaAmount >= 0
-                              ? 'text-emerald-600 dark:text-emerald-400'
-                              : 'text-red-600 dark:text-red-400'
-                          }`}
-                        >
-                          {pt.deltaAmount === null
-                            ? 'Baseline'
-                            : `${pt.deltaAmount >= 0 ? '+' : '-'}${fmt(Math.abs(pt.deltaAmount))}${
-                                pt.deltaPct !== null
-                                  ? ` (${pt.deltaPct >= 0 ? '+' : ''}${pt.deltaPct.toFixed(1)}%)`
-                                  : ''
-                              }`}
-                        </p>
+                        <div className="flex items-baseline justify-between gap-1.5 mt-0.5">
+                          <span className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 leading-tight">
+                            {fmt(pt.totalBalance)}
+                          </span>
+                          <span
+                            className={`font-mono tabular-nums text-[9.5px] leading-tight shrink-0 ${
+                              pt.deltaAmount === null
+                                ? 'text-slate-400 dark:text-slate-500'
+                                : pt.deltaAmount >= 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-red-600 dark:text-red-400'
+                            }`}
+                          >
+                            {pt.deltaAmount === null
+                              ? 'Base'
+                              : pt.deltaPct !== null
+                              ? `${pt.deltaPct >= 0 ? '+' : ''}${pt.deltaPct.toFixed(1)}%`
+                              : `${pt.deltaAmount >= 0 ? '+' : '-'}${fmt(Math.abs(pt.deltaAmount))}`}
+                          </span>
+                        </div>
                       </button>
                     );
                   })}
@@ -2512,50 +2755,50 @@ export function FirePortfolioView({
               >
                 {valuationPanelMode === 'add' || valuationPanelMode === 'edit' ? (
                   <form onSubmit={handleSaveValuationForm}>
-                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <h3 className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100">
+                    <div className="px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <h3 className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
                           {valuationPanelMode === 'add'
-                            ? 'Capture New Portfolio Valuation'
-                            : `Editing Snapshot · ${editingValuation?.date ?? ''}`}
+                            ? 'New Valuation'
+                            : `Edit · ${editingValuation?.date ?? ''}`}
                         </h3>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Enter each account balance as of the selected date (whole {currency}).
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={cancelValuationEdit}
-                        className="min-h-[32px] px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        className="min-h-[28px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
                       >
                         Cancel
                       </button>
                     </div>
 
-                    <div className="p-4 space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                            Valuation Date
+                    <div className="p-2.5 sm:p-4 space-y-2.5 sm:space-y-4">
+                      <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                        <div className="min-w-0">
+                          <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
+                            Date
                           </label>
                           <input
                             type="date"
                             required
                             value={draftValDate}
                             onChange={(e) => setDraftValDate(e.target.value)}
-                            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                            className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                           />
                         </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                        <div className="min-w-0">
+                          <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
                             Note (optional)
                           </label>
                           <input
                             type="text"
                             value={draftValNote}
                             onChange={(e) => setDraftValNote(e.target.value)}
-                            placeholder="e.g., Year-end statement"
-                            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                            placeholder="e.g., Year-end"
+                            className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                           />
                         </div>
                       </div>
@@ -2589,8 +2832,8 @@ export function FirePortfolioView({
                       <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
                         <table className="w-full text-xs border-collapse">
                           <thead>
-                            <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                              <th className="px-3 py-2 text-left">Asset</th>
+                            <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[10.5px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                              <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-left">Asset</th>
                               <th className="px-3 py-2 text-left hidden sm:table-cell">Type</th>
                               <th className="px-3 py-2 text-left hidden md:table-cell">Owner</th>
                               {draftValuationPriorSnapshot && (
@@ -2598,11 +2841,14 @@ export function FirePortfolioView({
                                   Prior ({draftValuationPriorSnapshot.date})
                                 </th>
                               )}
-                              <th className="px-3 py-2 text-right whitespace-nowrap">
+                              <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right whitespace-nowrap">
                                 Balance ({currency})
                               </th>
                               {draftValuationPriorSnapshot && (
-                                <th className="px-3 py-2 text-right whitespace-nowrap">Change</th>
+                                <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right whitespace-nowrap">
+                                  <span className="sm:hidden">Δ</span>
+                                  <span className="hidden sm:inline">Change</span>
+                                </th>
                               )}
                             </tr>
                           </thead>
@@ -2645,18 +2891,18 @@ export function FirePortfolioView({
                                     inactiveHint ? 'opacity-75' : ''
                                   }`}
                                 >
-                                  <td className="px-3 py-2">
-                                    <div className="font-semibold text-slate-900 dark:text-slate-100">
+                                  <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 min-w-0">
+                                    <div className="font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                                       {asset.name}
                                     </div>
-                                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                    <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
                                       {asset.institution}
                                       <span className="sm:hidden">
                                         {' '}
                                         · {getPortfolioAssetTypeLabel(asset.type)}
                                       </span>
                                       {inactiveHint && (
-                                        <span className="ml-1.5 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                        <span className="ml-1 font-mono tabular-nums text-rose-600 dark:text-rose-400">
                                           · {inactiveHint}
                                         </span>
                                       )}
@@ -2673,7 +2919,7 @@ export function FirePortfolioView({
                                       {priorVal && priorVal > 0 ? fmtNum(priorVal) : '—'}
                                     </td>
                                   )}
-                                  <td className="px-3 py-2 text-right">
+                                  <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right">
                                     <input
                                       type="number"
                                       min={0}
@@ -2687,11 +2933,11 @@ export function FirePortfolioView({
                                         }))
                                       }
                                       placeholder="0"
-                                      className="w-32 sm:w-36 min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                      className="w-24 sm:w-36 min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                                     />
                                   </td>
                                   {draftValuationPriorSnapshot && (
-                                    <td className="px-3 py-2 text-right font-mono tabular-nums whitespace-nowrap text-[11px]">
+                                    <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap text-[10.5px] sm:text-[11px]">
                                       {diff === null || Math.abs(diff) < 0.5 ? (
                                         <span className="text-slate-400 dark:text-slate-500">—</span>
                                       ) : (
@@ -2714,8 +2960,9 @@ export function FirePortfolioView({
                           </tbody>
                           <tfoot>
                             <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-semibold">
-                              <td className="px-3 py-2.5 text-slate-900 dark:text-slate-100">
-                                Total Portfolio
+                              <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-slate-900 dark:text-slate-100">
+                                <span className="sm:hidden">Total</span>
+                                <span className="hidden sm:inline">Total Portfolio</span>
                               </td>
                               <td className="hidden sm:table-cell" />
                               <td className="hidden md:table-cell" />
@@ -2726,11 +2973,11 @@ export function FirePortfolioView({
                                     : '—'}
                                 </td>
                               )}
-                              <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                              <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-right font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
                                 {fmt(draftValuationTotal)}
                               </td>
                               {draftValuationPriorSnapshot && (
-                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-[11px] whitespace-nowrap">
+                                <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-right font-mono tabular-nums text-[10.5px] sm:text-[11px] whitespace-nowrap">
                                   {draftValuationPrevTotal === null ? (
                                     '—'
                                   ) : (
@@ -2758,25 +3005,26 @@ export function FirePortfolioView({
                             <button
                               type="button"
                               onClick={() => handleDeleteValuation(editingValuation.id)}
-                              className="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
-                              Delete Snapshot
+                              <span className="sm:hidden">Delete</span>
+                              <span className="hidden sm:inline">Delete Snapshot</span>
                             </button>
                           )}
                         </div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
                           <button
                             type="button"
                             onClick={cancelValuationEdit}
-                            className="min-h-[36px] px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                            className="min-h-[32px] sm:min-h-[36px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                           >
                             Cancel
                           </button>
                           <button
                             type="submit"
                             disabled={!draftValDate}
-                            className="min-h-[36px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                            className="min-h-[32px] sm:min-h-[36px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
                           >
                             {valuationPanelMode === 'add' ? 'Save Valuation' : 'Save Changes'}
                           </button>
@@ -2787,8 +3035,8 @@ export function FirePortfolioView({
                 ) : selectedValuationPoint && selectedValuationRaw ? (
                   <>
                     {/* Snapshot Header + Stepper Controls */}
-                    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                      <div className="flex items-start gap-2.5 min-w-0">
+                    <div className="px-2.5 py-2 sm:px-4 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0">
                         <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/60 shrink-0">
                           <button
                             type="button"
@@ -2800,9 +3048,9 @@ export function FirePortfolioView({
                             }}
                             aria-label="Previous snapshot"
                             title="Older snapshot"
-                            className="w-7 h-7 flex items-center justify-center rounded-l-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-l-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
                           >
-                            <ChevronLeft className="w-4 h-4" />
+                            <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                           <button
                             type="button"
@@ -2814,49 +3062,51 @@ export function FirePortfolioView({
                             }}
                             aria-label="Next snapshot"
                             title="Newer snapshot"
-                            className="w-7 h-7 flex items-center justify-center rounded-r-lg border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
+                            className="w-6 h-6 sm:w-7 sm:h-7 flex items-center justify-center rounded-r-lg border-l border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-35 disabled:hover:bg-transparent cursor-pointer"
                           >
-                            <ChevronRight className="w-4 h-4" />
+                            <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                         </div>
 
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                            <h3 className="font-mono tabular-nums font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50">
+                          <div className="flex items-center gap-x-1.5 sm:gap-x-2 min-w-0">
+                            <Calendar className="hidden sm:block w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <h3 className="font-mono tabular-nums font-bold text-xs sm:text-base text-slate-900 dark:text-slate-50 truncate">
                               {selectedValuationPoint.date}
                             </h3>
                             {selectedValuationIndex === fullTimeline.length - 1 && (
-                              <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400">
+                              <span className="text-[10px] sm:text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0">
                                 Latest
                               </span>
                             )}
-                            <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                            <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums shrink-0">
                               ({selectedValuationIndex + 1} of {fullTimeline.length})
                             </span>
                           </div>
                           {selectedValuationPoint.note && (
-                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                            <p className="text-[10.5px] sm:text-xs text-slate-500 dark:text-slate-400 truncate leading-tight">
                               {selectedValuationPoint.note}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => openEditValuationInline(selectedValuationRaw)}
-                          className="min-h-[32px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                          className="min-h-[28px] sm:min-h-[32px] px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
                         >
-                          <Pencil className="w-3.5 h-3.5" />
-                          Edit Snapshot
+                          <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                          <span>
+                            Edit<span className="hidden sm:inline"> Snapshot</span>
+                          </span>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteValuation(selectedValuationRaw.id)}
                           aria-label={`Delete valuation ${selectedValuationPoint.date}`}
-                          className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                          className="min-w-[28px] min-h-[28px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -2864,57 +3114,65 @@ export function FirePortfolioView({
                     </div>
 
                     {/* Snapshot Summary Strip */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/25">
-                      <div className="px-4 py-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Total Portfolio
+                    <div className="grid grid-cols-3 divide-x divide-slate-100 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/25">
+                      <div className="px-2.5 py-2 sm:px-4 sm:py-3 min-w-0">
+                        <p className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                          <span className="sm:hidden">Total</span>
+                          <span className="hidden sm:inline">Total Portfolio</span>
                         </p>
-                        <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
+                        <p className="font-mono tabular-nums font-bold text-sm sm:text-lg text-slate-900 dark:text-slate-50 mt-0.5 truncate leading-tight">
                           {fmt(selectedValuationPoint.totalBalance)}
                         </p>
                       </div>
 
-                      <div className="px-4 py-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          {prevValuationPoint
-                            ? `Change vs ${prevValuationPoint.date}`
-                            : 'Change vs Prior'}
+                      <div className="px-2.5 py-2 sm:px-4 sm:py-3 min-w-0">
+                        <p className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                          <span className="sm:hidden">vs Prior</span>
+                          <span className="hidden sm:inline">
+                            {prevValuationPoint
+                              ? `Change vs ${prevValuationPoint.date}`
+                              : 'Change vs Prior'}
+                          </span>
                         </p>
                         {selectedValuationPoint.deltaAmount === null ? (
-                          <p className="text-sm font-medium text-slate-400 dark:text-slate-500 mt-1">
-                            Baseline snapshot
+                          <p className="text-[11px] sm:text-sm font-medium text-slate-400 dark:text-slate-500 mt-0.5 sm:mt-1 truncate leading-tight">
+                            Baseline
+                            <span className="hidden sm:inline"> snapshot</span>
                           </p>
                         ) : (
-                          <p
-                            className={`font-mono tabular-nums font-bold text-base mt-0.5 inline-flex items-center gap-1 ${
+                          <div
+                            className={`font-mono tabular-nums font-bold text-xs sm:text-base mt-0.5 leading-tight flex flex-col sm:flex-row sm:items-center sm:gap-1 ${
                               selectedValuationPoint.deltaAmount >= 0
                                 ? 'text-emerald-600 dark:text-emerald-400'
                                 : 'text-red-600 dark:text-red-400'
                             }`}
                           >
-                            {selectedValuationPoint.deltaAmount >= 0 ? (
-                              <ArrowUp className="w-4 h-4 shrink-0" />
-                            ) : (
-                              <ArrowDown className="w-4 h-4 shrink-0" />
-                            )}
-                            {fmt(Math.abs(selectedValuationPoint.deltaAmount))}
+                            <span className="inline-flex items-center gap-0.5 sm:gap-1 truncate">
+                              {selectedValuationPoint.deltaAmount >= 0 ? (
+                                <ArrowUp className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
+                              ) : (
+                                <ArrowDown className="w-3 h-3 sm:w-4 sm:h-4 shrink-0" />
+                              )}
+                              {fmt(Math.abs(selectedValuationPoint.deltaAmount))}
+                            </span>
                             {selectedValuationPoint.deltaPct !== null && (
-                              <span className="text-xs font-semibold">
+                              <span className="text-[10px] sm:text-xs font-semibold">
                                 ({selectedValuationPoint.deltaPct >= 0 ? '+' : ''}
                                 {selectedValuationPoint.deltaPct.toFixed(1)}%)
                               </span>
                             )}
-                          </p>
+                          </div>
                         )}
                       </div>
 
-                      <div className="px-4 py-3">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          Assets Recorded
+                      <div className="px-2.5 py-2 sm:px-4 sm:py-3 min-w-0">
+                        <p className="text-[9.5px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+                          <span className="sm:hidden">Assets</span>
+                          <span className="hidden sm:inline">Assets Recorded</span>
                         </p>
-                        <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
+                        <p className="font-mono tabular-nums font-bold text-sm sm:text-lg text-slate-900 dark:text-slate-50 mt-0.5 leading-tight truncate">
                           {selectedValuationPoint.recordedAssetCount}
-                          <span className="text-xs font-normal text-slate-400 dark:text-slate-500 ml-1">
+                          <span className="text-[10.5px] sm:text-xs font-normal text-slate-400 dark:text-slate-500 ml-0.5 sm:ml-1">
                             / {portfolio.assets.length}
                           </span>
                         </p>
@@ -2922,159 +3180,347 @@ export function FirePortfolioView({
                     </div>
 
                     {valViewAssetsInfo.hiddenCount > 0 && (
-                      <div className="px-4 py-1.5 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span>
+                      <div className="px-2.5 py-1 sm:px-4 sm:py-1.5 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400">
+                        <span className="truncate">
                           {showInactiveAssetsInValView
-                            ? `Showing all ${portfolio.assets.length} assets (including ${valViewAssetsInfo.hiddenCount} inactive zero-balance).`
-                            : `Hiding ${valViewAssetsInfo.hiddenCount} inactive zero-balance asset${valViewAssetsInfo.hiddenCount === 1 ? '' : 's'} on ${selectedValuationPoint.date}.`}
+                            ? `Showing all ${portfolio.assets.length} (${valViewAssetsInfo.hiddenCount} inactive).`
+                            : `Hiding ${valViewAssetsInfo.hiddenCount} inactive asset${valViewAssetsInfo.hiddenCount === 1 ? '' : 's'}.`}
                         </span>
                         <button
                           type="button"
                           onClick={() => setShowInactiveAssetsInValView((prev) => !prev)}
-                          className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer"
+                          className="font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap cursor-pointer shrink-0"
                         >
                           {showInactiveAssetsInValView ? 'Hide inactive' : 'Show all'}
                         </button>
                       </div>
                     )}
 
-                    {/* Full Snapshot Asset Table */}
+                    {/* Full Snapshot FI -> Account -> Asset Drilldown Table */}
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs border-collapse">
                         <thead>
-                          <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                            <th className="px-4 py-2.5 text-left">Asset</th>
+                          <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[10.5px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            <th className="px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-left">
+                              <div className="flex items-center gap-2">
+                                <span>Institution / Account</span>
+                                {valViewAccountGroups.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={handleToggleAllValAccounts}
+                                    className="text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+                                  >
+                                    {areAllValAccountsExpanded ? 'Collapse all' : 'Expand all'}
+                                  </button>
+                                )}
+                              </div>
+                            </th>
                             <th className="px-3 py-2.5 text-left hidden sm:table-cell">Type</th>
                             <th className="px-3 py-2.5 text-left hidden md:table-cell">Owner</th>
-                            <th className="px-3 py-2.5 text-right whitespace-nowrap">
-                              Balance ({currency})
+                            <th className="px-2.5 py-1.5 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
+                              <span className="sm:hidden">Balance</span>
+                              <span className="hidden sm:inline">Balance ({currency})</span>
                             </th>
-                            <th className="px-3 py-2.5 text-right whitespace-nowrap">% Share</th>
+                            <th className="px-3 py-2.5 text-right hidden sm:table-cell whitespace-nowrap">
+                              % Share
+                            </th>
                             {prevValuationPoint && (
-                              <th className="px-4 py-2.5 text-right whitespace-nowrap">
+                              <th className="px-2.5 py-1.5 sm:px-4 sm:py-2.5 text-right whitespace-nowrap">
                                 vs Prior
                               </th>
                             )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                          {valViewAssetsInfo.assetsToShow.map((asset) => {
-                            const val = Math.max(0, selectedValuationPoint.assetValues[asset.id] ?? 0);
-                            const sharePct =
-                              selectedValuationPoint.totalBalance > 0
-                                ? (val / selectedValuationPoint.totalBalance) * 100
-                                : 0;
-                            const prevVal = prevValuationPoint
-                              ? Math.max(0, prevValuationPoint.assetValues[asset.id] ?? 0)
-                              : null;
-                            const diff = prevVal !== null ? val - prevVal : null;
-                            const diffPct =
-                              prevVal !== null && prevVal > 0 && diff !== null
-                                ? (diff / prevVal) * 100
-                                : null;
-
-                            const linkedAcct = asset.accountId
-                              ? accountById.get(asset.accountId)
-                              : undefined;
-                            const activeStatus = linkedAcct
-                              ? getEffectiveAccountActiveStatus(
-                                  linkedAcct,
-                                  selectedValuationPoint.date,
-                                  institutionActiveRanges
-                                )
-                              : null;
-                            const inactiveHint =
-                              activeStatus && !activeStatus.isActive
-                                ? `${activeStatus.source === 'institution' ? 'FI ' : ''}${
-                                    formatShortActiveStatusLabel(
-                                      activeStatus.status,
-                                      activeStatus.activeFrom,
-                                      activeStatus.activeTo
-                                    ) ?? 'Inactive'
-                                  }`
-                                : null;
-
+                          {valViewFiGroups.map((fiGroup) => {
+                            const isFiCollapsed = collapsedValFis.has(fiGroup.institution);
                             return (
-                              <tr
-                                key={asset.id}
-                                className={`hover:bg-slate-50/70 dark:hover:bg-slate-800/30 ${
-                                  val === 0 ? 'opacity-65' : ''
-                                }`}
-                              >
-                                <td className="px-4 py-2.5">
-                                  <div className="font-semibold text-slate-900 dark:text-slate-100">
-                                    {asset.name}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                                    {asset.institution}
-                                    <span className="sm:hidden">
-                                      {' '}
-                                      · {getPortfolioAssetTypeLabel(asset.type)}
-                                    </span>
-                                    {inactiveHint && (
-                                      <span className="ml-1.5 font-mono tabular-nums text-rose-600 dark:text-rose-400">
-                                        · {inactiveHint}
-                                      </span>
-                                    )}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
-                                  {getPortfolioAssetTypeLabel(asset.type)}
-                                </td>
-                                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-                                  {getOwnerDisplayName(asset.ownerId, people)}
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-50 whitespace-nowrap">
-                                  {val > 0 ? fmtNum(val) : '—'}
-                                </td>
-                                <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                                  {val > 0 ? `${sharePct.toFixed(1)}%` : '—'}
-                                </td>
-                                {prevValuationPoint && (
-                                  <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
-                                    {diff === null || Math.abs(diff) < 0.5 ? (
-                                      <span className="text-slate-400 dark:text-slate-500">—</span>
-                                    ) : (
-                                      <div
-                                        className={`leading-tight ${
-                                          diff > 0
-                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                            : 'text-red-600 dark:text-red-400'
-                                        }`}
+                              <React.Fragment key={fiGroup.institution}>
+                                {/* Financial Institution Group Row */}
+                                <tr
+                                  onClick={() => toggleValFi(fiGroup.institution)}
+                                  className={`bg-slate-100/80 dark:bg-slate-800/65 hover:bg-slate-200/70 dark:hover:bg-slate-800/85 font-semibold cursor-pointer transition-colors ${
+                                    fiGroup.total === 0 ? 'opacity-65' : ''
+                                  }`}
+                                >
+                                  <td className="px-2.5 py-1.5 sm:px-4 sm:py-2 min-w-0">
+                                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                                      <button
+                                        type="button"
+                                        aria-expanded={!isFiCollapsed}
+                                        aria-label={`${isFiCollapsed ? 'Expand' : 'Collapse'} ${fiGroup.institution}`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          toggleValFi(fiGroup.institution);
+                                        }}
+                                        className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 shrink-0 cursor-pointer"
                                       >
-                                        <div className="font-medium">
-                                          {diff > 0 ? '+' : '-'}
-                                          {fmtNum(Math.abs(diff))}
-                                        </div>
-                                        {diffPct !== null && (
-                                          <div className="text-[10px] opacity-85">
-                                            {diffPct >= 0 ? '+' : ''}
-                                            {diffPct.toFixed(1)}%
-                                          </div>
+                                        {isFiCollapsed ? (
+                                          <ChevronRight className="w-3.5 h-3.5" />
+                                        ) : (
+                                          <ChevronDown className="w-3.5 h-3.5" />
                                         )}
+                                      </button>
+                                      <Landmark className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                                      <span className="text-slate-900 dark:text-slate-50 truncate">
+                                        {fiGroup.institution}
+                                      </span>
+                                      <span className="text-[10px] font-normal text-slate-500 dark:text-slate-400 shrink-0">
+                                        {fiGroup.accounts.length}{' '}
+                                        {fiGroup.accounts.length === 1 ? 'acct' : 'accts'}
+                                      </span>
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2 hidden sm:table-cell" />
+                                  <td className="px-3 py-2 hidden md:table-cell" />
+                                  <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                    <div className="font-bold text-slate-900 dark:text-slate-50 leading-tight">
+                                      {fiGroup.total > 0 ? fmtNum(fiGroup.total) : '—'}
+                                    </div>
+                                    {fiGroup.total > 0 && (
+                                      <div className="sm:hidden text-[10px] font-normal text-slate-500 dark:text-slate-400 leading-tight">
+                                        {fiGroup.sharePct.toFixed(1)}%
                                       </div>
                                     )}
                                   </td>
-                                )}
-                              </tr>
+                                  <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200 hidden sm:table-cell whitespace-nowrap">
+                                    {fiGroup.total > 0 ? `${fiGroup.sharePct.toFixed(1)}%` : '—'}
+                                  </td>
+                                  {prevValuationPoint && (
+                                    <td className="px-2.5 py-1.5 sm:px-4 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                      {fiGroup.diff === null || Math.abs(fiGroup.diff) < 0.5 ? (
+                                        <span className="text-slate-400 dark:text-slate-500 font-normal">
+                                          —
+                                        </span>
+                                      ) : (
+                                        <div
+                                          className={`leading-tight ${
+                                            fiGroup.diff > 0
+                                              ? 'text-emerald-600 dark:text-emerald-400'
+                                              : 'text-red-600 dark:text-red-400'
+                                          }`}
+                                        >
+                                          <div className="font-semibold text-[11px] sm:text-xs">
+                                            {fiGroup.diff > 0 ? '+' : '-'}
+                                            {fmtNum(Math.abs(fiGroup.diff))}
+                                          </div>
+                                          {fiGroup.diffPct !== null && (
+                                            <div className="text-[9.5px] sm:text-[10px] font-medium opacity-85">
+                                              {fiGroup.diffPct >= 0 ? '+' : ''}
+                                              {fiGroup.diffPct.toFixed(1)}%
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                    </td>
+                                  )}
+                                </tr>
+
+                                {/* Account Rows under FI */}
+                                {!isFiCollapsed &&
+                                  fiGroup.accounts.map((group) => {
+                                    const isExpanded = expandedValAccounts.has(group.key);
+                                    return (
+                                      <React.Fragment key={group.key}>
+                                        <tr
+                                          onClick={() => toggleValAccount(group.key)}
+                                          className={`hover:bg-slate-50/80 dark:hover:bg-slate-800/35 cursor-pointer transition-colors ${
+                                            group.total === 0 ? 'opacity-65' : ''
+                                          } ${isExpanded ? 'bg-slate-50/60 dark:bg-slate-800/20' : ''}`}
+                                        >
+                                          <td className="pl-5 pr-2.5 py-1.5 sm:pl-8 sm:pr-4 sm:py-2 min-w-0">
+                                            <div className="flex items-start gap-1.5 sm:gap-2 min-w-0">
+                                              <button
+                                                type="button"
+                                                aria-expanded={isExpanded}
+                                                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${group.accountLabel}`}
+                                                onClick={(e) => {
+                                                  e.stopPropagation();
+                                                  toggleValAccount(group.key);
+                                                }}
+                                                className="mt-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 shrink-0 cursor-pointer"
+                                              >
+                                                {isExpanded ? (
+                                                  <ChevronDown className="w-3.5 h-3.5" />
+                                                ) : (
+                                                  <ChevronRight className="w-3.5 h-3.5" />
+                                                )}
+                                              </button>
+                                              <div className="min-w-0">
+                                                <div className="flex items-baseline gap-1.5 flex-wrap leading-snug">
+                                                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                                                    {group.accountLabel}
+                                                  </span>
+                                                  <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
+                                                    {group.assets.length}{' '}
+                                                    {group.assets.length === 1 ? 'asset' : 'assets'}
+                                                  </span>
+                                                </div>
+                                                {(group.inactiveHint || group.typeLabel) && (
+                                                  <div className="sm:hidden text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
+                                                    {group.typeLabel}
+                                                    {group.inactiveHint && (
+                                                      <span className="ml-1 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                                        · {group.inactiveHint}
+                                                      </span>
+                                                    )}
+                                                  </div>
+                                                )}
+                                                {group.inactiveHint && (
+                                                  <div className="hidden sm:block text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
+                                                    {group.inactiveHint}
+                                                  </div>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
+                                            {group.typeLabel}
+                                          </td>
+                                          <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
+                                            {group.ownerLabel}
+                                          </td>
+                                          <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                            <div className="font-semibold text-slate-900 dark:text-slate-50 leading-tight">
+                                              {group.total > 0 ? fmtNum(group.total) : '—'}
+                                            </div>
+                                            {group.total > 0 && (
+                                              <div className="sm:hidden text-[10px] text-slate-400 dark:text-slate-500 leading-tight">
+                                                {group.sharePct.toFixed(1)}%
+                                              </div>
+                                            )}
+                                          </td>
+                                          <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
+                                            {group.total > 0 ? `${group.sharePct.toFixed(1)}%` : '—'}
+                                          </td>
+                                          {prevValuationPoint && (
+                                            <td className="px-2.5 py-1.5 sm:px-4 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
+                                              {group.diff === null || Math.abs(group.diff) < 0.5 ? (
+                                                <span className="text-slate-400 dark:text-slate-500">
+                                                  —
+                                                </span>
+                                              ) : (
+                                                <div
+                                                  className={`leading-tight ${
+                                                    group.diff > 0
+                                                      ? 'text-emerald-600 dark:text-emerald-400'
+                                                      : 'text-red-600 dark:text-red-400'
+                                                  }`}
+                                                >
+                                                  <div className="font-medium text-[11px] sm:text-xs">
+                                                    {group.diff > 0 ? '+' : '-'}
+                                                    {fmtNum(Math.abs(group.diff))}
+                                                  </div>
+                                                  {group.diffPct !== null && (
+                                                    <div className="text-[9.5px] sm:text-[10px] opacity-85">
+                                                      {group.diffPct >= 0 ? '+' : ''}
+                                                      {group.diffPct.toFixed(1)}%
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              )}
+                                            </td>
+                                          )}
+                                        </tr>
+
+                                        {/* Individual Asset Rows under Account */}
+                                        {isExpanded &&
+                                          group.assets.map((row) => (
+                                            <tr
+                                              key={row.asset.id}
+                                              className={`bg-slate-50/55 dark:bg-slate-900/35 hover:bg-slate-100/70 dark:hover:bg-slate-800/40 ${
+                                                row.val === 0 ? 'opacity-65' : ''
+                                              }`}
+                                            >
+                                              <td className="pl-10 pr-2.5 py-1.5 sm:pl-14 sm:pr-4 sm:py-1.5 min-w-0">
+                                                <div className="border-l-2 border-slate-200 dark:border-slate-700 pl-2.5 min-w-0">
+                                                  <div className="font-normal text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-snug">
+                                                    {row.asset.name}
+                                                  </div>
+                                                  {row.inactiveHint && (
+                                                    <div className="text-[10px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
+                                                      {row.inactiveHint}
+                                                    </div>
+                                                  )}
+                                                </div>
+                                              </td>
+                                              <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500 hidden sm:table-cell whitespace-nowrap text-[11px]">
+                                                —
+                                              </td>
+                                              <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500 hidden md:table-cell whitespace-nowrap text-[11px]">
+                                                —
+                                              </td>
+                                              <td className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                                <div className="font-medium text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-tight">
+                                                  {row.val > 0 ? fmtNum(row.val) : '—'}
+                                                </div>
+                                                {row.val > 0 && (
+                                                  <div className="sm:hidden text-[9.5px] text-slate-400 dark:text-slate-500 leading-tight">
+                                                    {row.sharePct.toFixed(1)}%
+                                                  </div>
+                                                )}
+                                              </td>
+                                              <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
+                                                {row.val > 0 ? `${row.sharePct.toFixed(1)}%` : '—'}
+                                              </td>
+                                              {prevValuationPoint && (
+                                                <td className="px-2.5 py-1.5 sm:px-4 sm:py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                                  {row.diff === null || Math.abs(row.diff) < 0.5 ? (
+                                                    <span className="text-slate-400 dark:text-slate-500">
+                                                      —
+                                                    </span>
+                                                  ) : (
+                                                    <div
+                                                      className={`leading-tight ${
+                                                        row.diff > 0
+                                                          ? 'text-emerald-600/90 dark:text-emerald-400/90'
+                                                          : 'text-red-600/90 dark:text-red-400/90'
+                                                      }`}
+                                                    >
+                                                      <div className="font-medium text-[10.5px] sm:text-[11px]">
+                                                        {row.diff > 0 ? '+' : '-'}
+                                                        {fmtNum(Math.abs(row.diff))}
+                                                      </div>
+                                                      {row.diffPct !== null && (
+                                                        <div className="text-[9px] sm:text-[10px] opacity-80">
+                                                          {row.diffPct >= 0 ? '+' : ''}
+                                                          {row.diffPct.toFixed(1)}%
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                  )}
+                                                </td>
+                                              )}
+                                            </tr>
+                                          ))}
+                                      </React.Fragment>
+                                    );
+                                  })}
+                              </React.Fragment>
                             );
                           })}
                         </tbody>
                         <tfoot>
                           <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-semibold">
-                            <td className="px-4 py-2.5 text-slate-900 dark:text-slate-100">
-                              Total ({selectedValuationPoint.date})
+                            <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-slate-900 dark:text-slate-100">
+                              <span className="sm:hidden">Total</span>
+                              <span className="hidden sm:inline">
+                                Total ({selectedValuationPoint.date})
+                              </span>
                             </td>
                             <td className="hidden sm:table-cell" />
                             <td className="hidden md:table-cell" />
-                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
-                              {fmtNum(selectedValuationPoint.totalBalance)}
+                            <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-right font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                              <div>{fmtNum(selectedValuationPoint.totalBalance)}</div>
+                              <div className="sm:hidden text-[9.5px] font-normal text-slate-500 dark:text-slate-400">
+                                100.0%
+                              </div>
                             </td>
-                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                            <td className="px-3 py-2.5 text-right font-mono tabular-nums text-slate-700 dark:text-slate-200 hidden sm:table-cell whitespace-nowrap">
                               100.0%
                             </td>
                             {prevValuationPoint && (
-                              <td className="px-4 py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
+                              <td className="px-2.5 py-2 sm:px-4 sm:py-2.5 text-right font-mono tabular-nums whitespace-nowrap">
                                 {selectedValuationPoint.deltaAmount === null ? (
                                   '—'
                                 ) : (
@@ -3085,12 +3531,12 @@ export function FirePortfolioView({
                                         : 'text-red-600 dark:text-red-400'
                                     }`}
                                   >
-                                    <div>
+                                    <div className="text-[11px] sm:text-xs">
                                       {selectedValuationPoint.deltaAmount >= 0 ? '+' : '-'}
                                       {fmtNum(Math.abs(selectedValuationPoint.deltaAmount))}
                                     </div>
                                     {selectedValuationPoint.deltaPct !== null && (
-                                      <div className="text-[10px] font-medium">
+                                      <div className="text-[9.5px] sm:text-[10px] font-medium">
                                         {selectedValuationPoint.deltaPct >= 0 ? '+' : ''}
                                         {selectedValuationPoint.deltaPct.toFixed(1)}%
                                       </div>
@@ -3333,6 +3779,14 @@ export function FirePortfolioView({
                                       <span className="font-medium text-slate-600 dark:text-slate-300">
                                         {getPortfolioAssetTypeLabel(acctType)}
                                       </span>
+                                      {acct.accountNumber && (
+                                        <>
+                                          <span aria-hidden="true">·</span>
+                                          <span className="font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                                            {maskAccountNumber(acct.accountNumber)}
+                                          </span>
+                                        </>
+                                      )}
                                       {statusLabel && (
                                         <>
                                           <span aria-hidden="true">·</span>

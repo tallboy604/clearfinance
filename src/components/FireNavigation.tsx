@@ -1,7 +1,6 @@
 import {
   Banknote,
   Briefcase,
-  ClipboardCheck,
   Database,
   Eye,
   EyeOff,
@@ -29,7 +28,6 @@ const FIRE_NAV_ITEMS: Array<{
   icon: typeof TrendingUp;
 }> = [
   { id: 'projection', label: 'Horizon Projection', shortLabel: 'Plan', icon: TrendingUp },
-  { id: 'checklist', label: 'Setup Checklist', shortLabel: 'Setup', icon: ClipboardCheck },
   { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', icon: PieChart },
   { id: 'income', label: 'Income Worksheet', shortLabel: 'Income', icon: Banknote },
   { id: 'expenses', label: 'Expense Worksheet', shortLabel: 'Expenses', icon: ReceiptText },
@@ -46,7 +44,6 @@ interface FireSidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   portfolioAssetCount: number;
-  checklistProgress?: { completed: number; total: number };
   todoByTab?: Partial<Record<FireNavTab, string>>;
   undoCount: number;
   lastUndoLabel?: string;
@@ -69,7 +66,6 @@ export function FireSidebar({
   collapsed,
   onToggleCollapse,
   portfolioAssetCount,
-  checklistProgress,
   todoByTab,
   undoCount,
   lastUndoLabel,
@@ -161,13 +157,10 @@ export function FireSidebar({
             const todoReason = todoByTab?.[item.id];
             const showTodo = Boolean(todoReason);
             const showCount = item.id === 'portfolio' && portfolioAssetCount > 0 && !showTodo;
-            const showChecklistCount = item.id === 'checklist' && Boolean(checklistProgress);
             const tooltip = showTodo
               ? `${item.label} (Todo: ${todoReason})`
               : showCount
               ? `${item.label} (${portfolioAssetCount})`
-              : showChecklistCount && checklistProgress
-              ? `${item.label} (${checklistProgress.completed}/${checklistProgress.total})`
               : item.label;
 
             return (
@@ -200,17 +193,6 @@ export function FireSidebar({
                     {showCount && (
                       <span className="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500">
                         {portfolioAssetCount}
-                      </span>
-                    )}
-                    {showChecklistCount && checklistProgress && (
-                      <span
-                        className={`font-mono tabular-nums text-xs ${
-                          checklistProgress.completed === checklistProgress.total
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : 'text-slate-400 dark:text-slate-500'
-                        }`}
-                      >
-                        {checklistProgress.completed}/{checklistProgress.total}
                       </span>
                     )}
                   </>
@@ -455,7 +437,7 @@ export function FireMobileBottomNav({
       aria-label="Mobile ClearFIRE navigation"
       className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-[#13191D]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe"
     >
-      <div className="grid grid-cols-7 h-14">
+      <div className="grid grid-cols-6 h-14">
         {FIRE_NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;

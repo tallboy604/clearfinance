@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Undo2 } from 'lucide-react';
+import { ClipboardCheck, Undo2, X } from 'lucide-react';
 import { AnnualReportView, ReportSubTab } from './components/AnnualReportView';
 import { AppSidebar, MobileBottomNav, MobileTopBar, NavTab } from './components/AppNavigation';
 import { AutoCategorizeConfirmModal } from './components/AutoCategorizeConfirmModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DataFileModal } from './components/DataFileModal';
 import { DrillDownSheet } from './components/DrillDownSheet';
-import { FireChecklistView } from './components/FireChecklistView';
+import { FireChecklistModal } from './components/FireChecklistView';
 import { FireDataFileModal } from './components/FireDataFileModal';
 import { FireExpenseWorksheetView } from './components/FireExpenseWorksheetView';
 import { FireIncomeWorksheetView } from './components/FireIncomeWorksheetView';
@@ -49,12 +49,12 @@ import {
   ReportPeriod,
 } from './utils/dateRange';
 import {
+  ChecklistButtonPosition,
   FireAccount,
   FireActiveDateRange,
   FireAssumptions,
   FireExpenseWorksheet,
   FireIncomeWorksheet,
-  FireLifeEvent,
   FireModelingSettings,
   FirePortfolio,
   FireYearOverride,
@@ -66,7 +66,6 @@ import {
   createSampleFireDocument,
 } from './utils/fireDefaults';
 import {
-  buildPensionLifeEventsFromWorksheet,
   summarizeIncomeWorksheet,
 } from './utils/fireIncomeWorksheet';
 import { summarizeExpenseWorksheet } from './utils/fireExpenseWorksheet';
@@ -74,6 +73,7 @@ import {
   buildFireChecklistSummary,
   buildFirePageTodos,
   ChecklistDestination,
+  ChecklistUseCase,
   FireChecklistItem,
 } from './utils/fireChecklist';
 import {
@@ -167,6 +167,8 @@ export default function App() {
   const [dataFileModalOpen, setDataFileModalOpen] = useState(false);
   const [fireDataFileModalOpen, setFireDataFileModalOpen] = useState(false);
   const [fireSpreadsheetModalOpen, setFireSpreadsheetModalOpen] = useState(false);
+  const [fireChecklistModalOpen, setFireChecklistModalOpen] = useState(false);
+  const [checklistHiddenNoticeOpen, setChecklistHiddenNoticeOpen] = useState(false);
   const [fireConfirmClearStorageOpen, setFireConfirmClearStorageOpen] = useState(false);
 
   const handleToggleSidebarCollapsed = useCallback(() => {
@@ -461,19 +463,6 @@ export default function App() {
     [updateFireDoc]
   );
 
-  const handleUpdateFireLifeEvents = useCallback(
-    (events: FireLifeEvent[], label = 'Update life events') => {
-      updateFireDoc(
-        (prev) => ({
-          ...prev,
-          lifeEvents: events,
-        }),
-        label
-      );
-    },
-    [updateFireDoc]
-  );
-
   const handleUpdateFireYearOverride = useCallback(
     (year: number, override: FireYearOverride | null) => {
       updateFireDoc((prev) => {
@@ -702,13 +691,6 @@ export default function App() {
           prev.assumptions.preRetirementReturnPct
         );
       const summary = summarizeIncomeWorksheet(ws);
-      const pensionEvents = buildPensionLifeEventsFromWorksheet(
-        ws,
-        prev.assumptions.currentAge
-      );
-      const preservedEvents = prev.lifeEvents.filter(
-        (ev) => !ev.id.startsWith('evt_pension_') && ev.name !== 'CPP & OAS Pension'
-      );
       return {
         ...prev,
         assumptions: {
@@ -722,7 +704,7 @@ export default function App() {
             ? ws.portfolioGrowthPct
             : prev.assumptions.postRetirementReturnPct,
         },
-        lifeEvents: [...preservedEvents, ...pensionEvents],
+        lifeEvents: [],
       };
     }, 'Apply Income Worksheet to projection');
     showToast('Applied Income Worksheet to Life Horizon Projection', true);
@@ -786,10 +768,20 @@ export default function App() {
   const handleResetFireChecklistChecks = useCallback(() => {
     updateFireDoc((prev) => {
       const bannerDismissed = prev.setupChecklist?.bannerDismissed;
+      const buttonHidden = prev.setupChecklist?.buttonHidden;
+      const buttonPosition = prev.setupChecklist?.buttonPosition;
+      const useCase = prev.setupChecklist?.useCase;
+      const hasPrefs = Boolean(bannerDismissed || buttonHidden || buttonPosition || useCase);
       return {
         ...prev,
-        setupChecklist: bannerDismissed
-          ? { checkedIds: [], bannerDismissed: true }
+        setupChecklist: hasPrefs
+          ? {
+              checkedIds: [],
+              ...(bannerDismissed ? { bannerDismissed: true } : {}),
+              ...(buttonHidden ? { buttonHidden: true } : {}),
+              ...(buttonPosition ? { buttonPosition } : {}),
+              ...(useCase ? { useCase } : {}),
+            }
           : undefined,
       };
     }, 'Reset setup checklist checks');
@@ -806,12 +798,82 @@ export default function App() {
     }), 'Dismiss setup checklist banner');
   }, [updateFireDoc]);
 
+  const handleSelectChecklistUseCase = useCallback(
+    (useCase: ChecklistUseCase) => {
+      updateFireDoc(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            useCase,
+          },
+        }),
+        'Update setup checklist focus'
+      );
+    },
+    [updateFireDoc]
+  );
+
+  const handleSetChecklistButtonHidden = useCallback(
+    (hidden: boolean, showInlineNotice = false) => {
+      updateFireDoc(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            buttonHidden: hidden,
+          },
+        }),
+        hidden ? 'Hide setup checklist button' : 'Show setup checklist button'
+      );
+      if (hidden) {
+        if (showInlineNotice) {
+          setChecklistHiddenNoticeOpen(true);
+        }
+        showToast('Checklist button hidden. Bring it back anytime in Settings → Display.', true);
+      } else {
+        setChecklistHiddenNoticeOpen(false);
+        showToast('Checklist button restored', true);
+      }
+    },
+    [showToast, updateFireDoc]
+  );
+
+  const handleSetChecklistButtonPosition = useCallback(
+    (buttonPosition: ChecklistButtonPosition) => {
+      updateFireDoc(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            buttonPosition,
+          },
+        }),
+        'Move setup checklist button'
+      );
+    },
+    [updateFireDoc]
+  );
+
+  const checklistButtonPosition: ChecklistButtonPosition =
+    fireDoc.setupChecklist?.buttonPosition ?? 'bottom-right';
+
+  const checklistButtonPosClass =
+    checklistButtonPosition === 'top-left'
+      ? `top-14 left-3 lg:top-4 ${sidebarCollapsed ? 'lg:left-20' : 'lg:left-60'}`
+      : checklistButtonPosition === 'bottom-right'
+      ? 'bottom-[4.5rem] right-3 lg:bottom-5 lg:right-4'
+      : checklistButtonPosition === 'bottom-left'
+      ? `bottom-[4.5rem] left-3 lg:bottom-5 ${sidebarCollapsed ? 'lg:left-20' : 'lg:left-60'}`
+      : 'top-14 right-3 lg:top-4 lg:right-4';
+
   const handleNavigateFireChecklistDestination = useCallback((dest: ChecklistDestination) => {
     if (dest.projectionSubTab) setFireProjectionSubTab(dest.projectionSubTab);
     if (dest.portfolioSubTab) setFirePortfolioSubTab(dest.portfolioSubTab);
     if (dest.incomeSubTab) setFireIncomeSubTab(dest.incomeSubTab);
     if (dest.expenseSubTab) setFireExpenseSubTab(dest.expenseSubTab);
     if (dest.peopleSubTab) setFirePeopleAccountsSubTab(dest.peopleSubTab);
+    setFireChecklistModalOpen(false);
     setFireTab(dest.fireTab);
   }, []);
 
@@ -1516,6 +1578,13 @@ export default function App() {
           }
           delete nextTypes[oldName];
         }
+        const nextNumbers: Record<string, string> = { ...(prev.accountNumbers ?? {}) };
+        if (nextNumbers[oldName]) {
+          if (!nextNumbers[trimmed]) {
+            nextNumbers[trimmed] = nextNumbers[oldName];
+          }
+          delete nextNumbers[oldName];
+        }
         const nextCustom = (prev.customAccounts ?? []).map((a) => (a === oldName ? trimmed : a));
         const dedupedCustom = Array.from(new Set(nextCustom));
         return {
@@ -1523,6 +1592,7 @@ export default function App() {
           transactions: nextTxs,
           closedAccounts: dedupedClosed,
           accountTypes: nextTypes,
+          accountNumbers: nextNumbers,
           customAccounts: dedupedCustom,
         };
       },
@@ -1572,6 +1642,11 @@ export default function App() {
     [ledger.accountTypes]
   );
 
+  const accountNumbersMap = useMemo<Record<string, string>>(
+    () => ledger.accountNumbers ?? {},
+    [ledger.accountNumbers]
+  );
+
   const handleSetAccountType = (account: string, type: AccountType | null) => {
     const label = getAccountTypeLabel(type);
     updateLedger(
@@ -1618,7 +1693,12 @@ export default function App() {
     );
   };
 
-  const handleAddAccount = (name: string, type: AccountType | null, closed = false) => {
+  const handleAddAccount = (
+    name: string,
+    type: AccountType | null,
+    closed = false,
+    accountNumber?: string | null
+  ) => {
     const trimmed = name.trim();
     if (!trimmed) return;
     if (ledgerAccounts.some((a) => a.toLowerCase() === trimmed.toLowerCase())) {
@@ -1626,6 +1706,7 @@ export default function App() {
       return;
     }
 
+    const trimmedNumber = accountNumber?.trim() || '';
     updateLedger((prev) => {
       const nextCustom = Array.from(new Set([...(prev.customAccounts ?? []), trimmed]));
       const nextTypes: Record<string, AccountType> = { ...(prev.accountTypes ?? {}) };
@@ -1634,6 +1715,12 @@ export default function App() {
       } else {
         delete nextTypes[trimmed];
       }
+      const nextNumbers: Record<string, string> = { ...(prev.accountNumbers ?? {}) };
+      if (trimmedNumber) {
+        nextNumbers[trimmed] = trimmedNumber;
+      } else {
+        delete nextNumbers[trimmed];
+      }
       const nextClosed = closed
         ? Array.from(new Set([...(prev.closedAccounts ?? []), trimmed]))
         : (prev.closedAccounts ?? []).filter((a) => a !== trimmed);
@@ -1641,6 +1728,7 @@ export default function App() {
         ...prev,
         customAccounts: nextCustom,
         accountTypes: nextTypes,
+        accountNumbers: nextNumbers,
         closedAccounts: nextClosed,
       };
     }, `Add account "${trimmed}"`);
@@ -1650,7 +1738,12 @@ export default function App() {
 
   const handleUpdateAccount = (
     oldName: string,
-    updates: { name: string; type: AccountType | null; closed: boolean }
+    updates: {
+      name: string;
+      type: AccountType | null;
+      closed: boolean;
+      accountNumber?: string | null;
+    }
   ) => {
     const trimmed = updates.name.trim();
     if (!trimmed) return;
@@ -1685,6 +1778,19 @@ export default function App() {
           delete nextTypes[trimmed];
         }
 
+        const nextNumbers: Record<string, string> = { ...(prev.accountNumbers ?? {}) };
+        if (isRenaming) {
+          delete nextNumbers[oldName];
+        }
+        if (updates.accountNumber !== undefined) {
+          const trimmedNumber = updates.accountNumber?.trim() || '';
+          if (trimmedNumber) {
+            nextNumbers[trimmed] = trimmedNumber;
+          } else {
+            delete nextNumbers[trimmed];
+          }
+        }
+
         const closedSet = new Set(prev.closedAccounts ?? []);
         if (isRenaming) closedSet.delete(oldName);
         if (updates.closed) {
@@ -1698,6 +1804,7 @@ export default function App() {
           transactions: nextTxs,
           customAccounts: nextCustom,
           accountTypes: nextTypes,
+          accountNumbers: nextNumbers,
           closedAccounts: Array.from(closedSet),
         };
       },
@@ -1730,11 +1837,14 @@ export default function App() {
       const nextClosed = (prev.closedAccounts ?? []).filter((a) => a !== account);
       const nextTypes: Record<string, AccountType> = { ...(prev.accountTypes ?? {}) };
       delete nextTypes[account];
+      const nextNumbers: Record<string, string> = { ...(prev.accountNumbers ?? {}) };
+      delete nextNumbers[account];
       return {
         ...prev,
         customAccounts: nextCustom,
         closedAccounts: nextClosed,
         accountTypes: nextTypes,
+        accountNumbers: nextNumbers,
       };
     }, `Delete account "${account}"`);
 
@@ -2009,7 +2119,7 @@ export default function App() {
             onGetStarted={() => enterFireWorkspace(createEmptyFireDocument(ledger.currency || 'CAD'))}
             onStartWithChecklist={() => {
               enterFireWorkspace(createEmptyFireDocument(ledger.currency || 'CAD'));
-              setFireTab('checklist');
+              setFireChecklistModalOpen(true);
             }}
             onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
             onLoadFromFile={() => handleRequestLoadFireWithConfirm(closeFireDataFileModal)}
@@ -2023,10 +2133,6 @@ export default function App() {
               collapsed={sidebarCollapsed}
               onToggleCollapse={handleToggleSidebarCollapsed}
               portfolioAssetCount={fireDoc.portfolio.assets.length}
-              checklistProgress={{
-                completed: fireChecklistSummary.completedCount,
-                total: fireChecklistSummary.totalCount,
-              }}
               todoByTab={firePageTodos.byNavTab}
               undoCount={fireUndoStack.length}
               lastUndoLabel={lastFireUndoLabel}
@@ -2062,7 +2168,13 @@ export default function App() {
                 onTogglePrivacyMode={togglePrivacyMode}
               />
 
-              <main className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-5 py-3.5 pb-20 lg:pb-6 space-y-3.5">
+              <main
+                className={`flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-5 py-3.5 pb-20 lg:pb-6 space-y-3.5 ${
+                  !fireDoc.setupChecklist?.buttonHidden && checklistButtonPosition === 'top-right'
+                    ? 'lg:pr-16'
+                    : ''
+                }`}
+              >
                 {fireStorageError && (
                   <div
                     role="alert"
@@ -2089,7 +2201,6 @@ export default function App() {
                     onUpdateAssumptions={handleUpdateFireAssumptions}
                     onUpdateModelingSettings={handleUpdateFireModelingSettings}
                     onUpdateIncomeWorksheet={handleUpdateFireIncomeWorksheet}
-                    onUpdateLifeEvents={handleUpdateFireLifeEvents}
                     onUpdateYearOverride={handleUpdateFireYearOverride}
                     onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
                     onGoToPortfolio={(subTab) => {
@@ -2109,8 +2220,9 @@ export default function App() {
                       completed: fireChecklistSummary.completedCount,
                       total: fireChecklistSummary.totalCount,
                       isCoreComplete: fireChecklistSummary.isCoreComplete,
+                      summaryText: fireChecklistSummary.useCaseMeta.bannerSummary,
                     }}
-                    onOpenChecklist={() => setFireTab('checklist')}
+                    onOpenChecklist={() => setFireChecklistModalOpen(true)}
                     onDismissChecklistBanner={handleDismissFireChecklistBanner}
                     todoTargets={firePageTodos.targets}
                     onNavigateTodoTarget={(target) => {
@@ -2121,20 +2233,6 @@ export default function App() {
                     }}
                     subTab={fireProjectionSubTab}
                     onSelectSubTab={setFireProjectionSubTab}
-                  />
-                )}
-
-                {fireTab === 'checklist' && (
-                  <FireChecklistView
-                    fireDoc={fireDoc}
-                    summary={fireChecklistSummary}
-                    hasCashflowTransactions={ledger.transactions.length > 0}
-                    onToggleItem={handleToggleFireChecklistItem}
-                    onResetManualChecks={handleResetFireChecklistChecks}
-                    onNavigateDestination={handleNavigateFireChecklistDestination}
-                    onOpenCashflowImport={() => setFireSpreadsheetModalOpen(true)}
-                    onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
-                    onGoToProjection={() => setFireTab('projection')}
                   />
                 )}
 
@@ -2205,6 +2303,11 @@ export default function App() {
                     onSelectSubTab={setFireSettingsSubTab}
                     isDark={isDark}
                     onSetDarkMode={handleSetDarkMode}
+                    checklistButtonHidden={Boolean(fireDoc.setupChecklist?.buttonHidden)}
+                    onSetChecklistButtonHidden={handleSetChecklistButtonHidden}
+                    checklistButtonPosition={checklistButtonPosition}
+                    onSetChecklistButtonPosition={handleSetChecklistButtonPosition}
+                    onOpenChecklist={() => setFireChecklistModalOpen(true)}
                     browserSavedAt={fireBrowserSavedAt}
                     isFileBusy={fireIsFileBusy}
                     onRequestClearBrowserStorage={() => setFireConfirmClearStorageOpen(true)}
@@ -2226,6 +2329,126 @@ export default function App() {
                 todoByTab={firePageTodos.byNavTab}
               />
             </div>
+
+            {/* Floating Setup Checklist Button (Customizable Corner - Subtle & Compact) */}
+            {!fireDoc.setupChecklist?.buttonHidden && (
+              <div className={`fixed ${checklistButtonPosClass} z-40 group transition-[top,right,bottom,left] duration-200`}>
+                <button
+                  type="button"
+                  onClick={() => setFireChecklistModalOpen(true)}
+                  aria-label={`Open Setup Checklist (${fireChecklistSummary.completedCount} of ${fireChecklistSummary.totalCount} complete)`}
+                  title={`Setup Checklist · ${fireChecklistSummary.useCaseMeta.shortLabel} (${fireChecklistSummary.completedCount}/${fireChecklistSummary.totalCount})`}
+                  className="relative w-10 h-10 rounded-full bg-amber-100/95 hover:bg-amber-200/95 dark:bg-amber-950/75 dark:hover:bg-amber-900/75 text-amber-800 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/65 shadow-sm flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer"
+                >
+                  <ClipboardCheck className="w-4 h-4" />
+                  <span
+                    className={`absolute -bottom-1 -left-1 px-1 py-[1px] rounded-full text-[9px] font-mono tabular-nums font-semibold leading-none border ${
+                      fireChecklistSummary.completedCount === fireChecklistSummary.totalCount
+                        ? 'bg-emerald-600 text-white border-white dark:border-[#0D1114]'
+                        : 'bg-amber-50 dark:bg-[#1B2329] text-amber-900 dark:text-amber-200 border-amber-300/90 dark:border-amber-700/80'
+                    }`}
+                  >
+                    {fireChecklistSummary.completedCount}/{fireChecklistSummary.totalCount}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSetChecklistButtonHidden(true, true)}
+                  aria-label="Hide Setup Checklist button"
+                  title="Hide button (restore in Settings → Display)"
+                  className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
+                >
+                  <X className="w-2.5 h-2.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Clear Restore Notice When Floating Button Is Hidden */}
+            {fireDoc.setupChecklist?.buttonHidden && checklistHiddenNoticeOpen && (
+              <div
+                role="status"
+                aria-live="polite"
+                className={`fixed ${checklistButtonPosClass} z-40 w-[290px] max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#161D22] border border-amber-200 dark:border-amber-800/70 rounded-2xl shadow-lg p-3.5 space-y-2.5`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Setup Checklist button hidden
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                      To bring it back anytime, go to{' '}
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        Settings → Display → Setup Checklist Button
+                      </span>{' '}
+                      and switch it to <span className="font-medium text-slate-800 dark:text-slate-200">Shown</span>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setChecklistHiddenNoticeOpen(false)}
+                    aria-label="Dismiss notice"
+                    className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleSetChecklistButtonHidden(false)}
+                    className="min-h-[28px] px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300/80 dark:border-amber-700/70 text-amber-900 dark:text-amber-200 text-[11px] font-medium transition-colors cursor-pointer"
+                  >
+                    Undo Hide
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChecklistHiddenNoticeOpen(false);
+                      setFireSettingsSubTab('display');
+                      setFireTab('settings');
+                    }}
+                    className="min-h-[28px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer"
+                  >
+                    Open Settings
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChecklistHiddenNoticeOpen(false)}
+                    className="min-h-[28px] px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 text-[11px] font-medium transition-colors ml-auto cursor-pointer"
+                  >
+                    Got it
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <FireChecklistModal
+              open={fireChecklistModalOpen}
+              fireDoc={fireDoc}
+              summary={fireChecklistSummary}
+              hasCashflowTransactions={ledger.transactions.length > 0}
+              isButtonHidden={Boolean(fireDoc.setupChecklist?.buttonHidden)}
+              buttonPosition={checklistButtonPosition}
+              onClose={() => setFireChecklistModalOpen(false)}
+              onToggleButtonHidden={(hidden) => handleSetChecklistButtonHidden(hidden, false)}
+              onChangeButtonPosition={handleSetChecklistButtonPosition}
+              onSelectUseCase={handleSelectChecklistUseCase}
+              onToggleItem={handleToggleFireChecklistItem}
+              onResetManualChecks={handleResetFireChecklistChecks}
+              onNavigateDestination={handleNavigateFireChecklistDestination}
+              onOpenCashflowImport={() => {
+                setFireChecklistModalOpen(false);
+                setFireSpreadsheetModalOpen(true);
+              }}
+              onLoadSamplePortfolio={() => {
+                handleLoadSampleFirePortfolio();
+                setFireChecklistModalOpen(false);
+              }}
+              onGoToProjection={() => {
+                setFireChecklistModalOpen(false);
+                setFireTab('projection');
+              }}
+            />
 
             <FireSpreadsheetImportModal
               open={fireSpreadsheetModalOpen}
@@ -2427,6 +2650,7 @@ export default function App() {
                   allAccounts={ledgerAccounts}
                   closedAccounts={closedAccountsList}
                   accountTypes={accountTypesMap}
+                  accountNumbers={accountNumbersMap}
                   currency={ledger.currency}
                   ledger={ledger}
                   browserSavedAt={browserSavedAt}

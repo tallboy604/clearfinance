@@ -4,6 +4,8 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Eye,
+  EyeOff,
   Info,
   Pencil,
   RotateCcw,
@@ -13,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { AccountType, DrillDownContext, Transaction } from '../types/finance';
-import { ACCOUNT_TYPE_OPTIONS, getAccountTypeLabel } from '../utils/defaults';
+import { ACCOUNT_TYPE_OPTIONS, getAccountTypeLabel, maskAccountNumber } from '../utils/defaults';
 import { AccountTypeIcon } from './AccountTypeIcon';
 
 interface AccountTypeSelectProps {
@@ -139,10 +141,21 @@ interface AccountsSettingsPanelProps {
   transactions: Transaction[];
   closedAccounts: string[];
   accountTypes: Record<string, AccountType>;
-  onAddAccount?: (name: string, type: AccountType | null, closed?: boolean) => void;
+  accountNumbers?: Record<string, string>;
+  onAddAccount?: (
+    name: string,
+    type: AccountType | null,
+    closed?: boolean,
+    accountNumber?: string | null
+  ) => void;
   onUpdateAccount?: (
     oldName: string,
-    updates: { name: string; type: AccountType | null; closed: boolean }
+    updates: {
+      name: string;
+      type: AccountType | null;
+      closed: boolean;
+      accountNumber?: string | null;
+    }
   ) => void;
   onDeleteAccount?: (account: string) => void;
   onRenameAccount: (oldName: string, newName: string) => void;
@@ -158,6 +171,7 @@ export function AccountsSettingsPanel({
   transactions,
   closedAccounts,
   accountTypes,
+  accountNumbers = {},
   onAddAccount,
   onUpdateAccount,
   onDeleteAccount,
@@ -182,17 +196,34 @@ export function AccountsSettingsPanel({
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<AccountType | ''>('');
   const [newClosed, setNewClosed] = useState(false);
+  const [newAccountNumber, setNewAccountNumber] = useState('');
+  const [showNewAccountNumber, setShowNewAccountNumber] = useState(false);
 
   // Edit Account Modal state
   const [editingAccount, setEditingAccount] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState<AccountType | ''>('');
   const [editClosed, setEditClosed] = useState(false);
+  const [editAccountNumber, setEditAccountNumber] = useState('');
+  const [showEditAccountNumber, setShowEditAccountNumber] = useState(false);
+
+  // Revealed account numbers (default all masked to last 4 digits)
+  const [revealedAccountNumbers, setRevealedAccountNumbers] = useState<Set<string>>(() => new Set());
+  const toggleRevealAccountNumber = (account: string) => {
+    setRevealedAccountNumbers((prev) => {
+      const next = new Set(prev);
+      if (next.has(account)) next.delete(account);
+      else next.add(account);
+      return next;
+    });
+  };
 
   const closeAddModal = () => {
     setNewName('');
     setNewType('');
     setNewClosed(false);
+    setNewAccountNumber('');
+    setShowNewAccountNumber(false);
     onCloseAddModal?.();
   };
 
@@ -201,6 +232,8 @@ export function AccountsSettingsPanel({
     setEditName(account);
     setEditType(accountTypes[account] ?? '');
     setEditClosed(closedAccounts.includes(account));
+    setEditAccountNumber(accountNumbers[account] ?? '');
+    setShowEditAccountNumber(false);
   };
 
   const closeEditModal = () => {
@@ -208,6 +241,8 @@ export function AccountsSettingsPanel({
     setEditName('');
     setEditType('');
     setEditClosed(false);
+    setEditAccountNumber('');
+    setShowEditAccountNumber(false);
   };
 
   useEffect(() => {
@@ -215,6 +250,8 @@ export function AccountsSettingsPanel({
     setNewName('');
     setNewType('');
     setNewClosed(false);
+    setNewAccountNumber('');
+    setShowNewAccountNumber(false);
   }, [isAddModalOpen]);
 
   useEffect(() => {
@@ -224,6 +261,8 @@ export function AccountsSettingsPanel({
         setNewName('');
         setNewType('');
         setNewClosed(false);
+        setNewAccountNumber('');
+        setShowNewAccountNumber(false);
         onCloseAddModal?.();
       }
     };
@@ -352,7 +391,8 @@ export function AccountsSettingsPanel({
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNameTrimmed || newNameExists) return;
-    onAddAccount?.(newNameTrimmed, newType ? (newType as AccountType) : null, newClosed);
+    const trimmedNumber = newAccountNumber.trim() || null;
+    onAddAccount?.(newNameTrimmed, newType ? (newType as AccountType) : null, newClosed, trimmedNumber);
     closeAddModal();
   };
 
@@ -360,12 +400,14 @@ export function AccountsSettingsPanel({
     e.preventDefault();
     if (!editingAccount || !editNameTrimmed) return;
     const nextType = editType ? (editType as AccountType) : null;
+    const trimmedNumber = editAccountNumber.trim() || null;
 
     if (onUpdateAccount) {
       onUpdateAccount(editingAccount, {
         name: editNameTrimmed,
         type: nextType,
         closed: editClosed,
+        accountNumber: trimmedNumber,
       });
     } else {
       const isRenaming = editNameTrimmed !== editingAccount;
@@ -559,6 +601,42 @@ export function AccountsSettingsPanel({
                       </span>
                     </>
                   )}
+                  {accountNumbers[account] && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400">
+                        <span>
+                          {revealedAccountNumbers.has(account)
+                            ? accountNumbers[account]
+                            : maskAccountNumber(accountNumbers[account])}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleRevealAccountNumber(account);
+                          }}
+                          aria-label={
+                            revealedAccountNumbers.has(account)
+                              ? `Hide account number for ${account}`
+                              : `Show account number for ${account}`
+                          }
+                          title={
+                            revealedAccountNumbers.has(account)
+                              ? 'Mask account number'
+                              : 'Show full account number'
+                          }
+                          className="inline-flex items-center justify-center p-0.5 rounded hover:bg-slate-200/70 dark:hover:bg-slate-700/70 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors cursor-pointer"
+                        >
+                          {revealedAccountNumbers.has(account) ? (
+                            <EyeOff className="w-3 h-3" />
+                          ) : (
+                            <Eye className="w-3 h-3" />
+                          )}
+                        </button>
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -722,6 +800,47 @@ export function AccountsSettingsPanel({
                   onChange={setNewType}
                   ariaLabel="New Account Type"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-account-number"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Account Number <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="new-account-number"
+                    type={showNewAccountNumber ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={newAccountNumber}
+                    onChange={(e) => setNewAccountNumber(e.target.value)}
+                    placeholder="e.g., 1234-5678-9012"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                  {newAccountNumber && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewAccountNumber((v) => !v)}
+                      aria-label={
+                        showNewAccountNumber ? 'Mask account number' : 'Show account number'
+                      }
+                      title={showNewAccountNumber ? 'Mask account number' : 'Show account number'}
+                      className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      {showNewAccountNumber ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  Stored locally. Only the last 4 digits are shown by default.
+                </p>
               </div>
 
               <div>
@@ -890,6 +1009,47 @@ export function AccountsSettingsPanel({
                   onChange={setEditType}
                   ariaLabel="Edit Account Type"
                 />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-account-number"
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Account Number <span className="font-normal text-slate-400">(optional)</span>
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="edit-account-number"
+                    type={showEditAccountNumber ? 'text' : 'password'}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={editAccountNumber}
+                    onChange={(e) => setEditAccountNumber(e.target.value)}
+                    placeholder="e.g., 1234-5678-9012"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                  {editAccountNumber && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEditAccountNumber((v) => !v)}
+                      aria-label={
+                        showEditAccountNumber ? 'Mask account number' : 'Show account number'
+                      }
+                      title={showEditAccountNumber ? 'Mask account number' : 'Show account number'}
+                      className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      {showEditAccountNumber ? (
+                        <EyeOff className="w-3.5 h-3.5" />
+                      ) : (
+                        <Eye className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  )}
+                </div>
+                <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  Stored locally. Only the last 4 digits are shown by default.
+                </p>
               </div>
 
               <div>

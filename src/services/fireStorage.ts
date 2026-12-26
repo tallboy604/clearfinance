@@ -233,6 +233,9 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
           ...(typeof a.linkedCashflowAccount === 'string'
             ? { linkedCashflowAccount: a.linkedCashflowAccount }
             : {}),
+          ...(typeof a.accountNumber === 'string' && a.accountNumber.trim()
+            ? { accountNumber: a.accountNumber.trim() }
+            : {}),
           ...(normalizeIsoDateOrNull(a.activeFrom)
             ? { activeFrom: normalizeIsoDateOrNull(a.activeFrom) }
             : {}),
@@ -242,27 +245,8 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
         }))
     : [];
 
-  const lifeEvents: FireLifeEvent[] = Array.isArray(obj.lifeEvents)
-    ? obj.lifeEvents
-        .filter((e): e is FireLifeEvent => Boolean(e && typeof e === 'object' && e.name))
-        .map((e) => ({
-          id: typeof e.id === 'string' && e.id ? e.id : generateId('evt'),
-          name: String(e.name).trim(),
-          type:
-            e.type === 'income' ||
-            e.type === 'expense' ||
-            e.type === 'contribution' ||
-            e.type === 'withdrawal'
-              ? e.type
-              : 'income',
-          amount: typeof e.amount === 'number' && Number.isFinite(e.amount) ? e.amount : 0,
-          startAge:
-            typeof e.startAge === 'number' && Number.isFinite(e.startAge) ? e.startAge : 65,
-          endAge:
-            typeof e.endAge === 'number' && Number.isFinite(e.endAge) ? e.endAge : null,
-          inflationIndexed: typeof e.inflationIndexed === 'boolean' ? e.inflationIndexed : true,
-        }))
-    : [];
+  // Legacy custom lifeEvents have no UI and are replaced by Income/Expense worksheets.
+  const lifeEvents: FireLifeEvent[] = [];
 
   const yearOverrides: Record<number, FireYearOverride> = {};
   if (obj.yearOverrides && typeof obj.yearOverrides === 'object') {
@@ -333,6 +317,14 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               typeof item.startingYear === 'number' && Number.isFinite(item.startingYear)
                 ? Math.round(item.startingYear)
                 : new Date().getFullYear() + 1,
+            ...(typeof item.occurrences === 'number' &&
+            Number.isFinite(item.occurrences) &&
+            item.occurrences >= 1
+              ? { occurrences: Math.round(item.occurrences) }
+              : {}),
+            ...(typeof item.endYear === 'number' && Number.isFinite(item.endYear)
+              ? { endYear: Math.round(item.endYear) }
+              : {}),
             ...(typeof item.notes === 'string' && item.notes.trim()
               ? { notes: item.notes.trim() }
               : {}),
@@ -404,6 +396,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               typeof item.annualGrowthPct === 'number' && Number.isFinite(item.annualGrowthPct)
                 ? Math.min(50, Math.max(-20, item.annualGrowthPct))
                 : 0,
+            inflationIndexed: item.inflationIndexed !== false,
             startYear:
               typeof item.startYear === 'number' && Number.isFinite(item.startYear)
                 ? Math.min(2200, Math.max(1950, Math.round(item.startYear)))
@@ -432,6 +425,9 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
                 typeof p.cppStartAge === 'number' && Number.isFinite(p.cppStartAge)
                   ? Math.min(90, Math.max(50, Math.round(p.cppStartAge)))
                   : 65,
+              ...(typeof p.cppNotes === 'string' && p.cppNotes.trim()
+                ? { cppNotes: p.cppNotes.trim() }
+                : {}),
               oasAnnualAmount:
                 typeof p.oasAnnualAmount === 'number' && Number.isFinite(p.oasAnnualAmount)
                   ? Math.max(0, p.oasAnnualAmount)
@@ -440,6 +436,9 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
                 typeof p.oasStartAge === 'number' && Number.isFinite(p.oasStartAge)
                   ? Math.min(90, Math.max(55, Math.round(p.oasStartAge)))
                   : 65,
+              ...(typeof p.oasNotes === 'string' && p.oasNotes.trim()
+                ? { oasNotes: p.oasNotes.trim() }
+                : {}),
             }))
         : defaultIncomeWorksheet.pensions,
     customPensions: Array.isArray(rawIncomeWorksheet?.customPensions)
@@ -770,6 +769,22 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
           : {}),
         ...(typeof rawChecklist.bannerDismissed === 'boolean'
           ? { bannerDismissed: rawChecklist.bannerDismissed }
+          : {}),
+        ...(typeof rawChecklist.buttonHidden === 'boolean'
+          ? { buttonHidden: rawChecklist.buttonHidden }
+          : {}),
+        ...(rawChecklist.buttonPosition === 'top-right' ||
+        rawChecklist.buttonPosition === 'top-left' ||
+        rawChecklist.buttonPosition === 'bottom-right' ||
+        rawChecklist.buttonPosition === 'bottom-left'
+          ? { buttonPosition: rawChecklist.buttonPosition }
+          : {}),
+        ...(rawChecklist.useCase === 'portfolio' ||
+        rawChecklist.useCase === 'full_planning' ||
+        rawChecklist.useCase === 'quick_planning' ||
+        rawChecklist.useCase === 'portfolio_full' ||
+        rawChecklist.useCase === 'portfolio_quick'
+          ? { useCase: rawChecklist.useCase }
           : {}),
       }
     : undefined;

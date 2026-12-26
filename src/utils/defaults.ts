@@ -313,6 +313,7 @@ export function createEmptyLedger(currency = 'CAD'): LedgerDocument {
     transactions: [],
     closedAccounts: [],
     accountTypes: {},
+    accountNumbers: {},
     customAccounts: [],
     pageSize: DEFAULT_TRANSACTIONS_PAGE_SIZE,
     ignoredDuplicatePairs: [],
@@ -425,4 +426,22 @@ export function generateId(prefix = 'id'): string {
     return `${prefix}_${crypto.randomUUID().slice(0, 12)}`;
   }
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/**
+ * Masks an account number so only the last 4 alphanumeric characters (digits/letters)
+ * remain visible by default. Separators like spaces or dashes are not counted toward the 4.
+ */
+export function maskAccountNumber(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  const alnumChars: string[] = [];
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (/[a-zA-Z0-9]/.test(trimmed[i])) {
+      alnumChars.push(trimmed[i]);
+    }
+  }
+  if (alnumChars.length === 0) return '••••';
+  const last4 = alnumChars.slice(-4).join('');
+  return `•••• ${last4}`;
 }

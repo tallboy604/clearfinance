@@ -325,30 +325,32 @@ export function FireProjectionDrillDownSheet({
           </div>
 
           {/* Events / Pensions Section */}
-          <div>
-            <div className="px-4 py-2 bg-slate-50/60 dark:bg-slate-900/30 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              <span>
-                {metric === 'income'
-                  ? 'Active Pensions (CPP / OAS) & Life Events'
-                  : 'Active Expense Life Events'}
-              </span>
-              <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
-                {fmt(displayEventsTotal)}
-              </span>
-            </div>
+          {(metric === 'income' || section.eventLines.length > 0) && (
+            <div>
+              <div className="px-4 py-2 bg-slate-50/60 dark:bg-slate-900/30 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>
+                  {metric === 'income'
+                    ? 'Active Pensions (CPP / OAS) & Life Events'
+                    : 'Active Expense Life Events'}
+                </span>
+                <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                  {fmt(displayEventsTotal)}
+                </span>
+              </div>
 
-            {section.eventLines.length === 0 ? (
-              <div className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
-                {metric === 'income'
-                  ? `No active pensions or income life events at age ${breakdown.age}.`
-                  : `No additional expense life events at age ${breakdown.age}.`}
-              </div>
-            ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                {section.eventLines.map((line) => renderLineRow(line))}
-              </div>
-            )}
-          </div>
+              {section.eventLines.length === 0 ? (
+                <div className="px-4 py-4 text-xs text-slate-500 dark:text-slate-400">
+                  {metric === 'income'
+                    ? `No active pensions or income life events at age ${breakdown.age}.`
+                    : `No additional expense life events at age ${breakdown.age}.`}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {section.eventLines.map((line) => renderLineRow(line))}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Tax Section */}
           {metric === 'expenses' && (

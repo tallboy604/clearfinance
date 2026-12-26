@@ -6,14 +6,13 @@ import {
   Check,
   Download,
   ExternalLink,
+  Gem,
   Landmark,
   LayoutDashboard,
   Pencil,
   Plus,
   ShieldCheck,
-  Sparkles,
   Trash2,
-  TrendingUp,
   User,
   X,
 } from 'lucide-react';
@@ -29,19 +28,15 @@ import {
 import { formatCurrency, generateId } from '../utils/defaults';
 import { createEmptyIncomeWorksheet } from '../utils/fireDefaults';
 import {
-  buildPensionLifeEventsFromWorksheet,
   calculateAgeFromBirthYear,
   ensureAdultPensions,
   getAdultPeople,
   summarizeIncomeWorksheet,
 } from '../utils/fireIncomeWorksheet';
-import { summarizePortfolio } from '../utils/firePortfolio';
-import { computeFireProjection, resolveProjectionInputs } from '../utils/fireProjection';
 import { downloadCsvRows } from '../utils/tabularExport';
 import { FireIncomeSubTab, FirePeopleAccountsSubTab } from '../utils/urlRouting';
 import { CppCalculatorModal } from './CppCalculatorModal';
 import { IncomeTimelineChart } from './IncomeTimelineChart';
-import { InvestmentGrowthChart } from './InvestmentGrowthChart';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { YearInput } from './YearInput';
 
@@ -49,8 +44,7 @@ const INCOME_SUBTABS: ReadonlyArray<SubpageTabItem<FireIncomeSubTab>> = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'employment', label: 'Employment', icon: Briefcase },
   { id: 'pensions', label: 'Pensions', icon: Landmark },
-  { id: 'windfalls', label: 'Windfalls', icon: Sparkles },
-  { id: 'investment', label: 'Investment', icon: TrendingUp },
+  { id: 'windfalls', label: 'Windfalls', icon: Gem },
 ];
 
 interface FireIncomeWorksheetViewProps {
@@ -73,7 +67,7 @@ export function FireIncomeWorksheetView({
   onApplyToProjection,
   onGoToPeopleAccounts,
 }: FireIncomeWorksheetViewProps) {
-  const { currency, assumptions, lifeEvents } = fireDoc;
+  const { currency, assumptions } = fireDoc;
   const currentYear = new Date().getFullYear();
 
   const worksheet: FireIncomeWorksheet = useMemo(
@@ -90,36 +84,6 @@ export function FireIncomeWorksheetView({
 
   const adults = useMemo(() => getAdultPeople(worksheet.people), [worksheet.people]);
   const alignedPensions = useMemo(() => ensureAdultPensions(worksheet), [worksheet]);
-
-  const currentPortfolioBalance = useMemo(() => {
-    if (assumptions.startingPortfolioOverride !== null) {
-      return Math.max(0, assumptions.startingPortfolioOverride);
-    }
-    return Math.max(0, summarizePortfolio(fireDoc.portfolio, worksheet.people).totalBalance);
-  }, [assumptions.startingPortfolioOverride, fireDoc.portfolio, worksheet.people]);
-
-  const investmentGrowthByYear = useMemo(() => {
-    const resolved = resolveProjectionInputs(fireDoc, currentYear);
-    const effectiveStart =
-      resolved.effectiveAssumptions.startingPortfolioOverride !== null
-        ? resolved.effectiveAssumptions.startingPortfolioOverride
-        : currentPortfolioBalance;
-    const projection = computeFireProjection(
-      resolved.effectiveAssumptions,
-      effectiveStart,
-      resolved.effectiveLifeEvents,
-      fireDoc.yearOverrides ?? {},
-      currentYear,
-      resolved.employmentStreams,
-      resolved.sources.spouseBirthYear,
-      resolved.expenseConfig
-    );
-    const map: Record<number, number> = {};
-    for (const row of projection.rows) {
-      map[row.year] = Math.max(0, row.investmentGrowthReal);
-    }
-    return map;
-  }, [currentPortfolioBalance, currentYear, fireDoc]);
 
   const fmt = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
 
@@ -161,6 +125,7 @@ export function FireIncomeWorksheetView({
   const [draftEmpPersonId, setDraftEmpPersonId] = useState<string>('');
   const [draftEmpAmount, setDraftEmpAmount] = useState('');
   const [draftEmpGrowth, setDraftEmpGrowth] = useState('');
+  const [draftEmpInflationIndexed, setDraftEmpInflationIndexed] = useState(true);
   const [draftEmpStartYear, setDraftEmpStartYear] = useState<number | null>(null);
   const [draftEmpEndYear, setDraftEmpEndYear] = useState<number | null>(null);
   const [draftEmpNotes, setDraftEmpNotes] = useState('');
@@ -172,6 +137,7 @@ export function FireIncomeWorksheetView({
   } | null>(null);
   const [draftGovAmount, setDraftGovAmount] = useState('');
   const [draftGovStartAge, setDraftGovStartAge] = useState('65');
+  const [draftGovNotes, setDraftGovNotes] = useState('');
 
   // Other / Custom Pension Modal State
   const [customPensionModalMode, setCustomPensionModalMode] = useState<'add' | 'edit' | null>(null);
@@ -268,30 +234,8 @@ export function FireIncomeWorksheetView({
       !worksheet.applyGrowthToPostRetirement ||
       Math.abs(assumptions.postRetirementReturnPct - worksheet.portfolioGrowthPct) < 0.05;
 
-    const expectedPensionEvents = buildPensionLifeEventsFromWorksheet(
-      worksheet,
-      assumptions.currentAge,
-      currentYear
-    );
-    const currentPensionEvents = lifeEvents.filter(
-      (ev) => ev.id.startsWith('evt_pension_') || ev.name === 'CPP & OAS Pension'
-    );
-    const pensionSumExpected = expectedPensionEvents.reduce((s, e) => s + e.amount, 0);
-    const pensionSumCurrent = currentPensionEvents.reduce((s, e) => s + e.amount, 0);
-    const pensionMatch =
-      Math.abs(pensionSumExpected - pensionSumCurrent) < 1 &&
-      (expectedPensionEvents.length === 0 ||
-        currentPensionEvents.every((ev) => ev.id.startsWith('evt_pension_')));
-
-    return (
-      ageMatch &&
-      incomeMatch &&
-      incomeGrowthMatch &&
-      growthMatch &&
-      postGrowthMatch &&
-      pensionMatch
-    );
-  }, [assumptions, currentYear, lifeEvents, summary, worksheet]);
+    return ageMatch && incomeMatch && incomeGrowthMatch && growthMatch && postGrowthMatch;
+  }, [assumptions, summary, worksheet]);
 
   // Employment Modal Handlers
   const openAddEmploymentModal = () => {
@@ -306,6 +250,7 @@ export function FireIncomeWorksheetView({
       String(worksheet.employmentItems.length === 0 ? Math.max(0, assumptions.annualIncome) : 0)
     );
     setDraftEmpGrowth(String(assumptions.incomeGrowthRatePct));
+    setDraftEmpInflationIndexed(true);
     setDraftEmpStartYear(null);
     setDraftEmpEndYear(null);
     setDraftEmpNotes('');
@@ -318,6 +263,7 @@ export function FireIncomeWorksheetView({
     setDraftEmpPersonId(item.personId ?? '');
     setDraftEmpAmount(String(item.annualAmount));
     setDraftEmpGrowth(String(item.annualGrowthPct));
+    setDraftEmpInflationIndexed(item.inflationIndexed !== false);
     setDraftEmpStartYear(item.startYear ?? null);
     setDraftEmpEndYear(item.endYear ?? null);
     setDraftEmpNotes(item.notes ?? '');
@@ -353,6 +299,7 @@ export function FireIncomeWorksheetView({
         personId: draftEmpPersonId || null,
         annualAmount,
         annualGrowthPct,
+        inflationIndexed: draftEmpInflationIndexed,
         startYear: normalizedStart,
         endYear: normalizedEnd,
         notes,
@@ -376,6 +323,7 @@ export function FireIncomeWorksheetView({
                   personId: draftEmpPersonId || null,
                   annualAmount,
                   annualGrowthPct,
+                  inflationIndexed: draftEmpInflationIndexed,
                   startYear: normalizedStart,
                   endYear: normalizedEnd,
                   notes,
@@ -422,9 +370,11 @@ export function FireIncomeWorksheetView({
     if (type === 'cpp') {
       setDraftGovAmount(String(plan.cppAnnualAmount));
       setDraftGovStartAge(String(plan.cppStartAge));
+      setDraftGovNotes(plan.cppNotes ?? '');
     } else {
       setDraftGovAmount(String(plan.oasAnnualAmount));
       setDraftGovStartAge(String(plan.oasStartAge));
+      setDraftGovNotes(plan.oasNotes ?? '');
     }
   };
 
@@ -432,17 +382,20 @@ export function FireIncomeWorksheetView({
     e.preventDefault();
     if (!editingGovPension) return;
     const amount = Math.max(0, Number(draftGovAmount) || 0);
+    const trimmedNotes = draftGovNotes.trim();
     if (editingGovPension.type === 'cpp') {
       const startAge = Math.min(85, Math.max(50, Math.round(Number(draftGovStartAge) || 65)));
       handleUpdatePension(editingGovPension.person.id, {
         cppAnnualAmount: amount,
         cppStartAge: startAge,
+        cppNotes: trimmedNotes || undefined,
       });
     } else {
       const startAge = Math.min(85, Math.max(55, Math.round(Number(draftGovStartAge) || 65)));
       handleUpdatePension(editingGovPension.person.id, {
         oasAnnualAmount: amount,
         oasStartAge: startAge,
+        oasNotes: trimmedNotes || undefined,
       });
     }
     setEditingGovPension(null);
@@ -635,19 +588,6 @@ export function FireIncomeWorksheetView({
     );
   };
 
-  // Investment growth handler
-  const handleUpdateGrowthPct = (val: number) => {
-    if (!Number.isFinite(val)) return;
-    const clamped = Math.min(50, Math.max(-20, Number(val)));
-    onUpdateWorksheet(
-      (prev) => ({
-        ...prev,
-        portfolioGrowthPct: clamped,
-      }),
-      'Update portfolio growth rate'
-    );
-  };
-
   const handleExportCsv = () => {
     const rows: Array<Array<string | number>> = [
       ['Section', 'Name / Label', 'Role / Earner', 'Detail 1', 'Detail 2', 'Annual / Rate'],
@@ -746,10 +686,6 @@ export function FireIncomeWorksheetView({
     downloadCsvRows(rows, 'clear-fire-income-worksheet.csv');
   };
 
-  const realReturnPct =
-    ((1 + worksheet.portfolioGrowthPct / 100) / (1 + assumptions.inflationRatePct / 100) - 1) *
-    100;
-
   const incomeTabs = useMemo<ReadonlyArray<SubpageTabItem<FireIncomeSubTab>>>(() => {
     const needsEmployment = worksheet.employmentItems.length === 0;
     const hasGovPensions = worksheet.pensions.some(
@@ -776,7 +712,7 @@ export function FireIncomeWorksheetView({
             Income Worksheet
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Define employment growth, retirement pensions, and average annual portfolio growth.
+            Model employment income, government and workplace pensions, and one-time windfalls.
           </p>
         </div>
 
@@ -824,15 +760,6 @@ export function FireIncomeWorksheetView({
             worksheet={worksheet}
             currentAge={Math.max(1, Math.round(assumptions.currentAge))}
             inflationRatePct={assumptions.inflationRatePct}
-            fullHorizonYears={Math.max(
-              1,
-              Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
-            )}
-            currency={currency}
-          />
-          <InvestmentGrowthChart
-            investmentGrowthByYear={investmentGrowthByYear}
-            currentAge={Math.max(1, Math.round(assumptions.currentAge))}
             fullHorizonYears={Math.max(
               1,
               Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
@@ -975,6 +902,12 @@ export function FireIncomeWorksheetView({
                               <span>
                                 Growth: {item.annualGrowthPct >= 0 ? '+' : ''}
                                 {item.annualGrowthPct.toFixed(1)}%/yr
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-sans">
+                                {item.inflationIndexed !== false
+                                  ? 'Inflation-indexed'
+                                  : 'Fixed nominal'}
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{rangeLabel}</span>
@@ -1205,6 +1138,11 @@ export function FireIncomeWorksheetView({
                               <span>Early retiree calculator</span>
                             </button>
                           </div>
+                          {plan.cppNotes && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {plan.cppNotes}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1264,6 +1202,11 @@ export function FireIncomeWorksheetView({
                               <ExternalLink className="w-3 h-3 shrink-0" />
                             </a>
                           </div>
+                          {plan.oasNotes && (
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {plan.oasNotes}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1435,7 +1378,7 @@ export function FireIncomeWorksheetView({
             {sortedWindfallItems.length === 0 ? (
               <div className="p-8 text-center space-y-3">
                 <div className="w-11 h-11 rounded-2xl bg-slate-100 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto">
-                  <Sparkles className="w-5 h-5" />
+                  <Gem className="w-5 h-5" />
                 </div>
                 <div className="space-y-1 max-w-md mx-auto">
                   <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
@@ -1479,7 +1422,7 @@ export function FireIncomeWorksheetView({
                         <div className="flex items-start gap-3 min-w-0 flex-1">
                           <div className="min-w-0 flex-1 space-y-0.5">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <Sparkles className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                              <Gem className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
                               <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                                 {item.name}
                               </span>
@@ -1572,128 +1515,6 @@ export function FireIncomeWorksheetView({
         </div>
       )}
 
-      {/* TAB 4: INVESTMENT */}
-      {subTab === 'investment' && (
-        <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div>
-              <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
-                Average Annual Portfolio Growth
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Set your expected nominal compound annual return before inflation.
-              </p>
-            </div>
-            <div className="flex flex-wrap sm:flex-nowrap items-baseline gap-x-3 gap-y-0.5 sm:text-right">
-              <span className="font-mono tabular-nums text-2xl font-bold text-blue-600 dark:text-blue-400 whitespace-nowrap">
-                {worksheet.portfolioGrowthPct.toFixed(1)}% / yr
-              </span>
-              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Real {realReturnPct >= 0 ? '+' : ''}
-                {realReturnPct.toFixed(2)}% / yr
-                <span className="font-sans text-[11px] ml-1">
-                  (after {assumptions.inflationRatePct}% infl.)
-                </span>
-              </span>
-            </div>
-          </div>
-
-          <div className="max-w-xs space-y-1.5">
-            <label
-              htmlFor="fire-income-growth-input"
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Annual Growth Rate (%)
-            </label>
-            <div className="relative">
-              <input
-                id="fire-income-growth-input"
-                type="number"
-                min={-20}
-                max={50}
-                step={0.1}
-                value={worksheet.portfolioGrowthPct}
-                onChange={(e) => handleUpdateGrowthPct(Number(e.target.value))}
-                className="w-full min-h-[40px] bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-3 pr-8 py-2 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
-              />
-              <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-400 pointer-events-none">
-                %
-              </span>
-            </div>
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={Boolean(worksheet.applyGrowthToPostRetirement)}
-              onChange={(e) =>
-                onUpdateWorksheet(
-                  (prev) => ({
-                    ...prev,
-                    applyGrowthToPostRetirement: e.target.checked,
-                  }),
-                  'Toggle post-retirement growth sync'
-                )
-              }
-              className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
-            />
-            <span>
-              Also use {worksheet.portfolioGrowthPct.toFixed(1)}% for Post-Retirement Return when applying to Horizon Projection (currently {assumptions.postRetirementReturnPct.toFixed(1)}%)
-            </span>
-          </label>
-
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                Projected Growth from Current Portfolio
-              </p>
-              <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums privacy-blur">
-                Base: {fmt(currentPortfolioBalance)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {[1, 5, 10, 25].map((years) => {
-                const compounded =
-                  currentPortfolioBalance * Math.pow(1 + worksheet.portfolioGrowthPct / 100, years);
-                const gain = compounded - currentPortfolioBalance;
-                return (
-                  <div
-                    key={years}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-[#11161A]/60 px-3 py-2.5 space-y-0.5"
-                  >
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {years} {years === 1 ? 'Year' : 'Years'}
-                    </p>
-                    <p
-                      className={`font-mono tabular-nums font-bold text-base sm:text-lg leading-tight privacy-blur ${
-                        years === 25
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-slate-900 dark:text-slate-100'
-                      }`}
-                    >
-                      {fmt(compounded)}
-                    </p>
-                    <p
-                      className={`text-[11px] font-mono tabular-nums leading-tight privacy-blur ${
-                        gain >= 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                      }`}
-                    >
-                      {gain >= 0 ? `+${fmt(gain)}` : fmt(gain)}
-                    </p>
-                  </div>
-                );
-              })}
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Nominal compound projection assuming no contributions or withdrawals.
-            </p>
-          </div>
-        </section>
-      )}
-
       {/* ADD / EDIT EMPLOYMENT STREAM MODAL */}
       {empModalMode && (
         <div
@@ -1705,20 +1526,22 @@ export function FireIncomeWorksheetView({
             if (e.target === e.currentTarget) closeEmpModal();
           }}
         >
-          <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+            <div className="px-3.5 sm:px-4 py-2.5 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
               <div className="min-w-0">
                 <h2
                   id="fire-emp-modal-title"
-                  className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                  className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate"
                 >
                   {empModalMode === 'add'
                     ? 'Add Employment Income Stream'
                     : 'Edit Employment Income Stream'}
                 </h2>
                 {empModalMode === 'edit' && editingEmp && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                    {fmt(editingEmp.annualAmount)}/yr · +{editingEmp.annualGrowthPct.toFixed(1)}%/yr
+                  <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                    {fmt(editingEmp.annualAmount)}/yr · {editingEmp.annualGrowthPct >= 0 ? '+' : ''}
+                    {editingEmp.annualGrowthPct.toFixed(1)}%/yr ·{' '}
+                    {editingEmp.inflationIndexed !== false ? 'Indexed' : 'Nominal'}
                   </p>
                 )}
               </div>
@@ -1726,7 +1549,7 @@ export function FireIncomeWorksheetView({
                 type="button"
                 onClick={closeEmpModal}
                 aria-label="Close modal"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1736,137 +1559,153 @@ export function FireIncomeWorksheetView({
               onSubmit={handleSaveEmploymentModal}
               className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Income Source Label
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={draftEmpLabel}
-                  onChange={(e) => setDraftEmpLabel(e.target.value)}
-                  placeholder="e.g., Primary Salary, Consulting"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-3 sm:p-4 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5">
+                <div className="grid grid-cols-12 gap-2">
+                  <div className="col-span-7 sm:col-span-8 min-w-0">
+                    <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Income Source Label
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={draftEmpLabel}
+                      onChange={(e) => setDraftEmpLabel(e.target.value)}
+                      placeholder="e.g., Primary Salary"
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+                  <div className="col-span-5 sm:col-span-4 min-w-0">
+                    <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Earner
+                    </label>
+                    <select
+                      aria-label="Employment income earner"
+                      value={draftEmpPersonId}
+                      onChange={(e) => setDraftEmpPersonId(e.target.value)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    >
+                      <option value="">Household</option>
+                      {adults.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name || (p.role === 'primary' ? 'Primary' : 'Spouse')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Earner
-                  </label>
-                  <select
-                    aria-label="Employment income earner"
-                    value={draftEmpPersonId}
-                    onChange={(e) => setDraftEmpPersonId(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  >
-                    <option value="">Household</option>
-                    {adults.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name || (p.role === 'primary' ? 'Primary Planner' : 'Spouse')}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Annual Amount ({currency})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required
+                      value={draftEmpAmount}
+                      onChange={(e) => setDraftEmpAmount(e.target.value)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Annual Growth (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={-20}
+                      max={50}
+                      step={0.1}
+                      value={draftEmpGrowth}
+                      onChange={(e) => setDraftEmpGrowth(e.target.value)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <div className="flex items-baseline justify-between gap-1 mb-0.5">
+                      <label className="text-[10.5px] font-medium text-slate-600 dark:text-slate-400">
+                        Start Year
+                      </label>
+                      {draftEmpStartYear != null && (
+                        <span className="text-[9.5px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                          {formatAgeTagForYear(draftEmpPersonId || null, draftEmpStartYear)}
+                        </span>
+                      )}
+                    </div>
+                    <YearInput
+                      value={draftEmpStartYear}
+                      min={1950}
+                      max={2150}
+                      allowEmpty
+                      defaultStepYear={currentYear}
+                      placeholder="Immediately"
+                      ariaLabel="Optional start year"
+                      onChange={(next) => setDraftEmpStartYear(next)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-baseline justify-between gap-1 mb-0.5">
+                      <label className="text-[10.5px] font-medium text-slate-600 dark:text-slate-400">
+                        End Year
+                      </label>
+                      {draftEmpEndYear != null && (
+                        <span className="text-[9.5px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                          {formatAgeTagForYear(draftEmpPersonId || null, draftEmpEndYear)}
+                        </span>
+                      )}
+                    </div>
+                    <YearInput
+                      value={draftEmpEndYear}
+                      min={1950}
+                      max={2150}
+                      allowEmpty
+                      defaultStepYear={currentYear + 10}
+                      placeholder="No end year"
+                      ariaLabel="Optional end year"
+                      onChange={(next) => setDraftEmpEndYear(next)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Annual Amount ({currency})
+                  <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                    Notes (Optional)
                   </label>
                   <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    required
-                    value={draftEmpAmount}
-                    onChange={(e) => setDraftEmpAmount(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    type="text"
+                    value={draftEmpNotes}
+                    onChange={(e) => setDraftEmpNotes(e.target.value)}
+                    placeholder="Optional note or bonus schedule"
+                    className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                   />
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Annual Growth (%)
+                <label className="inline-flex items-center gap-2 pt-0.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={draftEmpInflationIndexed}
+                    onChange={(e) => setDraftEmpInflationIndexed(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
+                  />
+                  <span>Inflation-indexed</span>
+                  <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+                    {draftEmpInflationIndexed
+                      ? '(growth is above inflation)'
+                      : '(fixed nominal growth)'}
+                  </span>
                 </label>
-                <input
-                  type="number"
-                  min={-20}
-                  max={50}
-                  step={0.1}
-                  value={draftEmpGrowth}
-                  onChange={(e) => setDraftEmpGrowth(e.target.value)}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Optional Start Year
-                  </label>
-                  <YearInput
-                    value={draftEmpStartYear}
-                    min={1950}
-                    max={2150}
-                    allowEmpty
-                    defaultStepYear={currentYear}
-                    placeholder="Immediately"
-                    ariaLabel="Optional start year"
-                    onChange={(next) => setDraftEmpStartYear(next)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
-                  {draftEmpStartYear != null && (
-                    <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1 text-right">
-                      {formatAgeTagForYear(draftEmpPersonId || null, draftEmpStartYear)} in{' '}
-                      {draftEmpStartYear}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Optional End Year
-                  </label>
-                  <YearInput
-                    value={draftEmpEndYear}
-                    min={1950}
-                    max={2150}
-                    allowEmpty
-                    defaultStepYear={currentYear + 10}
-                    placeholder="No end year"
-                    ariaLabel="Optional end year"
-                    onChange={(next) => setDraftEmpEndYear(next)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
-                  {draftEmpEndYear != null && (
-                    <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1 text-right">
-                      {formatAgeTagForYear(draftEmpPersonId || null, draftEmpEndYear)} in{' '}
-                      {draftEmpEndYear}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={draftEmpNotes}
-                  onChange={(e) => setDraftEmpNotes(e.target.value)}
-                  placeholder="Optional note or bonus schedule"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
-
-              </div>
-
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+              <div className="px-3.5 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
                 <div>
                   {empModalMode === 'edit' && editingEmp && (
                     <button
@@ -1876,7 +1715,7 @@ export function FireIncomeWorksheetView({
                         closeEmpModal();
                         handleDeleteEmployment(targetId);
                       }}
-                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
                       <span>Delete</span>
@@ -2032,6 +1871,19 @@ export function FireIncomeWorksheetView({
                   </a>
                 </div>
               )}
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                  Notes (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={draftGovNotes}
+                  onChange={(e) => setDraftGovNotes(e.target.value)}
+                  placeholder="Optional estimate source or adjustment note"
+                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
 
               </div>
 
@@ -2285,27 +2137,32 @@ export function FireIncomeWorksheetView({
             if (e.target === e.currentTarget) closeWindfallModal();
           }}
         >
-          <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="min-w-0">
-                <h2
-                  id="fire-windfall-modal-title"
-                  className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-                >
-                  {windfallModalMode === 'add' ? 'Add Windfall Income' : 'Edit Windfall Income'}
-                </h2>
-                {windfallModalMode === 'edit' && editingWindfall && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                    {fmt(editingWindfall.amount)} in {editingWindfall.year} (
-                    {formatAgeTagForYear(editingWindfall.personId, editingWindfall.year)})
-                  </p>
-                )}
+          <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-900/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <Gem className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <h2
+                    id="fire-windfall-modal-title"
+                    className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate"
+                  >
+                    {windfallModalMode === 'add' ? 'Add Windfall' : 'Edit Windfall'}
+                  </h2>
+                  {windfallModalMode === 'edit' && editingWindfall && (
+                    <p className="text-[10.5px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                      {fmt(editingWindfall.amount)} in {editingWindfall.year} (
+                      {formatAgeTagForYear(editingWindfall.personId, editingWindfall.year)})
+                    </p>
+                  )}
+                </div>
               </div>
               <button
                 type="button"
                 onClick={closeWindfallModal}
                 aria-label="Close modal"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2315,103 +2172,103 @@ export function FireIncomeWorksheetView({
               onSubmit={handleSaveWindfallModal}
               className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Name / Description
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={draftWfName}
-                  onChange={(e) => setDraftWfName(e.target.value)}
-                  placeholder="e.g. Inheritance, Home Sale, Stock Vesting"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-3.5 sm:p-4 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Recipient
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                    Name / Description
                   </label>
-                  <select
-                    aria-label="Windfall recipient"
-                    value={draftWfPersonId}
-                    onChange={(e) => setDraftWfPersonId(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  >
-                    <option value="">Household</option>
-                    {adults.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name || (p.role === 'primary' ? 'Primary Planner' : 'Spouse')}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Year
-                  </label>
-                  <YearInput
-                    value={draftWfYear}
-                    min={1950}
-                    max={2200}
-                    defaultStepYear={currentYear + 1}
-                    ariaLabel="Windfall year"
-                    onChange={(next) => setDraftWfYear(next ?? currentYear)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    value={draftWfName}
+                    onChange={(e) => setDraftWfName(e.target.value)}
+                    placeholder="e.g. Inheritance, Home Sale, Stock Vesting"
+                    className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                   />
-                  <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1 text-right">
-                    {formatAgeTagForYear(draftWfPersonId || null, draftWfYear)} in {draftWfYear}
-                  </p>
                 </div>
-              </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  One-Time Amount ({currency})
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <div className="col-span-2 sm:col-span-1">
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Recipient
+                    </label>
+                    <select
+                      aria-label="Windfall recipient"
+                      value={draftWfPersonId}
+                      onChange={(e) => setDraftWfPersonId(e.target.value)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    >
+                      <option value="">Household</option>
+                      {adults.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name || (p.role === 'primary' ? 'Primary Planner' : 'Spouse')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Year
+                    </label>
+                    <YearInput
+                      value={draftWfYear}
+                      min={1950}
+                      max={2200}
+                      defaultStepYear={currentYear + 1}
+                      ariaLabel="Windfall year"
+                      onChange={(next) => setDraftWfYear(next ?? currentYear)}
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                      Amount ({currency})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="any"
+                      required
+                      value={draftWfAmount}
+                      onChange={(e) => setDraftWfAmount(e.target.value)}
+                      placeholder="0"
+                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-right -mt-1">
+                  {formatAgeTagForYear(draftWfPersonId || null, draftWfYear)} in {draftWfYear}
+                </p>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                    Notes (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={draftWfNotes}
+                    onChange={(e) => setDraftWfNotes(e.target.value)}
+                    placeholder="Optional details or tax assumption"
+                    className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={draftWfInflationIndexed}
+                    onChange={(e) => setDraftWfInflationIndexed(e.target.checked)}
+                    className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
+                  />
+                  <span>Today&apos;s dollars (inflation-indexed)</span>
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  step="any"
-                  required
-                  value={draftWfAmount}
-                  onChange={(e) => setDraftWfAmount(e.target.value)}
-                  placeholder="0"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Notes (Optional)
-                </label>
-                <input
-                  type="text"
-                  value={draftWfNotes}
-                  onChange={(e) => setDraftWfNotes(e.target.value)}
-                  placeholder="Optional details or tax assumption"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
-
-              <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={draftWfInflationIndexed}
-                  onChange={(e) => setDraftWfInflationIndexed(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
-                />
-                <span>Entered in today&apos;s dollars (inflation-indexed)</span>
-              </label>
-
-              </div>
-
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+              <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
                 <div>
                   {windfallModalMode === 'edit' && editingWindfall && (
                     <button
@@ -2421,7 +2278,7 @@ export function FireIncomeWorksheetView({
                         closeWindfallModal();
                         handleDeleteWindfall(targetId);
                       }}
-                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[32px] px-2 py-1 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
                       <span>Delete</span>
@@ -2429,18 +2286,18 @@ export function FireIncomeWorksheetView({
                   )}
                 </div>
 
-                <div className="flex items-center justify-end gap-2 ml-auto">
+                <div className="flex items-center justify-end gap-1.5 ml-auto">
                   <button
                     type="button"
                     onClick={closeWindfallModal}
-                    className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                    className="min-h-[32px] px-3 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={!draftWfName.trim()}
-                    className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+                    className="min-h-[32px] px-3.5 py-1 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
                   >
                     {windfallModalMode === 'add' ? 'Add Windfall' : 'Save Windfall'}
                   </button>

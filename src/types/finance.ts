@@ -100,6 +100,7 @@ export interface LedgerDocument {
   transactions: Transaction[];
   closedAccounts?: string[];
   accountTypes?: Record<string, AccountType>;
+  accountNumbers?: Record<string, string>;
   customAccounts?: string[];
   darkMode?: boolean;
   pageSize?: number;

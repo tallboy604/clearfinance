@@ -4,7 +4,11 @@ import {
   FireLifeEvent,
   FireYearOverride,
 } from '../types/fire';
-import { summarizeExpenseWorksheet } from './fireExpenseWorksheet';
+import {
+  getPeriodicItemLastYear,
+  periodicItemOccursInYear,
+  summarizeExpenseWorksheet,
+} from './fireExpenseWorksheet';
 import {
   buildPensionLifeEventsFromWorksheet,
   buildWindfallLifeEventsFromWorksheet,
@@ -15,6 +19,7 @@ import {
 export interface EmploymentStreamInput {
   annualAmount: number;
   annualGrowthPct: number;
+  inflationIndexed?: boolean;
   startYear?: number | null;
   endYear?: number | null;
 }
@@ -25,6 +30,8 @@ export interface PeriodicExpenseInput {
   estimatedCost: number;
   frequencyYears: number;
   startingYear: number;
+  occurrences?: number | null;
+  endYear?: number | null;
 }
 
 export interface ExpenseScheduleInput {
@@ -66,7 +73,7 @@ export function resolveProjectionInputs(
   fireDoc: FireDocument,
   baseYear = new Date().getFullYear()
 ): ResolvedProjectionInputs {
-  const { assumptions, lifeEvents, incomeWorksheet, expenseWorksheet } = fireDoc;
+  const { assumptions, incomeWorksheet, expenseWorksheet } = fireDoc;
 
   const incomeSummary = incomeWorksheet
     ? summarizeIncomeWorksheet(incomeWorksheet, baseYear)
@@ -95,6 +102,7 @@ export function resolveProjectionInputs(
       ? incomeWorksheet!.employmentItems.map((item) => ({
           annualAmount: Math.max(0, item.annualAmount),
           annualGrowthPct: Number.isFinite(item.annualGrowthPct) ? item.annualGrowthPct : 0,
+          inflationIndexed: item.inflationIndexed !== false,
           startYear: item.startYear ?? null,
           endYear: item.endYear ?? null,
         }))
@@ -150,19 +158,7 @@ export function resolveProjectionInputs(
     ? buildWindfallLifeEventsFromWorksheet(incomeWorksheet, effectiveAge, baseYear)
     : [];
 
-  const customLifeEvents = lifeEvents.filter((ev) => {
-    if (ev.id.startsWith('evt_windfall_')) return false;
-    if (
-      pensionsFromWorksheet &&
-      (ev.id.startsWith('evt_pension_') || ev.name === 'CPP & OAS Pension')
-    ) {
-      return false;
-    }
-    return true;
-  });
-
   const effectiveLifeEvents = [
-    ...customLifeEvents,
     ...worksheetPensionEvents,
     ...worksheetWindfallEvents,
   ];
@@ -177,6 +173,16 @@ export function resolveProjectionInputs(
             estimatedCost: Math.max(0, item.estimatedCost || 0),
             frequencyYears: Math.max(1, Math.round(item.frequencyYears || 1)),
             startingYear: Math.round(item.startingYear || baseYear),
+            occurrences:
+              typeof item.occurrences === 'number' &&
+              Number.isFinite(item.occurrences) &&
+              item.occurrences >= 1
+                ? Math.round(item.occurrences)
+                : null,
+            endYear:
+              typeof item.endYear === 'number' && Number.isFinite(item.endYear)
+                ? Math.round(item.endYear)
+                : null,
           })),
         }
       : null;
@@ -347,8 +353,11 @@ function simulateHorizon(
         const stream = employmentStreams[s];
         if (stream.startYear != null && year < stream.startYear) continue;
         if (stream.endYear != null && year > stream.endYear) continue;
+        const indexed = stream.inflationIndexed !== false;
         baseIncomeNominal +=
-          stream.annualAmount * Math.pow(1 + stream.annualGrowthPct / 100, yearIndex);
+          stream.annualAmount *
+          Math.pow(1 + stream.annualGrowthPct / 100, yearIndex) *
+          (indexed ? inflationFactor : 1);
       }
     } else if (!isRetired) {
       baseIncomeNominal = assumptions.annualIncome * Math.pow(1 + incomeGrowth, yearIndex);
@@ -363,7 +372,7 @@ function simulateHorizon(
       let periodicNominal = 0;
       for (let p = 0; p < expenseConfig.periodicItems.length; p += 1) {
         const item = expenseConfig.periodicItems[p];
-        if (year >= item.startingYear && (year - item.startingYear) % item.frequencyYears === 0) {
+        if (periodicItemOccursInYear(item, year)) {
           periodicNominal += item.estimatedCost * inflationFactor;
         }
       }
@@ -888,12 +897,16 @@ export function buildProjectionYearBreakdown(
       const cost = Math.max(0, item.estimatedCost || 0);
       const freq = Math.max(1, Math.round(item.frequencyYears || 1));
       const firstYear = Math.round(item.startingYear || baseYear);
-      const occursThisYear = year >= firstYear && (year - firstYear) % freq === 0;
+      const lastYear = getPeriodicItemLastYear(item);
+      const occursThisYear = periodicItemOccursInYear(item, year);
       if (!occursThisYear) {
+        const isCompleted = lastYear !== null && year > lastYear;
         const nextYear =
           year < firstYear
             ? firstYear
             : year + (freq - ((year - firstYear) % freq));
+        const endsSuffix =
+          lastYear !== null ? ` until ${lastYear}` : '';
         expenseInactiveLines.push({
           id: item.id,
           label: item.name,
@@ -902,8 +915,8 @@ export function buildProjectionYearBreakdown(
           baseAmount: cost,
           nominalAmount: 0,
           realAmount: 0,
-          formulaText: `Occurs every ${freq} yr${freq === 1 ? '' : 's'} from ${firstYear} ($${Math.round(cost).toLocaleString()} base)`,
-          statusNote: `Next: ${nextYear}`,
+          formulaText: `Occurs every ${freq} yr${freq === 1 ? '' : 's'} from ${firstYear}${endsSuffix} ($${Math.round(cost).toLocaleString()} base)`,
+          statusNote: isCompleted ? `Ended ${lastYear}` : `Next: ${nextYear}`,
         });
         continue;
       }
@@ -948,44 +961,6 @@ export function buildProjectionYearBreakdown(
   }
 
   const expenseEventLines: ProjectionBreakdownLine[] = [];
-  for (const ev of effectiveLifeEvents) {
-    if (ev.type !== 'expense') continue;
-    const isActive = age >= ev.startAge && (ev.endAge === null || age <= ev.endAge);
-    if (!isActive) {
-      expenseInactiveLines.push({
-        id: ev.id,
-        label: ev.name,
-        sourceLabel: 'Life Event',
-        category: 'life_event',
-        baseAmount: ev.amount,
-        nominalAmount: 0,
-        realAmount: 0,
-        formulaText:
-          age < ev.startAge
-            ? `Starts at age ${ev.startAge}`
-            : `Ended at age ${ev.endAge}`,
-        statusNote: age < ev.startAge ? `Starts age ${ev.startAge}` : `Ended age ${ev.endAge}`,
-      });
-      continue;
-    }
-
-    const nominalVal = ev.inflationIndexed ? ev.amount * inflationFactor : ev.amount;
-    const realVal = nominalVal / inflationFactor;
-    expenseEventLines.push({
-      id: ev.id,
-      label: ev.name,
-      sourceLabel: 'Life Event',
-      category: 'life_event',
-      baseAmount: ev.amount,
-      nominalAmount: nominalVal,
-      realAmount: realVal,
-      formulaText: ev.inflationIndexed
-        ? yearIndex === 0
-          ? 'Today’s $ (inflation-indexed)'
-          : `Today’s $ × ${inflationFactor.toFixed(3)}× inflation`
-        : 'Fixed nominal (not inflation-indexed)',
-    });
-  }
 
   const expenseBaseTotalNominal = expenseBaseLines.reduce((s, l) => s + l.nominalAmount, 0);
   const expenseBaseTotalReal = expenseBaseLines.reduce((s, l) => s + l.realAmount, 0);
@@ -1160,8 +1135,11 @@ export function computeIncomeByPersonForHorizon(
         if (item.startYear != null && row.year < item.startYear) continue;
         if (item.endYear != null && row.year > item.endYear) continue;
         const growthPct = Number.isFinite(item.annualGrowthPct) ? item.annualGrowthPct : 0;
+        const indexed = item.inflationIndexed !== false;
         const nominalVal =
-          Math.max(0, item.annualAmount) * Math.pow(1 + growthPct / 100, row.yearIndex);
+          Math.max(0, item.annualAmount) *
+          Math.pow(1 + growthPct / 100, row.yearIndex) *
+          (indexed ? row.inflationFactor : 1);
         const key =
           item.personId && personById.has(item.personId)
             ? item.personId

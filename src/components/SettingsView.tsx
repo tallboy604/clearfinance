@@ -82,6 +82,7 @@ export interface SettingsViewProps {
   allAccounts: string[];
   closedAccounts?: string[];
   accountTypes?: Record<string, AccountType>;
+  accountNumbers?: Record<string, string>;
   currency: string;
   ledger: LedgerDocument;
   browserSavedAt: string | null;
@@ -113,10 +114,20 @@ export interface SettingsViewProps {
     summary?: { mergedFrom: number; mergedInto: number }
   ) => void;
   onRestoreDefaults: () => void;
-  onAddAccount?: (name: string, type: AccountType | null, closed?: boolean) => void;
+  onAddAccount?: (
+    name: string,
+    type: AccountType | null,
+    closed?: boolean,
+    accountNumber?: string | null
+  ) => void;
   onUpdateAccount?: (
     oldName: string,
-    updates: { name: string; type: AccountType | null; closed: boolean }
+    updates: {
+      name: string;
+      type: AccountType | null;
+      closed: boolean;
+      accountNumber?: string | null;
+    }
   ) => void;
   onDeleteAccount?: (account: string) => void;
   onRenameAccount: (oldName: string, newName: string) => void;
@@ -138,6 +149,7 @@ export function SettingsView({
   allAccounts,
   closedAccounts = [],
   accountTypes = {},
+  accountNumbers = {},
   currency,
   ledger,
   browserSavedAt,
@@ -345,6 +357,7 @@ export function SettingsView({
           transactions={transactions}
           closedAccounts={closedAccounts}
           accountTypes={accountTypes}
+          accountNumbers={accountNumbers}
           onAddAccount={onAddAccount}
           onUpdateAccount={onUpdateAccount}
           onDeleteAccount={onDeleteAccount}

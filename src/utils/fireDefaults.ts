@@ -9,7 +9,6 @@ import {
   FireGeographyDefinition,
   FireGeographyId,
   FireIncomeWorksheet,
-  FireLifeEvent,
   FirePortfolio,
   FirePortfolioAsset,
   FirePortfolioAssetType,
@@ -490,18 +489,6 @@ export function createSampleFireDocument(currency = 'CAD'): FireDocument {
     },
   ];
 
-  const lifeEvents: FireLifeEvent[] = [
-    {
-      id: generateId('evt'),
-      name: 'Mortgage Paid Off (Lower Housing Cost)',
-      type: 'expense',
-      amount: -20000,
-      startAge: 48,
-      endAge: null,
-      inflationIndexed: true,
-    },
-  ];
-
   const expenseWorksheet: FireExpenseWorksheet = {
     populatedFromPeriodLabel: 'Sample 12-Month Baseline',
     annualItems: [
@@ -623,7 +610,7 @@ export function createSampleFireDocument(currency = 'CAD'): FireDocument {
       assets: portfolioAssets,
       valuations,
     },
-    lifeEvents,
+    lifeEvents: [],
     yearOverrides: {},
     expenseWorksheet,
     incomeWorksheet,

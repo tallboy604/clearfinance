@@ -5,6 +5,7 @@ import {
   FireModelingSettings,
   FirePortfolio,
 } from '../types/fire';
+import { periodicItemOccursInYear } from './fireExpenseWorksheet';
 import {
   isStandardAssetClassId,
   isStandardGeographyId,
@@ -370,7 +371,12 @@ export function buildAnnualCashflowSchedule(
         const stream = employmentStreams[s];
         if (stream.startYear != null && year < stream.startYear) continue;
         if (stream.endYear != null && year > stream.endYear) continue;
-        baseIncomeReal += stream.annualAmount * realIncomeFactor(stream.annualGrowthPct, yearIndex);
+        const indexed = stream.inflationIndexed !== false;
+        baseIncomeReal +=
+          stream.annualAmount *
+          (indexed
+            ? Math.pow(1 + stream.annualGrowthPct / 100, yearIndex)
+            : realIncomeFactor(stream.annualGrowthPct, yearIndex));
       }
     } else if (!isRetired) {
       baseIncomeReal =
@@ -385,7 +391,7 @@ export function buildAnnualCashflowSchedule(
       let periodicReal = 0;
       for (let p = 0; p < expenseConfig.periodicItems.length; p += 1) {
         const item = expenseConfig.periodicItems[p];
-        if (year >= item.startingYear && (year - item.startingYear) % item.frequencyYears === 0) {
+        if (periodicItemOccursInYear(item, year)) {
           periodicReal += item.estimatedCost;
         }
       }

@@ -5,7 +5,6 @@ export type SuiteApp = 'suite' | 'cashflow' | 'fire';
 export type NavTab = 'report' | 'transactions' | 'settings';
 export type FireNavTab =
   | 'projection'
-  | 'checklist'
   | 'portfolio'
   | 'income'
   | 'expenses'
@@ -13,7 +12,7 @@ export type FireNavTab =
   | 'settings';
 export type FireProjectionSubTab = 'overview' | 'basic' | 'montecarlo' | 'backtesting';
 export type FirePortfolioSubTab = 'overview' | 'assets' | 'valuations';
-export type FireIncomeSubTab = 'overview' | 'employment' | 'pensions' | 'windfalls' | 'investment';
+export type FireIncomeSubTab = 'overview' | 'employment' | 'pensions' | 'windfalls';
 export type FireExpenseSubTab = 'overview' | 'regular' | 'infrequent' | 'tax';
 export type FirePeopleAccountsSubTab = 'people' | 'accounts';
 export type FireSettingsSubTab = 'display' | 'storage';
@@ -73,7 +72,7 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|investment))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage))?)$/i;
 
 /**
  * Normalizes a path string, removing trailing slashes.
@@ -229,15 +228,13 @@ export function parseUrlState(loc?: Location, basePath?: string): AppUrlState {
       } else if (tertiary === 'asset-classes') {
         firePortfolioSubTab = 'assets';
       }
-    } else if (secondary === 'checklist') {
-      fireTab = 'checklist';
     } else if (secondary === 'income') {
       if (tertiary === 'people') {
         fireTab = 'people-accounts';
         firePeopleAccountsSubTab = 'people';
       } else {
         fireTab = 'income';
-        if (['overview', 'employment', 'pensions', 'windfalls', 'investment'].includes(tertiary)) {
+        if (['overview', 'employment', 'pensions', 'windfalls'].includes(tertiary)) {
           fireIncomeSubTab = tertiary as FireIncomeSubTab;
         }
       }

@@ -23,27 +23,6 @@ interface SuiteSplashViewProps {
   onLoadFireFile: () => void;
 }
 
-const WORKFLOW_STEPS = [
-  {
-    num: '01.',
-    app: 'ClearCashflow',
-    title: 'Import and categorize everyday spending',
-    body: 'Bring in CSV, Excel (.xlsx), OFX, QFX, or HomeBank statements, apply keyword rules, and inspect annual totals by category and account.',
-  },
-  {
-    num: '02.',
-    app: 'ClearFIRE · Income & Expense Worksheets',
-    title: 'Turn 12-month history into a real retirement budget',
-    body: 'Seed your expenses from the previous 12 full months of top-level categories, add infrequent multi-year items, and model household income and pensions.',
-  },
-  {
-    num: '03.',
-    app: 'ClearFIRE · Portfolio & Horizon Projection',
-    title: 'Track starting assets and model your life horizon',
-    body: 'List financial assets across institutions and owners in Portfolio, then project inflation, returns, taxes, and milestones year by year.',
-  },
-];
-
 export function SuiteSplashView({
   isHydrating,
   isDark,
@@ -83,34 +62,39 @@ export function SuiteSplashView({
             <button
               type="button"
               onClick={onOpenCashflow}
-              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 dark:bg-[#161D22] dark:hover:bg-blue-950/40 border border-blue-600 dark:border-blue-500 text-blue-700 dark:text-blue-300 text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="w-4 h-4 rounded-xs bg-white/95 p-[1px] flex items-center justify-center shrink-0">
-                <img
-                  src={getAssetUrl('assets/clear-cashflow-logo.png')}
-                  alt=""
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain"
-                />
-              </span>
+              <img
+                src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="w-4 h-4 object-contain shrink-0"
+              />
               <span>Open ClearCashflow</span>
             </button>
             <button
               type="button"
               onClick={onOpenFire}
-              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 dark:bg-[#161D22] dark:hover:bg-emerald-950/40 border border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <span className="w-4 h-4 rounded-xs bg-white/95 p-[1px] flex items-center justify-center shrink-0">
-                <img
-                  src={getAssetUrl('assets/clear-fire-logo.png')}
-                  alt=""
-                  aria-hidden="true"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-contain"
-                />
-              </span>
+              <img
+                src={getAssetUrl('assets/clear-fire-logo.png')}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                className="w-4 h-4 object-contain shrink-0"
+              />
               <span>Open ClearFIRE</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSetDarkMode(!isDark)}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
           </div>
         </div>
@@ -229,64 +213,7 @@ export function SuiteSplashView({
             </article>
           </div>
         </section>
-
-        {/* How Both Apps Work Together */}
-        <section
-          id="workflow"
-          className="py-12 border-t border-slate-200/80 dark:border-slate-800/80 space-y-6"
-        >
-          <div className="max-w-2xl space-y-1.5">
-            <h2 className="font-display font-bold text-2xl tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-              How ClearCashflow and ClearFIRE connect
-            </h2>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              Switch between apps anytime using the top-left suite launcher without leaving your browser session.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {WORKFLOW_STEPS.map((step) => (
-              <div
-                key={step.num}
-                className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2"
-              >
-                <div className="flex items-center gap-2 text-xs">
-                  <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
-                    {step.num}
-                  </span>
-                  <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">
-                    ·
-                  </span>
-                  <span className="text-slate-500 dark:text-slate-400">{step.app}</span>
-                </div>
-                <h3 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-                  {step.title}
-                </h3>
-                <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {step.body}
-                </p>
-              </div>
-            ))}
-          </div>
-        </section>
       </main>
-
-      <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500 dark:text-slate-400">
-          <span>ClearFinance · Local-first cashflow &amp; FIRE planning</span>
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onSetDarkMode(!isDark)}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="min-h-[32px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              {isDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
-              <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
-            </button>
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }
