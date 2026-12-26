@@ -118,6 +118,7 @@ import {
   yieldToMain,
 } from './utils/importers';
 import { findTagByName, normalizeTagName, pickNextTagColor } from './utils/tags';
+import { normalizeCategorySortKey } from './utils/categories';
 
 export default function App() {
   const { toastState, showToast } = useToast();
@@ -314,6 +315,8 @@ export default function App() {
     isDark,
     handleSetDarkMode,
     ledger,
+    lastSavedLedger,
+    unsavedChangesLog,
     undoStack,
     localFileInputRef,
     localFileHandle,
@@ -328,6 +331,7 @@ export default function App() {
     fileProgress,
     handleGetStarted,
     clearBrowserStorage,
+    startOverFromScratch: startOverCashflowFromScratch,
     requestLoadFromFile,
     handleLocalFileInputChange,
     handleSaveToLocalFile,
@@ -343,6 +347,8 @@ export default function App() {
     isHydratingFire,
     hasEnteredFire,
     fireDoc,
+    lastSavedFireDoc,
+    unsavedChangesLog: fireUnsavedChangesLog,
     undoStack: fireUndoStack,
     localFileInputRef: fireLocalFileInputRef,
     localFileHandle: fireLocalFileHandle,
@@ -357,6 +363,7 @@ export default function App() {
     fileProgress: fireFileProgress,
     enterFireWorkspace,
     clearFireStorage,
+    startOverFromScratch: startOverFireFromScratch,
     requestLoadFromFile: requestLoadFireFromFile,
     handleLocalFileInputChange: handleFireLocalFileInputChange,
     handleSaveToLocalFile: handleSaveFireToLocalFile,
@@ -888,6 +895,17 @@ export default function App() {
       setFireSettingsSubTab('display');
     }
   }, [clearFireStorage]);
+
+  const handleStartOverFireFromScratch = useCallback(async (): Promise<boolean> => {
+    const reset = await startOverFireFromScratch();
+    if (reset) {
+      setFireDataFileModalOpen(false);
+      setFireTab('projection');
+      setFireProjectionSubTab('overview');
+      setFireSettingsSubTab('display');
+    }
+    return reset;
+  }, [startOverFireFromScratch]);
 
   const closeDataFileModal = useCallback(() => {
     setDataFileModalOpen(false);
@@ -1525,6 +1543,12 @@ export default function App() {
     const nextCatByName = new Map(
       nextCategories.map((c) => [`${c.type}:${c.name.trim().toLowerCase()}`, c.id])
     );
+    const nextCatByNormalizedName = new Map(
+      nextCategories.map((c) => [
+        `${c.type}:${normalizeCategorySortKey(c.name).toLowerCase()}`,
+        c.id,
+      ])
+    );
 
     updateLedger((prev) => {
       const prevCatMap = new Map(prev.categories.map((c) => [c.id, c]));
@@ -1534,7 +1558,11 @@ export default function App() {
         }
         const oldCat = prevCatMap.get(tx.categoryId);
         const mappedId = oldCat
-          ? nextCatByName.get(`${oldCat.type}:${oldCat.name.trim().toLowerCase()}`) ?? null
+          ? nextCatByName.get(`${oldCat.type}:${oldCat.name.trim().toLowerCase()}`) ??
+            nextCatByNormalizedName.get(
+              `${oldCat.type}:${normalizeCategorySortKey(oldCat.name).toLowerCase()}`
+            ) ??
+            null
           : null;
         return { ...tx, categoryId: mappedId };
       });
@@ -2465,9 +2493,12 @@ export default function App() {
               hasUnsavedFileChanges={fireHasUnsavedFileChanges}
               isFileBusy={fireIsFileBusy}
               fireDoc={fireDoc}
+              lastSavedFireDoc={lastSavedFireDoc}
+              unsavedChangesLog={fireUnsavedChangesLog}
               onClose={closeFireDataFileModal}
               onLoadFromFile={() => handleRequestLoadFireWithConfirm(closeFireDataFileModal)}
               onSaveToFile={handleSaveFireToLocalFile}
+              onStartOverFromScratch={handleStartOverFireFromScratch}
             />
 
             <ConfirmDialog
@@ -2839,6 +2870,8 @@ export default function App() {
             hasUnsavedFileChanges={hasUnsavedFileChanges}
             isFileBusy={isFileBusy}
             ledger={ledger}
+            lastSavedLedger={lastSavedLedger}
+            unsavedChangesLog={unsavedChangesLog}
             onClose={closeDataFileModal}
             onLoadFromFile={() => handleRequestLoadCashflowWithConfirm(closeDataFileModal)}
             onSaveToFile={handleSaveToLocalFile}
@@ -2856,6 +2889,7 @@ export default function App() {
               )
             }
             onOpenExportSettings={handleOpenExportSettings}
+            onStartOverFromScratch={startOverCashflowFromScratch}
           />
 
           <ConfirmDialog

@@ -6,6 +6,7 @@ import { formatPeriodLabel, ReportPeriod } from '../utils/dateRange';
 import { formatCurrency, generateId } from '../utils/defaults';
 import { buildAnnualExpensesFromCashflow } from '../utils/fireExpenseWorksheet';
 import { getAssetUrl } from '../utils/urlRouting';
+import { normalizeCategorySortKey } from '../utils/categories';
 
 interface ExpenseCompareActualsModalProps {
   open: boolean;
@@ -99,18 +100,27 @@ export function ExpenseCompareActualsModal({
   const cashflowLookup = useMemo(() => {
     const byCatId = new Map<string, FireAnnualExpenseItem>();
     const byName = new Map<string, FireAnnualExpenseItem>();
+    const byNormalizedName = new Map<string, FireAnnualExpenseItem>();
     for (const item of cashflowSource.items) {
       if (item.categoryId) byCatId.set(item.categoryId, item);
       byName.set(item.name.trim().toLowerCase(), item);
+      const norm = normalizeCategorySortKey(item.name).toLowerCase();
+      if (norm && !byNormalizedName.has(norm)) {
+        byNormalizedName.set(norm, item);
+      }
     }
-    return { byCatId, byName };
+    return { byCatId, byName, byNormalizedName };
   }, [cashflowSource.items]);
 
   const findCashflowMatch = (row: Pick<FireAnnualExpenseItem, 'categoryId' | 'name'>) => {
     if (row.categoryId && cashflowLookup.byCatId.has(row.categoryId)) {
       return cashflowLookup.byCatId.get(row.categoryId)!;
     }
-    return cashflowLookup.byName.get(row.name.trim().toLowerCase()) ?? null;
+    return (
+      cashflowLookup.byName.get(row.name.trim().toLowerCase()) ??
+      cashflowLookup.byNormalizedName.get(normalizeCategorySortKey(row.name).toLowerCase()) ??
+      null
+    );
   };
 
   // Cashflow items not yet present in draftRows
@@ -119,9 +129,14 @@ export function ExpenseCompareActualsModal({
       draftRows.map((r) => r.categoryId).filter((id): id is string => Boolean(id))
     );
     const presentNames = new Set(draftRows.map((r) => r.name.trim().toLowerCase()));
+    const presentNormalizedNames = new Set(
+      draftRows.map((r) => normalizeCategorySortKey(r.name).toLowerCase()).filter(Boolean)
+    );
     return cashflowSource.items.filter((cfItem) => {
       if (cfItem.categoryId && presentCatIds.has(cfItem.categoryId)) return false;
       if (presentNames.has(cfItem.name.trim().toLowerCase())) return false;
+      const norm = normalizeCategorySortKey(cfItem.name).toLowerCase();
+      if (norm && presentNormalizedNames.has(norm)) return false;
       return true;
     });
   }, [cashflowSource.items, draftRows]);

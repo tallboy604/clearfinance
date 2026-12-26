@@ -366,6 +366,7 @@ export function SettingsView({
           onToggleAccountClosed={onToggleAccountClosed}
           onDrillDown={onDrillDown}
           isAddModalOpen={isAddAccountOpen}
+          onOpenAddModal={() => setIsAddAccountOpen(true)}
           onCloseAddModal={() => setIsAddAccountOpen(false)}
         />
       )}

@@ -21,6 +21,10 @@ import {
 } from '../types/fire';
 import { DEFAULT_FIRE_MODELING_SETTINGS } from '../utils/fireModeling';
 import {
+  normalizeUnsavedChangesLog,
+  UnsavedChangeEntry,
+} from '../utils/saveChangeSummary';
+import {
   canUseNativeOpenPicker,
   canUseNativeSavePicker,
   LocalFileHandle,
@@ -61,6 +65,7 @@ export interface StoredFireBrowserState {
   localFileName: string | null;
   localFileSavedAt: string | null;
   hasUnsavedFileChanges: boolean;
+  unsavedChangesLog?: UnsavedChangeEntry[];
   browserSavedAt: string;
 }
 
@@ -901,12 +906,16 @@ function parseStoredState(raw: unknown): StoredFireBrowserState | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
   if (!obj.doc || typeof obj.doc !== 'object') return null;
+  const hasUnsavedFileChanges = Boolean(obj.hasUnsavedFileChanges);
   return {
     doc: normalizeFireDocument(obj.doc),
     localFileName: typeof obj.localFileName === 'string' && obj.localFileName ? obj.localFileName : null,
     localFileSavedAt:
       typeof obj.localFileSavedAt === 'string' && obj.localFileSavedAt ? obj.localFileSavedAt : null,
-    hasUnsavedFileChanges: Boolean(obj.hasUnsavedFileChanges),
+    hasUnsavedFileChanges,
+    unsavedChangesLog: hasUnsavedFileChanges
+      ? normalizeUnsavedChangesLog(obj.unsavedChangesLog)
+      : [],
     browserSavedAt:
       typeof obj.browserSavedAt === 'string' && obj.browserSavedAt
         ? obj.browserSavedAt

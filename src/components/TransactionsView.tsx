@@ -695,7 +695,7 @@ export function TransactionsView({
   return (
     <div className="space-y-3">
       {/* Toolbar Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2">
         <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight shrink-0">
           Transactions
         </h1>
@@ -703,7 +703,7 @@ export function TransactionsView({
         <div
           role="group"
           aria-label="Transaction actions"
-          className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
+          className="flex flex-wrap lg:inline-flex lg:flex-nowrap items-center gap-1 lg:gap-0.5 w-full lg:w-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1"
         >
           <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
             Actions
@@ -866,7 +866,7 @@ export function TransactionsView({
               <div
                 role="menu"
                 aria-label="Export transactions"
-                className="absolute right-0 mt-1.5 w-48 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30"
               >
                 <button
                   type="button"
@@ -940,7 +940,7 @@ export function TransactionsView({
             type="button"
             onClick={onAddTransaction}
             aria-label="Add Entry"
-            className="min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ml-0.5"
+            className="min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 dark:bg-blue-600 dark:hover:bg-blue-500 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer sm:ml-0.5"
           >
             <Plus className="w-3.5 h-3.5 shrink-0" />
             <span className="sm:hidden">Add</span>
@@ -1646,13 +1646,13 @@ export function TransactionsView({
             No transactions yet
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-            Import a WealthSimple CSV, HomeBank (.xhb), or bank QFX statement to automatically categorize your cashflow and populate your annual report.
+            Import CSV, Excel (.xlsx), bank OFX / QFX, or HomeBank (.xhb) files to organize your cashflow and populate your reports.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <button
               type="button"
               onClick={onOpenImport}
-              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-2 transition-colors"
+              className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
               <FileInput className="w-4 h-4" />
               Import Statement
@@ -1660,7 +1660,7 @@ export function TransactionsView({
             <button
               type="button"
               onClick={onAddTransaction}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors cursor-pointer"
             >
               Add Manually
             </button>

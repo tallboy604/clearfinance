@@ -1,4 +1,8 @@
 import { LedgerDocument } from '../types/finance';
+import {
+  normalizeUnsavedChangesLog,
+  UnsavedChangeEntry,
+} from '../utils/saveChangeSummary';
 import { normalizeLedgerDocument } from './localFile';
 
 const IDB_NAME = 'clear_cashflow_db';
@@ -14,6 +18,7 @@ export interface StoredBrowserState {
   localFileName: string | null;
   localFileSavedAt: string | null;
   hasUnsavedFileChanges: boolean;
+  unsavedChangesLog?: UnsavedChangeEntry[];
   browserSavedAt: string;
 }
 
@@ -22,6 +27,7 @@ interface RawStoredBrowserState {
   localFileName?: unknown;
   localFileSavedAt?: unknown;
   hasUnsavedFileChanges?: unknown;
+  unsavedChangesLog?: unknown;
   browserSavedAt?: unknown;
 }
 
@@ -30,12 +36,16 @@ function parseStoredState(raw: unknown): StoredBrowserState | null {
   const obj = raw as RawStoredBrowserState;
   if (!obj.ledger || typeof obj.ledger !== 'object') return null;
 
+  const hasUnsavedFileChanges = Boolean(obj.hasUnsavedFileChanges);
   return {
     ledger: normalizeLedgerDocument(obj.ledger),
     localFileName: typeof obj.localFileName === 'string' && obj.localFileName ? obj.localFileName : null,
     localFileSavedAt:
       typeof obj.localFileSavedAt === 'string' && obj.localFileSavedAt ? obj.localFileSavedAt : null,
-    hasUnsavedFileChanges: Boolean(obj.hasUnsavedFileChanges),
+    hasUnsavedFileChanges,
+    unsavedChangesLog: hasUnsavedFileChanges
+      ? normalizeUnsavedChangesLog(obj.unsavedChangesLog)
+      : [],
     browserSavedAt:
       typeof obj.browserSavedAt === 'string' && obj.browserSavedAt
         ? obj.browserSavedAt

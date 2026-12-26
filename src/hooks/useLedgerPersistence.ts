@@ -18,6 +18,10 @@ import {
 import { LedgerDocument } from '../types/finance';
 import { createEmptyLedger } from '../utils/defaults';
 import { yieldToMain } from '../utils/importers';
+import {
+  MAX_UNSAVED_CHANGE_LOG,
+  UnsavedChangeEntry,
+} from '../utils/saveChangeSummary';
 import type { TaskProgressState } from '../components/TaskProgressOverlay';
 
 const MAX_UNDO_HISTORY = 25;
@@ -44,6 +48,8 @@ export function useLedgerPersistence({
   const [isDark, setIsDark] = useState<boolean>(() => loadStoredTheme());
 
   const [ledger, setLedger] = useState<LedgerDocument>(() => createEmptyLedger('CAD'));
+  const [lastSavedLedger, setLastSavedLedger] = useState<LedgerDocument | null>(null);
+  const [unsavedChangesLog, setUnsavedChangesLog] = useState<UnsavedChangeEntry[]>([]);
   const [undoStack, setUndoStack] = useState<UndoEntry[]>([]);
   const [localFileHandle, setLocalFileHandle] = useState<LocalFileHandle | null>(null);
   const [localFileName, setLocalFileName] = useState<string | null>(null);
@@ -59,6 +65,7 @@ export function useLedgerPersistence({
   const savedLocalLedgerRef = useRef<LedgerDocument | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const undoStackRef = useRef<UndoEntry[]>(undoStack);
+  const unsavedChangesLogRef = useRef<UnsavedChangeEntry[]>(unsavedChangesLog);
   const localFileNameRef = useRef<string | null>(localFileName);
   const localFileSavedAtRef = useRef<string | null>(localFileSavedAt);
   const hasUnsavedFileChangesRef = useRef<boolean>(hasUnsavedFileChanges);
@@ -70,6 +77,7 @@ export function useLedgerPersistence({
   useEffect(() => {
     ledgerRef.current = ledger;
     undoStackRef.current = undoStack;
+    unsavedChangesLogRef.current = unsavedChangesLog;
     localFileNameRef.current = localFileName;
     localFileSavedAtRef.current = localFileSavedAt;
     hasUnsavedFileChangesRef.current = hasUnsavedFileChanges;
@@ -77,6 +85,7 @@ export function useLedgerPersistence({
   }, [
     ledger,
     undoStack,
+    unsavedChangesLog,
     localFileName,
     localFileSavedAt,
     hasUnsavedFileChanges,
@@ -101,11 +110,17 @@ export function useLedgerPersistence({
         ...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
         { snapshot: prev, label },
       ];
+      const nextLog = [
+        ...unsavedChangesLogRef.current.slice(-(MAX_UNSAVED_CHANGE_LOG - 1)),
+        { label, timestamp: new Date().toISOString() },
+      ];
       ledgerRef.current = next;
       undoStackRef.current = nextStack;
+      unsavedChangesLogRef.current = nextLog;
       hasUnsavedFileChangesRef.current = true;
       setLedger(next);
       setUndoStack(nextStack);
+      setUnsavedChangesLog(nextLog);
       setHasUnsavedFileChanges(true);
     },
     []
@@ -136,14 +151,21 @@ export function useLedgerPersistence({
       .then((stored) => {
         if (cancelled) return;
         if (stored) {
+          const baseline = stored.hasUnsavedFileChanges ? null : stored.ledger;
+          const hydratedLog = stored.hasUnsavedFileChanges
+            ? stored.unsavedChangesLog ?? []
+            : [];
           ledgerRef.current = stored.ledger;
-          savedLocalLedgerRef.current = stored.hasUnsavedFileChanges ? null : stored.ledger;
+          savedLocalLedgerRef.current = baseline;
+          unsavedChangesLogRef.current = hydratedLog;
           localFileNameRef.current = stored.localFileName;
           localFileSavedAtRef.current = stored.localFileSavedAt;
           hasUnsavedFileChangesRef.current = stored.hasUnsavedFileChanges;
           showWelcomeRef.current = false;
 
           setLedger(stored.ledger);
+          setLastSavedLedger(baseline);
+          setUnsavedChangesLog(hydratedLog);
           setLocalFileName(stored.localFileName);
           setLocalFileSavedAt(stored.localFileSavedAt);
           setHasUnsavedFileChanges(stored.hasUnsavedFileChanges);
@@ -188,6 +210,7 @@ export function useLedgerPersistence({
         localFileName: localFileNameRef.current,
         localFileSavedAt: localFileSavedAtRef.current,
         hasUnsavedFileChanges: hasUnsavedFileChangesRef.current,
+        unsavedChangesLog: unsavedChangesLogRef.current,
       });
       setBrowserSavedAt(saved.browserSavedAt);
     } catch (err) {
@@ -277,13 +300,16 @@ export function useLedgerPersistence({
       ledgerRef.current = empty;
       savedLocalLedgerRef.current = null;
       undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
       localFileNameRef.current = null;
       localFileSavedAtRef.current = null;
       hasUnsavedFileChangesRef.current = false;
       showWelcomeRef.current = true;
 
       setLedger(empty);
+      setLastSavedLedger(null);
       setUndoStack([]);
+      setUnsavedChangesLog([]);
       setLocalFileHandle(null);
       setLocalFileName(null);
       setLocalFileSavedAt(null);
@@ -308,6 +334,52 @@ export function useLedgerPersistence({
     }
   }, [onAfterClearStorage, showToast]);
 
+  const startOverFromScratch = useCallback(async (): Promise<boolean> => {
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    hasPendingAutoSaveRef.current = false;
+    setIsClearingStorage(true);
+    try {
+      await clearBrowserLedger({ preserveTheme: true });
+      const fresh: LedgerDocument = {
+        ...createEmptyLedger('CAD'),
+        darkMode: isDarkRef.current,
+      };
+      ledgerRef.current = fresh;
+      savedLocalLedgerRef.current = null;
+      undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
+      localFileNameRef.current = null;
+      localFileSavedAtRef.current = null;
+      hasUnsavedFileChangesRef.current = false;
+      showWelcomeRef.current = false;
+
+      setLedger(fresh);
+      setLastSavedLedger(null);
+      setUndoStack([]);
+      setUnsavedChangesLog([]);
+      setLocalFileHandle(null);
+      setLocalFileName(null);
+      setLocalFileSavedAt(null);
+      setHasUnsavedFileChanges(false);
+      setStorageError(null);
+      setShowWelcome(false);
+      onAfterClearStorage?.();
+      await persistNowToBrowser();
+      showToast('Started a fresh blank ledger');
+      return true;
+    } catch (err) {
+      setStorageError(
+        err instanceof Error ? err.message : 'Unable to start over from scratch.'
+      );
+      return false;
+    } finally {
+      setIsClearingStorage(false);
+    }
+  }, [onAfterClearStorage, persistNowToBrowser, showToast]);
+
   const applyLoadedLocalFile = useCallback(
     async (result: LoadedLocalFileResult, onLoaded?: () => void) => {
       if (autoSaveTimerRef.current !== null) {
@@ -326,7 +398,9 @@ export function useLedgerPersistence({
       await clearBrowserLedger({ preserveTheme: typeof result.ledger.darkMode !== 'boolean' });
 
       undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
       setUndoStack([]);
+      setUnsavedChangesLog([]);
 
       ledgerRef.current = result.ledger;
       savedLocalLedgerRef.current = result.ledger;
@@ -336,6 +410,7 @@ export function useLedgerPersistence({
       showWelcomeRef.current = false;
 
       setLedger(result.ledger);
+      setLastSavedLedger(result.ledger);
       setLocalFileHandle(result.fileHandle);
       setLocalFileName(result.fileName);
       setLocalFileSavedAt(null);
@@ -480,7 +555,10 @@ export function useLedgerPersistence({
         localFileSavedAtRef.current = result.savedAt;
         hasUnsavedFileChangesRef.current = false;
         savedLocalLedgerRef.current = snapshotToSave;
+        unsavedChangesLogRef.current = [];
 
+        setLastSavedLedger(snapshotToSave);
+        setUnsavedChangesLog([]);
         setLocalFileHandle(result.fileHandle);
         setLocalFileName(result.fileName);
         setLocalFileSavedAt(result.savedAt);
@@ -512,8 +590,11 @@ export function useLedgerPersistence({
     undoStackRef.current = nextStack;
     ledgerRef.current = entry.snapshot;
     const unsaved = entry.snapshot !== savedLocalLedgerRef.current;
+    const nextLog = unsaved ? unsavedChangesLogRef.current.slice(0, -1) : [];
+    unsavedChangesLogRef.current = nextLog;
     hasUnsavedFileChangesRef.current = unsaved;
     setUndoStack(nextStack);
+    setUnsavedChangesLog(nextLog);
     setLedger(entry.snapshot);
     setHasUnsavedFileChanges(unsaved);
     if (typeof entry.snapshot.darkMode === 'boolean') {
@@ -562,6 +643,8 @@ export function useLedgerPersistence({
     handleSetDarkMode,
     handleToggleDark,
     ledger,
+    lastSavedLedger,
+    unsavedChangesLog,
     undoStack,
     localFileInputRef,
     localFileHandle,
@@ -576,6 +659,7 @@ export function useLedgerPersistence({
     fileProgress,
     handleGetStarted,
     clearBrowserStorage,
+    startOverFromScratch,
     requestLoadFromFile,
     handleLocalFileInputChange,
     handleSaveToLocalFile,

@@ -13,6 +13,7 @@ import {
   FolderOpen,
   FolderUp,
   Landmark,
+  RotateCcw,
   Save,
   Settings2,
   X,
@@ -36,6 +37,12 @@ import {
 } from './modalStyles';
 import { LedgerDocument } from '../types/finance';
 import { TransactionExportFormat } from '../utils/transactionExport';
+import {
+  summarizeLedgerChangesSinceSave,
+  UnsavedChangeEntry,
+} from '../utils/saveChangeSummary';
+import { ConfirmDialog } from './ConfirmDialog';
+import { SaveChangesSummaryCard } from './SaveChangesSummaryCard';
 
 export interface DataFileModalProps {
   open: boolean;
@@ -45,6 +52,8 @@ export interface DataFileModalProps {
   hasUnsavedFileChanges: boolean;
   isFileBusy: boolean;
   ledger: LedgerDocument;
+  lastSavedLedger?: LedgerDocument | null;
+  unsavedChangesLog?: UnsavedChangeEntry[];
   onClose: () => void;
   onLoadFromFile: () => void;
   onSaveToFile: (
@@ -54,6 +63,7 @@ export interface DataFileModalProps {
   ) => void;
   onExportTransactions?: (format: TransactionExportFormat) => void;
   onOpenExportSettings?: () => void;
+  onStartOverFromScratch?: () => Promise<boolean> | void;
 }
 
 function formatTimestamp(iso: string | null | undefined): string {
@@ -71,15 +81,19 @@ export function DataFileModal({
   hasUnsavedFileChanges,
   isFileBusy,
   ledger,
+  lastSavedLedger = null,
+  unsavedChangesLog = [],
   onClose,
   onLoadFromFile,
   onSaveToFile,
   onExportTransactions,
   onOpenExportSettings,
+  onStartOverFromScratch,
 }: DataFileModalProps) {
   const [showMoreOptions, setShowMoreOptions] = useState(false);
   const [showRawJson, setShowRawJson] = useState(false);
   const [targetFileName, setTargetFileName] = useState('');
+  const [confirmStartOverOpen, setConfirmStartOverOpen] = useState(false);
 
   const activeSuggestedName = useMemo(
     () => ensureCcfFileName(localFileName || DEFAULT_LEDGER_FILENAME),
@@ -87,18 +101,30 @@ export function DataFileModal({
   );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setConfirmStartOverOpen(false);
+      return;
+    }
     setTargetFileName(activeSuggestedName);
     setShowMoreOptions(false);
     setShowRawJson(false);
+    setConfirmStartOverOpen(false);
+  }, [open, activeSuggestedName]);
+
+  useEffect(() => {
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (confirmStartOverOpen) {
+          if (!isFileBusy) setConfirmStartOverOpen(false);
+          return;
+        }
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, activeSuggestedName, onClose]);
+  }, [open, confirmStartOverOpen, isFileBusy, onClose]);
 
   const previewJson = useMemo(() => {
     if (!open || !showRawJson) return '';
@@ -118,6 +144,11 @@ export function DataFileModal({
     }
     return JSON.stringify(ledger, null, 2);
   }, [open, showRawJson, ledger]);
+
+  const changesSummary = useMemo(() => {
+    if (!open || !hasUnsavedFileChanges) return null;
+    return summarizeLedgerChangesSinceSave(lastSavedLedger, ledger, unsavedChangesLog);
+  }, [open, hasUnsavedFileChanges, lastSavedLedger, ledger, unsavedChangesLog]);
 
   if (!open) return null;
 
@@ -238,6 +269,8 @@ export function DataFileModal({
               <span>Save</span>
             </button>
           </div>
+
+          {changesSummary && <SaveChangesSummaryCard summary={changesSummary} />}
 
           {/* Collapsible Advanced Options */}
           <div className="pt-1 border-t border-slate-200/80 dark:border-slate-800">
@@ -404,6 +437,20 @@ export function DataFileModal({
               </div>
             )}
           </div>
+
+          {onStartOverFromScratch && (
+            <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800">
+              <button
+                type="button"
+                disabled={isFileBusy}
+                onClick={() => setConfirmStartOverOpen(true)}
+                className="w-full min-h-[38px] px-3.5 py-2 rounded-xl text-xs font-medium inline-flex items-center justify-center gap-2 border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:text-rose-700 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-900/70 hover:bg-rose-50/60 dark:hover:bg-rose-950/20 disabled:opacity-40 transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                <span>Start over from scratch</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Footer */}
@@ -421,6 +468,50 @@ export function DataFileModal({
           </button>
         </div>
       </div>
+
+      {onStartOverFromScratch && (
+        <ConfirmDialog
+          open={confirmStartOverOpen}
+          title={
+            hasUnsavedFileChanges
+              ? 'Discard unsaved changes and start over?'
+              : 'Start over from scratch?'
+          }
+          description={
+            hasUnsavedFileChanges
+              ? `You have unsaved changes since your last save${
+                  localFileName ? ` to "${localFileName}"` : ''
+                }. Starting over from scratch will permanently clear these changes and reset your current ledger in this browser. Any file previously saved on your computer will remain untouched.`
+              : 'This resets your current ledger in this browser to a blank slate and unlinks any open file. Any file previously saved on your computer will remain untouched.'
+          }
+          details={
+            hasUnsavedFileChanges && changesSummary && changesSummary.items.length > 0
+              ? [
+                  ...changesSummary.items
+                    .slice(0, 4)
+                    .map((item) => (item.detail ? `${item.label}: ${item.detail}` : item.label)),
+                  ...(changesSummary.items.length > 4
+                    ? [`+${changesSummary.items.length - 4} more change area(s)`]
+                    : []),
+                ]
+              : [
+                  `${ledger.transactions.length.toLocaleString()} transaction(s) in current ledger`,
+                  `${ledger.categories.length} category entries`,
+                  `${ledger.rules.length} automation rule(s)`,
+                ]
+          }
+          confirmLabel={hasUnsavedFileChanges ? 'Discard & Start Over' : 'Start Over'}
+          destructive
+          isBusy={isFileBusy}
+          onConfirm={async () => {
+            const ok = await onStartOverFromScratch();
+            if (ok !== false) {
+              setConfirmStartOverOpen(false);
+            }
+          }}
+          onCancel={() => setConfirmStartOverOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -14,6 +14,10 @@ import { LocalFileHandle } from '../services/localFile';
 import { FireDocument } from '../types/fire';
 import { createEmptyFireDocument } from '../utils/fireDefaults';
 import { yieldToMain } from '../utils/importers';
+import {
+  MAX_UNSAVED_CHANGE_LOG,
+  UnsavedChangeEntry,
+} from '../utils/saveChangeSummary';
 import type { TaskProgressState } from '../components/TaskProgressOverlay';
 
 const MAX_UNDO_HISTORY = 25;
@@ -39,6 +43,8 @@ export function useFirePersistence({
   const [fireDoc, setFireDoc] = useState<FireDocument>(() =>
     createEmptyFireDocument(defaultCurrency)
   );
+  const [lastSavedFireDoc, setLastSavedFireDoc] = useState<FireDocument | null>(null);
+  const [unsavedChangesLog, setUnsavedChangesLog] = useState<UnsavedChangeEntry[]>([]);
   const [undoStack, setUndoStack] = useState<FireUndoEntry[]>([]);
   const [localFileHandle, setLocalFileHandle] = useState<LocalFileHandle | null>(null);
   const [localFileName, setLocalFileName] = useState<string | null>(null);
@@ -54,6 +60,7 @@ export function useFirePersistence({
   const savedLocalDocRef = useRef<FireDocument | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const undoStackRef = useRef<FireUndoEntry[]>(undoStack);
+  const unsavedChangesLogRef = useRef<UnsavedChangeEntry[]>(unsavedChangesLog);
   const localFileNameRef = useRef<string | null>(localFileName);
   const localFileSavedAtRef = useRef<string | null>(localFileSavedAt);
   const hasUnsavedRef = useRef<boolean>(hasUnsavedFileChanges);
@@ -64,11 +71,20 @@ export function useFirePersistence({
   useEffect(() => {
     docRef.current = fireDoc;
     undoStackRef.current = undoStack;
+    unsavedChangesLogRef.current = unsavedChangesLog;
     localFileNameRef.current = localFileName;
     localFileSavedAtRef.current = localFileSavedAt;
     hasUnsavedRef.current = hasUnsavedFileChanges;
     hasEnteredRef.current = hasEnteredFire;
-  }, [fireDoc, undoStack, localFileName, localFileSavedAt, hasUnsavedFileChanges, hasEnteredFire]);
+  }, [
+    fireDoc,
+    undoStack,
+    unsavedChangesLog,
+    localFileName,
+    localFileSavedAt,
+    hasUnsavedFileChanges,
+    hasEnteredFire,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,14 +92,21 @@ export function useFirePersistence({
       .then((stored) => {
         if (cancelled) return;
         if (stored) {
+          const baseline = stored.hasUnsavedFileChanges ? null : stored.doc;
+          const hydratedLog = stored.hasUnsavedFileChanges
+            ? stored.unsavedChangesLog ?? []
+            : [];
           docRef.current = stored.doc;
-          savedLocalDocRef.current = stored.hasUnsavedFileChanges ? null : stored.doc;
+          savedLocalDocRef.current = baseline;
+          unsavedChangesLogRef.current = hydratedLog;
           localFileNameRef.current = stored.localFileName;
           localFileSavedAtRef.current = stored.localFileSavedAt;
           hasUnsavedRef.current = stored.hasUnsavedFileChanges;
           hasEnteredRef.current = true;
 
           setFireDoc(stored.doc);
+          setLastSavedFireDoc(baseline);
+          setUnsavedChangesLog(hydratedLog);
           setLocalFileName(stored.localFileName);
           setLocalFileSavedAt(stored.localFileSavedAt);
           setHasUnsavedFileChanges(stored.hasUnsavedFileChanges);
@@ -120,6 +143,7 @@ export function useFirePersistence({
         localFileName: localFileNameRef.current,
         localFileSavedAt: localFileSavedAtRef.current,
         hasUnsavedFileChanges: hasUnsavedRef.current,
+        unsavedChangesLog: unsavedChangesLogRef.current,
       });
       setBrowserSavedAt(saved.browserSavedAt);
     } catch (err) {
@@ -185,12 +209,18 @@ export function useFirePersistence({
         ...undoStackRef.current.slice(-(MAX_UNDO_HISTORY - 1)),
         { snapshot: prev, label },
       ];
+      const nextLog = [
+        ...unsavedChangesLogRef.current.slice(-(MAX_UNSAVED_CHANGE_LOG - 1)),
+        { label, timestamp: new Date().toISOString() },
+      ];
       docRef.current = next;
       undoStackRef.current = nextStack;
+      unsavedChangesLogRef.current = nextLog;
       hasUnsavedRef.current = true;
       hasEnteredRef.current = true;
       setFireDoc(next);
       setUndoStack(nextStack);
+      setUnsavedChangesLog(nextLog);
       setHasUnsavedFileChanges(true);
       setHasEnteredFire(true);
     },
@@ -235,13 +265,16 @@ export function useFirePersistence({
       docRef.current = empty;
       savedLocalDocRef.current = null;
       undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
       localFileNameRef.current = null;
       localFileSavedAtRef.current = null;
       hasUnsavedRef.current = false;
       hasEnteredRef.current = false;
 
       setFireDoc(empty);
+      setLastSavedFireDoc(null);
       setUndoStack([]);
+      setUnsavedChangesLog([]);
       setLocalFileHandle(null);
       setLocalFileName(null);
       setLocalFileSavedAt(null);
@@ -262,6 +295,52 @@ export function useFirePersistence({
     }
   }, [defaultCurrency, showToast]);
 
+  const startOverFromScratch = useCallback(async (): Promise<boolean> => {
+    if (autoSaveTimerRef.current !== null) {
+      window.clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    hasPendingAutoSaveRef.current = false;
+    setIsClearingStorage(true);
+    try {
+      await clearFireBrowserDoc();
+      const prevDark = docRef.current.darkMode;
+      const fresh: FireDocument = {
+        ...createEmptyFireDocument(defaultCurrency),
+        ...(typeof prevDark === 'boolean' ? { darkMode: prevDark } : {}),
+      };
+      docRef.current = fresh;
+      savedLocalDocRef.current = null;
+      undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
+      localFileNameRef.current = null;
+      localFileSavedAtRef.current = null;
+      hasUnsavedRef.current = false;
+      hasEnteredRef.current = true;
+
+      setFireDoc(fresh);
+      setLastSavedFireDoc(null);
+      setUndoStack([]);
+      setUnsavedChangesLog([]);
+      setLocalFileHandle(null);
+      setLocalFileName(null);
+      setLocalFileSavedAt(null);
+      setHasUnsavedFileChanges(false);
+      setStorageError(null);
+      setHasEnteredFire(true);
+      await persistNowToBrowser();
+      showToast('Started a fresh blank FIRE plan');
+      return true;
+    } catch (err) {
+      setStorageError(
+        err instanceof Error ? err.message : 'Unable to start over from scratch.'
+      );
+      return false;
+    } finally {
+      setIsClearingStorage(false);
+    }
+  }, [defaultCurrency, persistNowToBrowser, showToast]);
+
   const applyLoadedLocalFile = useCallback(
     async (result: LoadedFireLocalFileResult, onLoaded?: () => void) => {
       if (autoSaveTimerRef.current !== null) {
@@ -280,7 +359,9 @@ export function useFirePersistence({
       await clearFireBrowserDoc();
 
       undoStackRef.current = [];
+      unsavedChangesLogRef.current = [];
       setUndoStack([]);
+      setUnsavedChangesLog([]);
 
       docRef.current = result.doc;
       savedLocalDocRef.current = result.doc;
@@ -290,6 +371,7 @@ export function useFirePersistence({
       hasEnteredRef.current = true;
 
       setFireDoc(result.doc);
+      setLastSavedFireDoc(result.doc);
       setLocalFileHandle(result.fileHandle);
       setLocalFileName(result.fileName);
       setLocalFileSavedAt(null);
@@ -402,7 +484,10 @@ export function useFirePersistence({
         localFileSavedAtRef.current = result.savedAt;
         hasUnsavedRef.current = false;
         savedLocalDocRef.current = docRef.current;
+        unsavedChangesLogRef.current = [];
 
+        setLastSavedFireDoc(docRef.current);
+        setUnsavedChangesLog([]);
         setLocalFileHandle(result.fileHandle);
         setLocalFileName(result.fileName);
         setLocalFileSavedAt(result.savedAt);
@@ -434,8 +519,11 @@ export function useFirePersistence({
     undoStackRef.current = nextStack;
     docRef.current = entry.snapshot;
     const unsaved = entry.snapshot !== savedLocalDocRef.current;
+    const nextLog = unsaved ? unsavedChangesLogRef.current.slice(0, -1) : [];
+    unsavedChangesLogRef.current = nextLog;
     hasUnsavedRef.current = unsaved;
     setUndoStack(nextStack);
+    setUnsavedChangesLog(nextLog);
     setFireDoc(entry.snapshot);
     setHasUnsavedFileChanges(unsaved);
     showToast(`Undid: ${entry.label}`);
@@ -465,6 +553,8 @@ export function useFirePersistence({
     isHydratingFire,
     hasEnteredFire,
     fireDoc,
+    lastSavedFireDoc,
+    unsavedChangesLog,
     undoStack,
     localFileInputRef,
     localFileHandle,
@@ -479,6 +569,7 @@ export function useFirePersistence({
     fileProgress,
     enterFireWorkspace,
     clearFireStorage,
+    startOverFromScratch,
     requestLoadFromFile,
     handleLocalFileInputChange,
     handleSaveToLocalFile,

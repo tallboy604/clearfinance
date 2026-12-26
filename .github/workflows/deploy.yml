@@ -39,8 +39,6 @@ jobs:
           fi
 
       - name: Build static bundle
-        env:
-          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID || secrets.VITE_GOOGLE_CLIENT_ID || '' }}
         run: npm run build
 
       - name: Upload GitHub Pages artifact

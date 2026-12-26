@@ -5,6 +5,7 @@ import { formatCurrency, FULL_MONTH_NAMES, MONTH_NAMES } from './defaults';
 import { MatrixRow } from './cashflowMatrix';
 import { CategoryComparisonRow, MultiYearComparisonSummary } from './categoryComparison';
 import { MonthSlot } from './dateRange';
+import { normalizeCategorySortKey } from './categories';
 
 type TableCell =
   | string
@@ -303,11 +304,12 @@ export function exportOverviewPdf(data: OverviewPdfData) {
     if (data.selectedCategoryNames.length === 0) {
       catFilterLabel = 'None selected';
     } else if (data.selectedCategoryNames.length <= 4) {
-      catFilterLabel = data.selectedCategoryNames.join(', ');
+      catFilterLabel = data.selectedCategoryNames.map(normalizeCategorySortKey).join(', ');
     } else {
-      catFilterLabel = `${data.selectedCategoryNames.slice(0, 3).join(', ')} (+${
-        data.selectedCategoryNames.length - 3
-      } more)`;
+      catFilterLabel = `${data.selectedCategoryNames
+        .slice(0, 3)
+        .map(normalizeCategorySortKey)
+        .join(', ')} (+${data.selectedCategoryNames.length - 3} more)`;
     }
   }
 
@@ -411,9 +413,9 @@ export function exportOverviewPdf(data: OverviewPdfData) {
     const inc = data.topIncomeCategories[i];
     const exp = data.topExpenseCategories[i];
     topCatsBody.push([
-      inc ? inc.name : '—',
+      inc ? normalizeCategorySortKey(inc.name) : '—',
       inc ? fmt(inc.total) : '',
-      exp ? exp.name : '—',
+      exp ? normalizeCategorySortKey(exp.name) : '—',
       exp ? fmt(exp.total) : '',
     ]);
   }
@@ -454,7 +456,9 @@ export function exportOverviewPdf(data: OverviewPdfData) {
       t.date,
       t.flow,
       t.description,
-      data.categoryNameMap.get(t.categoryId ?? '') ?? 'Uncategorized',
+      data.categoryNameMap.get(t.categoryId ?? '')
+        ? normalizeCategorySortKey(data.categoryNameMap.get(t.categoryId ?? '')!)
+        : 'Uncategorized',
       t.notes || '—',
       fmt(Math.abs(t.amount)),
     ]);
@@ -534,7 +538,7 @@ export function exportCashflowByCategoryPdf(data: CashflowMatrixPdfData) {
       const indent = r.isChild ? '    ' : '';
       tableBody.push([
         {
-          content: `${indent}${r.name}`,
+          content: `${indent}${normalizeCategorySortKey(r.name)}`,
           styles: { fontStyle: r.isChild ? 'normal' : 'bold' },
         },
         ...r.months.slice(0, slotCount).map((m) => (Math.abs(m) > 0.004 ? fmt(m) : '—')),
@@ -645,7 +649,7 @@ export function exportCashflowByTagPdf(data: CashflowMatrixPdfData) {
       const indent = r.isChild ? '    ' : '';
       tableBody.push([
         {
-          content: `${indent}${r.name}`,
+          content: `${indent}${normalizeCategorySortKey(r.name)}`,
           styles: { fontStyle: r.isChild ? 'normal' : 'bold' },
         },
         ...r.months.slice(0, slotCount).map((m) => (Math.abs(m) > 0.004 ? fmt(m) : '—')),
@@ -889,7 +893,7 @@ export function exportYoYComparisonPdf(data: YoYComparisonPdfData) {
       const focusVal = isAnnual ? focusStat?.total ?? 0 : focusStat?.monthlyAvg ?? 0;
       const rowCols: TableCell[] = [
         {
-          content: `${indent}${r.name}`,
+          content: `${indent}${normalizeCategorySortKey(r.name)}`,
           styles: { fontStyle: r.isChild ? 'normal' : 'bold' },
         },
         fmt(focusVal),
