@@ -843,11 +843,33 @@ export function FirePortfolioView({
     setDraftAssetValuationDate(portfolio.asOfDate || getTodayIsoDate());
 
     const sortedVals = sortValuationsAsc(portfolio.valuations);
-    const draftRows: DraftAssetValuationEntry[] = [...sortedVals].reverse().map((v) => {
+    const draftRows: DraftAssetValuationEntry[] = [...sortedVals].reverse().map((v, revIdx) => {
+      const origIdx = sortedVals.length - 1 - revIdx;
+      const prevValuation = origIdx > 0 ? sortedVals[origIdx - 1] : null;
       const hasEntry = Object.prototype.hasOwnProperty.call(v.values, asset.id);
       const amtStr = hasEntry ? String(Math.round(Math.max(0, v.values[asset.id]))) : '';
       const explicitDate = hasEntry ? v.assetDates?.[asset.id] : undefined;
-      const staleSourceDate = explicitDate && explicitDate !== v.date ? explicitDate : null;
+      let staleSourceDate: string | null = null;
+      if (explicitDate && explicitDate !== v.date) {
+        staleSourceDate = explicitDate;
+      } else if (hasEntry && prevValuation && Number.isFinite(v.values[asset.id]) && v.values[asset.id] > 0) {
+        const val = Math.max(0, v.values[asset.id]);
+        const prevVal = Number.isFinite(prevValuation.values[asset.id])
+          ? Math.max(0, prevValuation.values[asset.id])
+          : null;
+        if (prevVal !== null && Math.abs(val - prevVal) < 0.5) {
+          let earliestDate = prevValuation.date;
+          for (let i = origIdx - 1; i >= 0; i -= 1) {
+            const ptVal = sortedVals[i].values[asset.id];
+            if (Number.isFinite(ptVal) && Math.abs(ptVal - val) < 0.5) {
+              earliestDate = sortedVals[i].date;
+            } else {
+              break;
+            }
+          }
+          staleSourceDate = earliestDate;
+        }
+      }
       return {
         key: v.id,
         valuationId: v.id,
@@ -1056,11 +1078,6 @@ export function FirePortfolioView({
               const parsed = Number(trimmedAmt);
               const nextAmount = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
               const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
-              if (!v.assetDates) {
-                for (const existingAssetId of Object.keys(v.values)) {
-                  nextAssetDates[existingAssetId] = v.date;
-                }
-              }
               nextAssetDates[editingAssetId] = v.date;
               return {
                 ...v,
@@ -1169,12 +1186,7 @@ export function FirePortfolioView({
           valuations: (prev.valuations ?? []).map((v) => {
             if (v.id !== targetSnapshotId) return v;
             const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
-            if (!v.assetDates) {
-              for (const existingAssetId of Object.keys(v.values)) {
-                nextAssetDates[existingAssetId] = v.date;
-              }
-            }
-            nextAssetDates[assetId] = v.date;
+            nextAssetDates[assetId] = targetSnapshotDate;
             return {
               ...v,
               values: {
@@ -1379,11 +1391,9 @@ export function FirePortfolioView({
           staleLabel = 'Not recorded';
         } else if (hasEntry) {
           const explicitDate = selectedValuationRaw.assetDates?.[asset.id];
-          if (explicitDate) {
-            if (explicitDate !== selectedValuationPoint.date && (val > 0 || !inactiveHint)) {
-              isNotCurrent = true;
-              staleLabel = `From ${explicitDate}`;
-            }
+          if (explicitDate && explicitDate !== selectedValuationPoint.date && (val > 0 || !inactiveHint)) {
+            isNotCurrent = true;
+            staleLabel = `From ${explicitDate}`;
           } else if (
             prevValuationPoint !== null &&
             val > 0 &&
@@ -1587,10 +1597,8 @@ export function FirePortfolioView({
             staleCount += 1;
           } else if (hasEntry) {
             const explicitDate = rawVal.assetDates?.[asset.id];
-            if (explicitDate) {
-              if (explicitDate !== pt.date && (val > 0 || !isInactive)) {
-                staleCount += 1;
-              }
+            if (explicitDate && explicitDate !== pt.date && (val > 0 || !isInactive)) {
+              staleCount += 1;
             } else if (
               prevPt !== null &&
               val > 0 &&
@@ -1683,11 +1691,26 @@ export function FirePortfolioView({
     const shownIds = new Set(valFormAssetsInfo.assetsToShow.map((a) => a.id));
     const values: Record<string, number> = {};
     const assetDates: Record<string, string> = {};
+    const priorSorted = sortValuationsAsc(portfolio.valuations).filter((v) => v.date < draftValDate);
+    const seedSource = priorSorted.length > 0 ? priorSorted[priorSorted.length - 1] : null;
+
     for (const asset of portfolio.assets) {
       if (shownIds.has(asset.id)) {
         const raw = Number(draftValAmounts[asset.id]);
-        values[asset.id] = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
-        assetDates[asset.id] = draftValDate;
+        const nextAmt = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+        values[asset.id] = nextAmt;
+        if (
+          seedSource &&
+          Object.prototype.hasOwnProperty.call(seedSource.values, asset.id) &&
+          Math.abs(nextAmt - seedSource.values[asset.id]) < 0.5
+        ) {
+          const priorDt = seedSource.assetDates?.[asset.id] ?? seedSource.date;
+          if (priorDt !== draftValDate) {
+            assetDates[asset.id] = priorDt;
+          }
+        } else {
+          assetDates[asset.id] = draftValDate;
+        }
       }
     }
 

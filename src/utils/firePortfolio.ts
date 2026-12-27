@@ -277,13 +277,43 @@ export function sortValuationsAsc(
  * with the latest chronological valuation snapshot.
  */
 export function syncPortfolioWithValuations(portfolio: FirePortfolio): FirePortfolio {
-  const sorted = sortValuationsAsc(portfolio.valuations);
-  if (sorted.length === 0) {
+  const rawSorted = sortValuationsAsc(portfolio.valuations);
+  if (rawSorted.length === 0) {
     return {
       ...portfolio,
       valuations: [],
     };
   }
+
+  // Clean up any spurious assetDates where an unchanged balance was mistakenly stamped with v.date
+  const sorted = rawSorted.map((v, idx) => {
+    if (!v.assetDates || idx === 0) return v;
+    const prev = rawSorted[idx - 1];
+    let hasChanges = false;
+    const cleanDates: Record<string, string> = { ...v.assetDates };
+    for (const [assetId, d] of Object.entries(cleanDates)) {
+      if (
+        d === v.date &&
+        prev &&
+        Object.prototype.hasOwnProperty.call(prev.values, assetId) &&
+        Object.prototype.hasOwnProperty.call(v.values, assetId) &&
+        Math.abs(v.values[assetId] - prev.values[assetId]) < 0.5
+      ) {
+        if (prev.assetDates?.[assetId]) {
+          cleanDates[assetId] = prev.assetDates[assetId];
+        } else {
+          delete cleanDates[assetId];
+        }
+        hasChanges = true;
+      }
+    }
+    if (!hasChanges) return v;
+    return {
+      ...v,
+      assetDates: cleanDates,
+    };
+  });
+
   const latest = sorted[sorted.length - 1];
   const nextAssets = portfolio.assets.map((asset) => {
     if (Object.prototype.hasOwnProperty.call(latest.values, asset.id)) {
@@ -408,14 +438,7 @@ export function upsertValuationForDate(
     nextValuations = sorted.map((v, idx) => {
       if (idx !== existingIdx) return v;
       const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
-      if (v.assetDates) {
-        nextAssetDates[assetId] = date;
-      } else {
-        for (const existingAssetId of Object.keys(v.values)) {
-          nextAssetDates[existingAssetId] = v.date;
-        }
-        nextAssetDates[assetId] = date;
-      }
+      nextAssetDates[assetId] = date;
       return {
         ...v,
         values: {
