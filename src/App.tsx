@@ -15,7 +15,7 @@ import { FirePeopleAccountsView } from './components/FirePeopleAccountsView';
 import { FirePortfolioView } from './components/FirePortfolioView';
 import { FireProjectionView } from './components/FireProjectionView';
 import { FireSettingsView } from './components/FireSettingsView';
-import { FireSpreadsheetImportModal } from './components/FireSpreadsheetImportModal';
+import { FireUseCaseWelcomeModal } from './components/FireUseCaseWelcomeModal';
 import { FireWelcomeView } from './components/FireWelcomeView';
 import { ImportModal } from './components/ImportModal';
 import { SettingsSubTab, SettingsView } from './components/SettingsView';
@@ -63,11 +63,7 @@ import { DEFAULT_FIRE_MODELING_SETTINGS } from './utils/fireModeling';
 import {
   createEmptyFireDocument,
   createEmptyIncomeWorksheet,
-  createSampleFireDocument,
 } from './utils/fireDefaults';
-import {
-  summarizeIncomeWorksheet,
-} from './utils/fireIncomeWorksheet';
 import { summarizeExpenseWorksheet } from './utils/fireExpenseWorksheet';
 import {
   buildFireChecklistSummary,
@@ -75,6 +71,8 @@ import {
   ChecklistDestination,
   ChecklistUseCase,
   FireChecklistItem,
+  getChecklistUseCaseMeta,
+  hasFireUserData,
 } from './utils/fireChecklist';
 import {
   collectInstitutions,
@@ -167,7 +165,6 @@ export default function App() {
   const [importOpen, setImportOpen] = useState(false);
   const [dataFileModalOpen, setDataFileModalOpen] = useState(false);
   const [fireDataFileModalOpen, setFireDataFileModalOpen] = useState(false);
-  const [fireSpreadsheetModalOpen, setFireSpreadsheetModalOpen] = useState(false);
   const [fireChecklistModalOpen, setFireChecklistModalOpen] = useState(false);
   const [checklistHiddenNoticeOpen, setChecklistHiddenNoticeOpen] = useState(false);
   const [fireConfirmClearStorageOpen, setFireConfirmClearStorageOpen] = useState(false);
@@ -435,12 +432,6 @@ export default function App() {
     setSettingsSubTab('export');
   }, []);
 
-  const handleLoadSampleFirePortfolio = useCallback(() => {
-    const sample = createSampleFireDocument(ledger.currency || fireDoc.currency || 'CAD');
-    enterFireWorkspace(sample);
-    showToast('Loaded sample FIRE plan & portfolio');
-  }, [enterFireWorkspace, fireDoc.currency, ledger.currency, showToast]);
-
   const handleUpdateFireAssumptions = useCallback(
     (updater: (prev: FireAssumptions) => FireAssumptions, label = 'Update FIRE assumptions') => {
       updateFireDoc(
@@ -689,52 +680,6 @@ export default function App() {
     [updateFireDoc]
   );
 
-  const handleApplyIncomeWorksheetToProjection = useCallback(() => {
-    updateFireDoc((prev) => {
-      const ws =
-        prev.incomeWorksheet ??
-        createEmptyIncomeWorksheet(
-          prev.assumptions.currentAge,
-          prev.assumptions.preRetirementReturnPct
-        );
-      const summary = summarizeIncomeWorksheet(ws);
-      return {
-        ...prev,
-        assumptions: {
-          ...prev.assumptions,
-          currentAge:
-            summary.primaryAge >= 18 ? summary.primaryAge : prev.assumptions.currentAge,
-          annualIncome: Math.round(summary.activeEmploymentTotal),
-          incomeGrowthRatePct: summary.weightedEmploymentGrowthPct,
-          preRetirementReturnPct: ws.portfolioGrowthPct,
-          postRetirementReturnPct: ws.applyGrowthToPostRetirement
-            ? ws.portfolioGrowthPct
-            : prev.assumptions.postRetirementReturnPct,
-        },
-        lifeEvents: [],
-      };
-    }, 'Apply Income Worksheet to projection');
-    showToast('Applied Income Worksheet to Life Horizon Projection', true);
-  }, [showToast, updateFireDoc]);
-
-  const handleApplySpreadsheetCashflow = useCallback(
-    (annualIncome: number, annualExpenses: number, sourceNote: string) => {
-      updateFireDoc(
-        (prev) => ({
-          ...prev,
-          assumptions: {
-            ...prev.assumptions,
-            annualIncome,
-            annualExpenses,
-          },
-        }),
-        `Apply cashflow baseline from ${sourceNote}`
-      );
-      showToast(`Applied ${sourceNote} to projection baseline`, true);
-    },
-    [showToast, updateFireDoc]
-  );
-
   const handleToggleFireChecklistItem = useCallback(
     (item: FireChecklistItem) => {
       updateFireDoc((prev) => {
@@ -817,6 +762,29 @@ export default function App() {
         }),
         'Update setup checklist focus'
       );
+    },
+    [updateFireDoc]
+  );
+
+  const handleCompleteUseCaseWelcome = useCallback(
+    (useCase: ChecklistUseCase) => {
+      updateFireDoc(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            useCase,
+          },
+        }),
+        `Select ${getChecklistUseCaseMeta(useCase).shortLabel}`
+      );
+      if (useCase === 'portfolio') {
+        setFireTab('portfolio');
+        setFirePortfolioSubTab('overview');
+      } else {
+        setFireTab('projection');
+        setFireProjectionSubTab('overview');
+      }
     },
     [updateFireDoc]
   );
@@ -1958,6 +1926,16 @@ export default function App() {
     [fireDoc]
   );
 
+  const needsFireUseCaseWelcome = useMemo(
+    () =>
+      suiteApp === 'fire' &&
+      !isHydratingFire &&
+      hasEnteredFire &&
+      !fireDoc.setupChecklist?.useCase &&
+      !hasFireUserData(fireDoc),
+    [fireDoc, hasEnteredFire, isHydratingFire, suiteApp]
+  );
+
   const cashflowAnnualSummary = useMemo(() => {
     if (ledger.transactions.length === 0) return null;
     const catTypeMap = new Map(ledger.categories.map((c) => [c.id, c.type]));
@@ -2145,7 +2123,6 @@ export default function App() {
               enterFireWorkspace(createEmptyFireDocument(ledger.currency || 'CAD'));
               setFireChecklistModalOpen(true);
             }}
-            onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
             onLoadFromFile={() => handleRequestLoadFireWithConfirm(closeFireDataFileModal)}
             onSwitchApp={setSuiteApp}
           />
@@ -2163,7 +2140,6 @@ export default function App() {
               isFileBusy={fireIsFileBusy}
               localFileName={fireLocalFileName}
               hasUnsavedFileChanges={fireHasUnsavedFileChanges}
-              onOpenSpreadsheetImport={() => setFireSpreadsheetModalOpen(true)}
               onUndo={handleFireUndo}
               onRequestLoadFromFile={() => handleRequestLoadFireWithConfirm(closeFireDataFileModal)}
               onSaveToLocalFile={() => void handleSaveFireToLocalFile(undefined, false)}
@@ -2184,8 +2160,6 @@ export default function App() {
                 localFileName={fireLocalFileName}
                 hasUnsavedFileChanges={fireHasUnsavedFileChanges}
                 onUndo={handleFireUndo}
-                onOpenPortfolio={() => setFireTab('portfolio')}
-                onOpenSpreadsheetImport={() => setFireSpreadsheetModalOpen(true)}
                 onOpenDataFileModal={() => setFireDataFileModalOpen(true)}
                 onSwitchApp={setSuiteApp}
                 privacyMode={privacyMode}
@@ -2219,14 +2193,12 @@ export default function App() {
                   <FireProjectionView
                     fireDoc={fireDoc}
                     portfolioBalance={firePortfolioSummary.totalBalance}
-                    portfolioAssetCount={fireDoc.portfolio.assets.length}
                     portfolioAsOfDate={fireDoc.portfolio.asOfDate}
                     cashflowAnnualSummary={cashflowAnnualSummary}
                     onUpdateAssumptions={handleUpdateFireAssumptions}
                     onUpdateModelingSettings={handleUpdateFireModelingSettings}
                     onUpdateIncomeWorksheet={handleUpdateFireIncomeWorksheet}
                     onUpdateYearOverride={handleUpdateFireYearOverride}
-                    onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
                     onGoToPortfolio={(subTab) => {
                       if (subTab) setFirePortfolioSubTab(subTab);
                       setFireTab('portfolio');
@@ -2265,16 +2237,12 @@ export default function App() {
                     fireDoc={fireDoc}
                     subTab={firePortfolioSubTab}
                     onSelectSubTab={setFirePortfolioSubTab}
-                    cashflowAccounts={ledgerAccounts}
-                    cashflowAccountTypes={accountTypesMap}
-                    cashflowClosedAccounts={closedAccountsList}
                     onUpdatePortfolio={handleUpdateFirePortfolio}
                     onUpdateAccounts={handleUpdateFireAccounts}
                     onAddInstitution={handleAddFireInstitution}
                     onRenameInstitution={handleRenameFireInstitution}
                     onUpdateInstitutionRange={handleUpdateFireInstitutionRange}
                     onDeleteInstitution={handleDeleteFireInstitution}
-                    onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
                     onGoToPeopleAccounts={(subTab) => {
                       if (subTab) setFirePeopleAccountsSubTab(subTab);
                       setFireTab('people-accounts');
@@ -2288,7 +2256,6 @@ export default function App() {
                     subTab={fireIncomeSubTab}
                     onSelectSubTab={setFireIncomeSubTab}
                     onUpdateWorksheet={handleUpdateFireIncomeWorksheet}
-                    onApplyToProjection={handleApplyIncomeWorksheetToProjection}
                     onGoToPeopleAccounts={(subTab) => {
                       if (subTab) setFirePeopleAccountsSubTab(subTab);
                       setFireTab('people-accounts');
@@ -2305,7 +2272,6 @@ export default function App() {
                     cashflowCategories={ledger.categories}
                     onUpdateWorksheet={handleUpdateFireExpenseWorksheet}
                     onUpdateAssumptions={handleUpdateFireAssumptions}
-                    onLoadSamplePortfolio={handleLoadSampleFirePortfolio}
                   />
                 )}
 
@@ -2446,6 +2412,13 @@ export default function App() {
               </div>
             )}
 
+            <FireUseCaseWelcomeModal
+              open={needsFireUseCaseWelcome && !fireChecklistModalOpen && !fireDataFileModalOpen}
+              isLoadingFile={fireIsFileBusy}
+              onSelectUseCase={handleCompleteUseCaseWelcome}
+              onLoadFromFile={() => handleRequestLoadFireWithConfirm(closeFireDataFileModal)}
+            />
+
             <FireChecklistModal
               open={fireChecklistModalOpen}
               fireDoc={fireDoc}
@@ -2460,25 +2433,10 @@ export default function App() {
               onToggleItem={handleToggleFireChecklistItem}
               onResetManualChecks={handleResetFireChecklistChecks}
               onNavigateDestination={handleNavigateFireChecklistDestination}
-              onOpenCashflowImport={() => {
-                setFireChecklistModalOpen(false);
-                setFireSpreadsheetModalOpen(true);
-              }}
-              onLoadSamplePortfolio={() => {
-                handleLoadSampleFirePortfolio();
-                setFireChecklistModalOpen(false);
-              }}
               onGoToProjection={() => {
                 setFireChecklistModalOpen(false);
                 setFireTab('projection');
               }}
-            />
-
-            <FireSpreadsheetImportModal
-              open={fireSpreadsheetModalOpen}
-              fireDoc={fireDoc}
-              onClose={() => setFireSpreadsheetModalOpen(false)}
-              onApplyCashflowBaseline={handleApplySpreadsheetCashflow}
             />
 
             <FireDataFileModal

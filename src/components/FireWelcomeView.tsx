@@ -5,7 +5,6 @@ import {
   Database,
   FolderOpen,
   HardDrive,
-  Sparkles,
 } from 'lucide-react';
 import { SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
 
@@ -14,7 +13,6 @@ interface FireWelcomeViewProps {
   isLoadingFile?: boolean;
   onGetStarted: () => void;
   onStartWithChecklist?: () => void;
-  onLoadSamplePortfolio: () => void;
   onLoadFromFile: () => void;
   onSwitchApp: (app: SuiteApp) => void;
 }
@@ -47,7 +45,6 @@ export function FireWelcomeView({
   isLoadingFile = false,
   onGetStarted,
   onStartWithChecklist,
-  onLoadSamplePortfolio,
   onLoadFromFile,
   onSwitchApp,
 }: FireWelcomeViewProps) {
@@ -130,15 +127,6 @@ export function FireWelcomeView({
 
               <button
                 type="button"
-                onClick={onLoadSamplePortfolio}
-                className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Explore with sample portfolio</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={onLoadFromFile}
                 disabled={isLoadingFile}
                 className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
@@ -148,7 +136,7 @@ export function FireWelcomeView({
               </button>
 
               <p className="text-xs text-slate-500 dark:text-slate-400 pt-0.5 leading-relaxed">
-                Part of ClearFinance. Pulls annual income &amp; expenses directly from ClearCashflow when available.
+                Part of ClearFinance. Optionally sync annual expenses from ClearCashflow when available.
               </p>
             </div>
           </div>

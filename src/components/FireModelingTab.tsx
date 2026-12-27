@@ -58,6 +58,8 @@ interface FireModelingTabProps {
     label?: string
   ) => void;
   onGoToPortfolio: () => void;
+  onGoToIncome?: () => void;
+  onGoToExpenses?: () => void;
   onCelebrate?: () => void;
 }
 
@@ -312,6 +314,8 @@ export function FireModelingTab({
   precomputedHistorical,
   onUpdateModelingSettings,
   onGoToPortfolio,
+  onGoToIncome,
+  onGoToExpenses,
   onCelebrate,
 }: FireModelingTabProps) {
   const settings: FireModelingSettings = useMemo(
@@ -851,16 +855,36 @@ export function FireModelingTab({
           <div className="flex items-center gap-2">
             <Info className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
-              Add portfolio balances and annual expenses to generate meaningful sequence-of-returns probabilities.
+              Add portfolio balances, income, and annual expenses to generate meaningful sequence-of-returns probabilities.
             </span>
           </div>
-          <button
-            type="button"
-            onClick={onGoToPortfolio}
-            className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer"
-          >
-            Manage Portfolio
-          </button>
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={onGoToPortfolio}
+              className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+            >
+              Manage Portfolio
+            </button>
+            {onGoToIncome && (
+              <button
+                type="button"
+                onClick={onGoToIncome}
+                className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Manage Income
+              </button>
+            )}
+            {onGoToExpenses && (
+              <button
+                type="button"
+                onClick={onGoToExpenses}
+                className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Manage Expenses
+              </button>
+            )}
+          </div>
         </div>
       )}
 

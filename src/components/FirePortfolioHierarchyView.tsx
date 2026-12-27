@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowDownToLine,
   Building2,
   Calendar,
   ChevronDown,
@@ -21,7 +20,6 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { AccountType } from '../types/finance';
 import {
   FireAccount,
   FireAccountCategory,
@@ -102,9 +100,6 @@ interface FirePortfolioHierarchyViewProps {
   institutionActiveRanges?: Record<string, FireActiveDateRange>;
   people: FirePerson[];
   totalBalance: number;
-  cashflowAccounts: string[];
-  cashflowAccountTypes: Record<string, AccountType>;
-  cashflowClosedAccounts: string[];
   onUpdateAccounts: (accounts: FireAccount[], label?: string) => void;
   onAddInstitution: (name: string) => void;
   onRenameInstitution: (previousName: string, nextName: string) => void;
@@ -124,9 +119,6 @@ export function FirePortfolioHierarchyView({
   institutionActiveRanges,
   people,
   totalBalance,
-  cashflowAccounts,
-  cashflowAccountTypes,
-  cashflowClosedAccounts,
   onUpdateAccounts,
   onAddInstitution,
   onRenameInstitution,
@@ -215,13 +207,6 @@ export function FirePortfolioHierarchyView({
         : 0,
     [deletingAccountId, portfolio.assets]
   );
-
-  const unimportedCashflowAccounts = useMemo(() => {
-    const existingNames = new Set(accounts.map((a) => a.name.trim().toLowerCase()));
-    return cashflowAccounts.filter(
-      (name) => name.trim() && !existingNames.has(name.trim().toLowerCase())
-    );
-  }, [accounts, cashflowAccounts]);
 
   // Escape dismissal for local modals
   useEffect(() => {
@@ -755,45 +740,6 @@ export function FirePortfolioHierarchyView({
     setDeletingAccountId(null);
   };
 
-  const handleImportAccountsFromCashflow = () => {
-    if (unimportedCashflowAccounts.length === 0) return;
-    const closedSet = new Set(cashflowClosedAccounts);
-    const additions: FireAccount[] = unimportedCashflowAccounts.map((name) => {
-      const cfType = cashflowAccountTypes[name];
-      let category: FireAccountCategory = 'cash';
-      let taxType: FireAccountTaxType = 'cash';
-      if (cfType === 'investment') {
-        category = 'investment';
-        const lower = name.toLowerCase();
-        taxType =
-          lower.includes('rrsp') || lower.includes('rrif') || lower.includes('lira')
-            ? 'rrsp'
-            : lower.includes('tfsa')
-            ? 'tfsa'
-            : lower.includes('resp')
-            ? 'resp'
-            : 'taxable';
-      } else if (cfType === 'credit') {
-        category = 'debt';
-        taxType = 'loan';
-      }
-      return {
-        id: generateId('fa'),
-        name,
-        institution: name.split(' ')[0] || 'Imported',
-        ownerId: primaryPersonId,
-        category,
-        taxType,
-        includeInFirePortfolio: category === 'investment' || category === 'cash',
-        closed: closedSet.has(name),
-      };
-    });
-    onUpdateAccounts(
-      [...accounts, ...additions],
-      `Import ${additions.length} accounts from ClearCashflow`
-    );
-  };
-
   const instChoicesForAccountModal = useMemo(() => {
     const set = new Set(allInstitutions);
     if (editingAccount?.institution) set.add(editingAccount.institution);
@@ -952,20 +898,6 @@ export function FirePortfolioHierarchyView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 self-start lg:self-auto">
-          {unimportedCashflowAccounts.length > 0 && (
-            <button
-              type="button"
-              onClick={handleImportAccountsFromCashflow}
-              className="min-h-[32px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <ArrowDownToLine className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-              <span className="hidden sm:inline">
-                Import {unimportedCashflowAccounts.length} from Cashflow
-              </span>
-              <span className="sm:hidden">Import ({unimportedCashflowAccounts.length})</span>
-            </button>
-          )}
-
           <button
             type="button"
             onClick={onGoToPeople}

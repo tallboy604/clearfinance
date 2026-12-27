@@ -23,6 +23,7 @@ export interface ChecklistUseCaseMeta {
   label: string;
   shortLabel: string;
   description: string;
+  welcomeDescription: string;
   collectHint: string;
   bannerSummary: string;
   includesPortfolio: boolean;
@@ -38,6 +39,8 @@ export const CHECKLIST_USE_CASES: ChecklistUseCaseMeta[] = [
     label: 'Portfolio tracking',
     shortLabel: 'Portfolio tracking',
     description: 'Track balances, asset mix, and valuations across financial institutions over time.',
+    welcomeDescription:
+      'Track account balances, asset mix, and historical valuations across your financial institutions over time. Ideal if you want a clear view of your net worth without modeling retirement income or spending.',
     collectHint: 'Only current and optional past account statements are needed—skip income and spending.',
     bannerSummary: 'Gather your latest account statements to track balances across institutions.',
     includesPortfolio: true,
@@ -49,6 +52,8 @@ export const CHECKLIST_USE_CASES: ChecklistUseCaseMeta[] = [
     label: 'Full retirement plan',
     shortLabel: 'Full retirement plan',
     description: 'Complete retirement modeling using T4s, pensions, living expenses, and tax estimates.',
+    welcomeDescription:
+      'Build a comprehensive retirement plan with household ages, employment income, CPP/OAS pensions, living expenses, and tax brackets. Best for detailed, year-by-year cashflow and financial independence projections.',
     collectHint: 'Latest T4 slips, investment totals, and spending statements give the most accurate forecast.',
     bannerSummary: 'Gather your T4s, investment balances, and spending statements for a detailed plan.',
     includesPortfolio: false,
@@ -60,6 +65,8 @@ export const CHECKLIST_USE_CASES: ChecklistUseCaseMeta[] = [
     label: 'Quick retirement plan',
     shortLabel: 'Quick retirement plan',
     description: 'Fast "back of the napkin" FI projection using just the minimum numbers needed.',
+    welcomeDescription:
+      'Get a fast financial independence estimate using just three ballpark numbers: current savings, annual income, and annual spending. Great for testing safe withdrawal rates and scenarios in minutes without entering individual accounts.',
     collectHint: 'No account-by-account entry or T4 slips required—3 rough estimates get you started in minutes.',
     bannerSummary: 'Use 3 rough estimates (savings, income, spending) for a quick FI projection.',
     includesPortfolio: false,
@@ -556,7 +563,7 @@ export function buildFireChecklistSummary(
       stage: 'enter',
       title: 'Enter regular & infrequent expenses + tax rate',
       description:
-        'Enter annual living expenses from your credit card and bank statements (or populate automatically if you imported transactions into ClearCashflow). Add multi-year periodic outlays like vehicles or home repairs, and set your retirement tax rate.',
+        'Enter annual living expenses from your credit card and bank statements (or sync them manually if you imported transactions into ClearCashflow). Add multi-year periodic outlays like vehicles or home repairs, and set your retirement tax rate.',
       tip: 'Separating regular spending from 5–10 year periodic expenses prevents surprises in retirement.',
       isAutoCompleted: expensesConfigured,
       isChecked: resolveChecked('enter_expenses_tax', expensesConfigured),
@@ -787,4 +794,58 @@ export function buildFirePageTodos(
     byNavTab,
     targets,
   };
+}
+
+export function hasFireUserData(
+  fireDoc: FireDocument,
+  currentYear = new Date().getFullYear()
+): boolean {
+  if (
+    fireDoc.institutions.length > 0 ||
+    fireDoc.accounts.length > 0 ||
+    fireDoc.portfolio.assets.length > 0 ||
+    (fireDoc.portfolio.valuations?.length ?? 0) > 0 ||
+    fireDoc.lifeEvents.length > 0 ||
+    Object.keys(fireDoc.yearOverrides ?? {}).length > 0 ||
+    (fireDoc.expenseWorksheet?.annualItems.length ?? 0) > 0 ||
+    (fireDoc.expenseWorksheet?.periodicItems.length ?? 0) > 0 ||
+    (fireDoc.incomeWorksheet?.employmentItems.length ?? 0) > 0 ||
+    (fireDoc.incomeWorksheet?.customPensions?.length ?? 0) > 0 ||
+    (fireDoc.incomeWorksheet?.windfallItems?.length ?? 0) > 0
+  ) {
+    return true;
+  }
+
+  const people = fireDoc.incomeWorksheet?.people ?? [];
+  const primaryPerson = people.find((p) => p.role === 'primary') ?? people[0] ?? null;
+  if (
+    people.length > 1 ||
+    Boolean(
+      primaryPerson &&
+        (primaryPerson.name.trim() !== 'Primary Planner' ||
+          primaryPerson.birthYear !== currentYear - DEFAULT_FIRE_ASSUMPTIONS.currentAge)
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    fireDoc.incomeWorksheet?.pensions.some(
+      (p) => p.cppAnnualAmount > 0 || p.oasAnnualAmount > 0
+    )
+  ) {
+    return true;
+  }
+
+  if (
+    fireDoc.assumptions.startingPortfolioOverride !== null ||
+    fireDoc.assumptions.annualIncomeOverride !== null ||
+    fireDoc.assumptions.annualExpensesOverride !== null ||
+    fireDoc.assumptions.annualIncome !== DEFAULT_FIRE_ASSUMPTIONS.annualIncome ||
+    fireDoc.assumptions.annualExpenses !== DEFAULT_FIRE_ASSUMPTIONS.annualExpenses
+  ) {
+    return true;
+  }
+
+  return false;
 }

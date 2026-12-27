@@ -11,7 +11,6 @@ import {
   EyeOff,
   FileText,
   RotateCcw,
-  Sparkles,
   TrendingUp,
   X,
 } from 'lucide-react';
@@ -49,8 +48,6 @@ interface FireChecklistModalProps {
   onToggleItem: (item: FireChecklistItem) => void;
   onResetManualChecks: () => void;
   onNavigateDestination: (dest: ChecklistDestination) => void;
-  onOpenCashflowImport: () => void;
-  onLoadSamplePortfolio: () => void;
   onGoToProjection: () => void;
 }
 
@@ -68,8 +65,6 @@ export function FireChecklistModal({
   onToggleItem,
   onResetManualChecks,
   onNavigateDestination,
-  onOpenCashflowImport,
-  onLoadSamplePortfolio,
   onGoToProjection,
 }: FireChecklistModalProps) {
   useEffect(() => {
@@ -84,8 +79,6 @@ export function FireChecklistModal({
   }, [open, onClose]);
 
   if (!open) return null;
-
-  const isPortfolioEmpty = fireDoc.portfolio.assets.length === 0;
 
   const renderChecklistRow = (item: FireChecklistItem) => {
     const isAutoAndChecked = item.isAutoCompleted && item.isChecked;
@@ -379,37 +372,25 @@ export function FireChecklistModal({
           {summary.collectItems.map(renderChecklistRow)}
         </div>
 
-        {/* Optional Cashflow shortcut footer (relevant when planning) */}
-        {summary.useCaseMeta.planningDepth !== 'none' && (
+        {/* Optional Cashflow shortcut footer (shown when ClearCashflow transactions are loaded) */}
+        {summary.useCaseMeta.planningDepth !== 'none' && hasCashflowTransactions && (
           <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/40 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
             <p className="text-slate-600 dark:text-slate-300">
-              {hasCashflowTransactions
-                ? 'ClearCashflow transactions are already loaded—you can populate your Expense Worksheet and import account names directly.'
-                : 'Prefer full transaction tracking or already have a monthly budget spreadsheet?'}
+              ClearCashflow transactions are already loaded—you can populate your Expense Worksheet directly.
             </p>
             <div className="flex flex-wrap items-center gap-3 shrink-0">
-              {hasCashflowTransactions && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    onNavigateDestination({
-                      label: 'Populate Expenses',
-                      fireTab: 'expenses',
-                      expenseSubTab: 'regular',
-                    })
-                  }
-                  className="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>Populate from ClearCashflow</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              )}
               <button
                 type="button"
-                onClick={onOpenCashflowImport}
-                className="text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 font-medium inline-flex items-center gap-1 cursor-pointer"
+                onClick={() =>
+                  onNavigateDestination({
+                    label: 'Populate Expenses',
+                    fireTab: 'expenses',
+                    expenseSubTab: 'regular',
+                  })
+                }
+                className="text-blue-600 dark:text-blue-400 hover:underline font-medium inline-flex items-center gap-1 cursor-pointer"
               >
-                <span>Import Cashflow Sheet</span>
+                <span>Populate from ClearCashflow</span>
                 <ArrowRight className="w-3 h-3" />
               </button>
             </div>
@@ -495,18 +476,6 @@ export function FireChecklistModal({
                 <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                 <span className="sm:hidden">Reset</span>
                 <span className="hidden sm:inline">Reset Checks</span>
-              </button>
-            )}
-
-            {isPortfolioEmpty && (
-              <button
-                type="button"
-                onClick={onLoadSamplePortfolio}
-                className="min-h-[30px] sm:min-h-[34px] px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 sm:gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
-                <span className="sm:hidden">Sample</span>
-                <span className="hidden sm:inline">Load Sample Plan</span>
               </button>
             )}
           </div>

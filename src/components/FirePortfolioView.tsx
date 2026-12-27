@@ -8,7 +8,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   Globe,
   History,
   Landmark,
@@ -16,13 +15,11 @@ import {
   Pencil,
   PiggyBank,
   Plus,
-  Sparkles,
   Trash2,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { AccountType } from '../types/finance';
 import {
   FireAccount,
   FireActiveDateRange,
@@ -58,7 +55,6 @@ import {
   syncPortfolioWithValuations,
   upsertValuationForDate,
 } from '../utils/firePortfolio';
-import { downloadCsvRows } from '../utils/tabularExport';
 import { FirePeopleAccountsSubTab, FirePortfolioSubTab } from '../utils/urlRouting';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import {
@@ -86,16 +82,12 @@ interface FirePortfolioViewProps {
   fireDoc: FireDocument;
   subTab?: FirePortfolioSubTab;
   onSelectSubTab?: (tab: FirePortfolioSubTab) => void;
-  cashflowAccounts: string[];
-  cashflowAccountTypes: Record<string, AccountType>;
-  cashflowClosedAccounts: string[];
   onUpdatePortfolio: (updater: (prev: FirePortfolio) => FirePortfolio, label?: string) => void;
   onUpdateAccounts: (accounts: FireAccount[], label?: string) => void;
   onAddInstitution: (name: string) => void;
   onRenameInstitution: (previousName: string, nextName: string) => void;
   onUpdateInstitutionRange: (institutionName: string, range: FireActiveDateRange | null) => void;
   onDeleteInstitution: (name: string) => void;
-  onLoadSamplePortfolio: () => void;
   onGoToPeopleAccounts: (subTab?: FirePeopleAccountsSubTab) => void;
 }
 
@@ -103,16 +95,12 @@ export function FirePortfolioView({
   fireDoc,
   subTab,
   onSelectSubTab,
-  cashflowAccounts,
-  cashflowAccountTypes,
-  cashflowClosedAccounts,
   onUpdatePortfolio,
   onUpdateAccounts,
   onAddInstitution,
   onRenameInstitution,
   onUpdateInstitutionRange,
   onDeleteInstitution,
-  onLoadSamplePortfolio,
   onGoToPeopleAccounts,
 }: FirePortfolioViewProps) {
   const { currency, portfolio, accounts, institutions, institutionActiveRanges, incomeWorksheet } = fireDoc;
@@ -1319,127 +1307,6 @@ export function FirePortfolioView({
     setValuationPanelMode('view');
   };
 
-  // --- CSV Exports ---
-  const handleExportCurrentCsv = () => {
-    const classCols = STANDARD_ASSET_CLASSES.map((ac) => `${ac.name} %`);
-    const geoCols = summary.hasGeographyAllocations
-      ? STANDARD_GEOGRAPHIES.map((g) => `${g.name} %`)
-      : [];
-    const rows: Array<Array<string | number>> = [
-      [
-        'As Of Date',
-        'Financial Institution',
-        'Owner',
-        'Asset Name',
-        'Type',
-        'Value',
-        'Share %',
-        ...classCols,
-        ...geoCols,
-      ],
-    ];
-    for (const asset of portfolio.assets) {
-      const pct = summary.totalBalance > 0 ? (asset.value / summary.totalBalance) * 100 : 0;
-      const allocMap = new Map(
-        (asset.allocations ?? []).map((al) => [al.assetClassId, al.percentage])
-      );
-      const geoMap = new Map(
-        (asset.geographyAllocations ?? []).map((g) => [g.geographyId, g.percentage])
-      );
-      rows.push([
-        summary.asOfDate,
-        asset.institution,
-        getOwnerDisplayName(asset.ownerId, people),
-        asset.name,
-        getPortfolioAssetTypeLabel(asset.type),
-        Math.round(asset.value),
-        pct.toFixed(1),
-        ...STANDARD_ASSET_CLASSES.map((ac) => (allocMap.get(ac.id) ?? 0).toFixed(1)),
-        ...(summary.hasGeographyAllocations
-          ? STANDARD_GEOGRAPHIES.map((g) => (geoMap.get(g.id) ?? 0).toFixed(1))
-          : []),
-      ]);
-    }
-    rows.push([
-      '',
-      '',
-      '',
-      'Total Starting Portfolio',
-      '',
-      Math.round(summary.totalBalance),
-      '100.0',
-      ...STANDARD_ASSET_CLASSES.map(() => ''),
-      ...geoCols.map(() => ''),
-    ]);
-    downloadCsvRows(rows, `clear-fire-portfolio-${summary.asOfDate}.csv`);
-  };
-
-  const handleExportAnnualYearCsv = () => {
-    if (!selectedAnnualPoint) return;
-
-    const isGeo = effectiveOverviewDimension === 'geography';
-    const dimGroups = isGeo ? STANDARD_GEOGRAPHIES : STANDARD_ASSET_CLASSES;
-    const hasRemainder = isGeo ? hasUnspecifiedGeoInSelectedYear : hasUnallocatedInSelectedYear;
-    const remainderLabel = isGeo ? 'Unspecified' : 'Unallocated';
-
-    const header: string[] = ['Asset', 'Institution', `Balance (${currency})`];
-    for (const grp of dimGroups) {
-      header.push(`${grp.name} (${currency})`, `${grp.name} (%)`);
-    }
-    if (hasRemainder) {
-      header.push(`${remainderLabel} (${currency})`, `${remainderLabel} (%)`);
-    }
-
-    const rows: Array<Array<string | number>> = [header];
-    for (const item of selectedYearAssetRows) {
-      const row: Array<string | number> = [
-        item.asset.name,
-        item.asset.institution,
-        Math.round(item.value),
-      ];
-      for (const grp of dimGroups) {
-        const entry = (isGeo ? item.byGeo[grp.id] : item.byClass[grp.id]) ?? {
-          amount: 0,
-          pct: 0,
-        };
-        row.push(Math.round(entry.amount), `${entry.pct.toFixed(1)}%`);
-      }
-      if (hasRemainder) {
-        const remAmt = isGeo ? item.unspecifiedGeoAmount : item.unallocatedAmount;
-        const remPct = isGeo ? item.unspecifiedGeoPct : item.unallocatedPct;
-        row.push(Math.round(remAmt), `${remPct.toFixed(1)}%`);
-      }
-      rows.push(row);
-    }
-
-    const totalRow: Array<string | number> = [
-      'Total',
-      selectedAnnualPoint.date,
-      Math.round(selectedAnnualPoint.totalBalance),
-    ];
-    for (const grp of dimGroups) {
-      const entry = (isGeo
-        ? selectedAnnualPoint.byGeography[grp.id]
-        : selectedAnnualPoint.byAssetClass[grp.id]) ?? { amount: 0, pct: 0 };
-      totalRow.push(Math.round(entry.amount), `${entry.pct.toFixed(1)}%`);
-    }
-    if (hasRemainder) {
-      const remAmt = isGeo
-        ? selectedAnnualPoint.unspecifiedGeoAmount
-        : selectedAnnualPoint.unallocatedAmount;
-      const remPct = isGeo
-        ? selectedAnnualPoint.unspecifiedGeoPct
-        : selectedAnnualPoint.unallocatedPct;
-      totalRow.push(Math.round(remAmt), `${remPct.toFixed(1)}%`);
-    }
-    rows.push(totalRow);
-
-    downloadCsvRows(
-      rows,
-      `clear-fire-portfolio-${isGeo ? 'geography-' : ''}${selectedAnnualPoint.year}.csv`
-    );
-  };
-
   const totalGrowthAmount =
     firstPoint && latestPoint && fullTimeline.length > 1
       ? latestPoint.totalBalance - firstPoint.totalBalance
@@ -1491,17 +1358,6 @@ export function FirePortfolioView({
             </span>
           </span>
 
-          {portfolio.assets.length === 0 && (
-            <button
-              type="button"
-              onClick={onLoadSamplePortfolio}
-              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Load Sample Plan
-            </button>
-          )}
-
           {portfolio.assets.length > 0 && (
             <button
               type="button"
@@ -1512,16 +1368,6 @@ export function FirePortfolioView({
               Capture Valuation
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={handleExportCurrentCsv}
-            disabled={portfolio.assets.length === 0}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
 
           <button
             type="button"
@@ -1564,14 +1410,6 @@ export function FirePortfolioView({
             >
               <Plus className="w-3.5 h-3.5" />
               Add First Asset
-            </button>
-            <button
-              type="button"
-              onClick={onLoadSamplePortfolio}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-              Load Sample Plan
             </button>
           </div>
         </section>
@@ -1916,16 +1754,6 @@ export function FirePortfolioView({
                         )}
                       </button>
                     )}
-
-                    <button
-                      type="button"
-                      onClick={handleExportAnnualYearCsv}
-                      disabled={!selectedAnnualPoint}
-                      className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-45 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Download className="w-3 h-3" />
-                      Export
-                    </button>
                   </div>
                 </div>
 
@@ -2474,9 +2302,6 @@ export function FirePortfolioView({
           institutionActiveRanges={institutionActiveRanges}
           people={people}
           totalBalance={summary.totalBalance}
-          cashflowAccounts={cashflowAccounts}
-          cashflowAccountTypes={cashflowAccountTypes}
-          cashflowClosedAccounts={cashflowClosedAccounts}
           onUpdateAccounts={onUpdateAccounts}
           onAddInstitution={onAddInstitution}
           onRenameInstitution={onRenameInstitution}

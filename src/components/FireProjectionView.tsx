@@ -1,17 +1,16 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity,
   AlertTriangle,
   ArrowDown,
   ArrowDownToLine,
   ArrowRight,
   ArrowUp,
   Banknote,
+  ChartScatter,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
-  Download,
   Edit3,
   Flame,
   History,
@@ -26,7 +25,6 @@ import {
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Table2,
   TrendingUp,
   Unlock,
@@ -57,7 +55,6 @@ import {
   FireProjectionRow,
   resolveProjectionInputs,
 } from '../utils/fireProjection';
-import { downloadCsvRows } from '../utils/tabularExport';
 import { FirePageTodoTarget } from '../utils/fireChecklist';
 import {
   FireIncomeSubTab,
@@ -89,14 +86,13 @@ import { TodoBadge } from './TodoMarker';
 const PROJECTION_TABS: ReadonlyArray<SubpageTabItem<FireProjectionSubTab>> = [
   { id: 'overview', label: 'Overview', icon: TrendingUp },
   { id: 'basic', label: 'Basic', icon: Table2 },
-  { id: 'montecarlo', label: 'Monte Carlo', icon: Activity },
+  { id: 'montecarlo', label: 'Monte Carlo', icon: ChartScatter },
   { id: 'backtesting', label: 'Back Testing', shortLabel: 'Backtest', icon: History },
 ];
 
 interface FireProjectionViewProps {
   fireDoc: FireDocument;
   portfolioBalance: number;
-  portfolioAssetCount: number;
   portfolioAsOfDate: string;
   cashflowAnnualSummary: {
     year: number;
@@ -114,7 +110,6 @@ interface FireProjectionViewProps {
     label?: string
   ) => void;
   onUpdateYearOverride: (year: number, override: FireYearOverride | null) => void;
-  onLoadSamplePortfolio: () => void;
   onGoToPortfolio: (subTab?: 'overview' | 'assets' | 'valuations') => void;
   onGoToPeopleAccounts?: (subTab?: FirePeopleAccountsSubTab) => void;
   onGoToExpenses?: () => void;
@@ -131,14 +126,12 @@ interface FireProjectionViewProps {
 export function FireProjectionView({
   fireDoc,
   portfolioBalance,
-  portfolioAssetCount,
   portfolioAsOfDate,
   cashflowAnnualSummary,
   onUpdateAssumptions,
   onUpdateModelingSettings,
   onUpdateIncomeWorksheet,
   onUpdateYearOverride,
-  onLoadSamplePortfolio,
   onGoToPortfolio,
   onGoToPeopleAccounts,
   onGoToExpenses,
@@ -1116,55 +1109,6 @@ export function FireProjectionView({
     setEditingYearRow(null);
   };
 
-  const handleExportCsv = () => {
-    const header = [
-      'Year',
-      'Age',
-      ...(sources.spouseName ? ['Spouse Age'] : []),
-      `Start (${isReal ? 'Real' : 'Nominal'})`,
-      `Income (${isReal ? 'Real' : 'Nominal'})`,
-      `Expenses (${isReal ? 'Real' : 'Nominal'})`,
-      `Growth (${isReal ? 'Real' : 'Nominal'})`,
-      `Ending Portfolio (${isReal ? 'Real' : 'Nominal'})`,
-      `Annual Change (${isReal ? 'Real' : 'Nominal'})`,
-      'Annual Change %',
-      'Withdrawal Rate',
-      `FI Target (${isReal ? 'Real' : 'Nominal'})`,
-      'FI Progress %',
-    ];
-    const body = projection.rows.map((r, i) => {
-      const prevBal =
-        i === 0
-          ? isReal
-            ? r.startingPortfolioReal
-            : r.startingPortfolioNominal
-          : isReal
-          ? projection.rows[i - 1].endingPortfolioReal
-          : projection.rows[i - 1].endingPortfolioNominal;
-      const endBal = isReal ? r.endingPortfolioReal : r.endingPortfolioNominal;
-      const annualChange = endBal - prevBal;
-      const annualChangePct = prevBal > 0 ? (annualChange / prevBal) * 100 : null;
-
-      return [
-        r.year,
-        r.age,
-        ...(sources.spouseName ? [r.spouseAge ?? ''] : []),
-        Math.round(isReal ? r.startingPortfolioReal : r.startingPortfolioNominal),
-        Math.round(isReal ? r.incomeReal : r.incomeNominal),
-        Math.round(isReal ? r.expensesReal : r.expensesNominal),
-        Math.round(isReal ? r.investmentGrowthReal : r.investmentGrowthNominal),
-        Math.round(endBal),
-        Math.round(annualChange),
-        annualChangePct !== null ? Number(annualChangePct.toFixed(1)) : '',
-        r.withdrawalPct !== null ? Number(r.withdrawalPct.toFixed(1)) : '',
-        Math.round(isReal ? r.fiTargetReal : r.fiTargetNominal),
-        Number(r.fiProgressPct.toFixed(1)),
-      ];
-    });
-    downloadCsvRows([header, ...body], `clear-fire-projection-${isReal ? 'real' : 'nominal'}.csv`);
-  };
-
-
   return (
     <div className="space-y-4">
       <FiCelebration
@@ -1174,44 +1118,20 @@ export function FireProjectionView({
       />
 
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div>
-          <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
-            Life Horizon Projection
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
-            Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.{' '}
-            <button
-              type="button"
-              onClick={() => setIsModelsDetailOpen(true)}
-              className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer whitespace-nowrap"
-            >
-              More detail
-            </button>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {portfolioAssetCount === 0 && (
-            <button
-              type="button"
-              onClick={onLoadSamplePortfolio}
-              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Load Sample Plan
-            </button>
-          )}
-
+      <div>
+        <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
+          Life Horizon Projection
+        </h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
+          Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.{' '}
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => setIsModelsDetailOpen(true)}
+            className="inline-flex items-center gap-0.5 text-blue-600 dark:text-blue-400 hover:underline font-medium cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
+            More detail
           </button>
-        </div>
+        </p>
       </div>
 
       {/* Setup Checklist Banner (shown until core portfolio/income/expenses are entered or dismissed) */}
@@ -1465,22 +1385,22 @@ export function FireProjectionView({
           </button>
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-3.5 sm:p-4 space-y-3.5 shadow-sm transition-all">
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 dark:border-slate-800/80 pb-2.5">
+        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2 sm:space-y-3.5 shadow-sm transition-all">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 sm:pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                <SlidersHorizontal className="w-4 h-4" />
+              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
               </span>
               <div className="min-w-0">
-                <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                <h3 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                   Projection Parameters
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">
                   Shared assumptions across Overview, Basic, Monte Carlo, and Back Testing
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0 ml-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
               {cashflowAnnualSummary &&
                 (!sources.hasExpenseWorksheet || !sources.hasEmploymentWorksheet) && (
                   <button
@@ -1499,33 +1419,34 @@ export function FireProjectionView({
                       )
                     }
                     title={`Apply ${cashflowAnnualSummary.year} ClearCashflow totals`}
-                    className="min-h-[30px] px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
+                    className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950/80 text-blue-700 dark:text-blue-300 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <ArrowDownToLine className="w-3.5 h-3.5" />
-                    <span>Sync {cashflowAnnualSummary.year} Cashflow</span>
+                    <ArrowDownToLine className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    <span className="sm:hidden">Sync {cashflowAnnualSummary.year}</span>
+                    <span className="hidden sm:inline">Sync {cashflowAnnualSummary.year} Cashflow</span>
                   </button>
                 )}
               <button
                 type="button"
                 onClick={() => setIsControlsExpanded(false)}
                 aria-expanded={true}
-                className="min-h-[30px] px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="min-h-[28px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Done</span>
-                <ChevronUp className="w-3.5 h-3.5" />
+                <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3">
             {/* 1. Horizon Age Input Box */}
-            <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+            <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0">
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0">
-                    <label htmlFor="horizon-age-input" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <Hourglass className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                      <span>Horizon Age</span>
+                <div className="flex items-center justify-between gap-1 sm:gap-2">
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+                    <label htmlFor="horizon-age-input" className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5 truncate">
+                      <Hourglass className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span className="truncate">Horizon Age</span>
                     </label>
                     <button
                       type="button"
@@ -1534,28 +1455,28 @@ export function FireProjectionView({
                       title="About Horizon Age"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
+                  <span className="hidden sm:inline text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0">
                     Min Age {minHorizonAge}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Age portfolio must support through
                 </p>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
+                <div className="flex items-center gap-1 sm:gap-1.5">
                   <button
                     type="button"
                     disabled={displayedHorizonAge <= minHorizonAge}
                     onClick={() => updateHorizonAge(displayedHorizonAge - 1)}
                     aria-label="Decrease horizon age"
-                    className="w-9 h-9 rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="w-7 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   >
-                    <Minus className="w-4 h-4" />
+                    <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                   <input
                     id="horizon-age-input"
@@ -1578,41 +1499,43 @@ export function FireProjectionView({
                         setHorizonDraftInput(String(displayedHorizonAge));
                       }
                     }}
-                    className="flex-1 min-w-[60px] h-9 text-center bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    className="flex-1 min-w-0 sm:min-w-[60px] h-8 sm:h-9 text-center bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                   />
                   <button
                     type="button"
                     disabled={displayedHorizonAge >= 120}
                     onClick={() => updateHorizonAge(displayedHorizonAge + 1)}
                     aria-label="Increase horizon age"
-                    className="w-9 h-9 rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="w-7 h-8 sm:w-9 sm:h-9 rounded-lg sm:rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors cursor-pointer shrink-0"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
                 </div>
-                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate">
-                  Year {horizonYear} · {horizonSpanYears}-yr timeline
+                <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate">
+                  <span className="sm:hidden">{horizonYear} · {horizonSpanYears} yrs</span>
+                  <span className="hidden sm:inline">Year {horizonYear} · {horizonSpanYears}-yr timeline</span>
                 </p>
               </div>
             </div>
 
             {/* 2. Starting Balance Input Box (optional override) */}
             <div
-              className={`border rounded-xl p-3 flex flex-col justify-between gap-2.5 ${
+              className={`border rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0 ${
                 effectiveAssumptions.startingPortfolioOverride !== null
                   ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
                   : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
               }`}
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center justify-between gap-1 sm:gap-2">
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
                     <label
                       htmlFor="starting-balance-override-input"
-                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                      className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5 truncate"
                     >
-                      <Landmark className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                      <span>Starting Balance</span>
+                      <Landmark className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
+                      <span className="sm:hidden truncate">Start Bal.</span>
+                      <span className="hidden sm:inline">Starting Balance</span>
                     </label>
                     <button
                       type="button"
@@ -1621,30 +1544,30 @@ export function FireProjectionView({
                       title="About Starting Balance"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
                   {effectiveAssumptions.startingPortfolioOverride !== null ? (
                     <button
                       type="button"
                       onClick={resetStartingBalanceOverride}
-                      className="text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="text-[10px] sm:text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer shrink-0"
                     >
-                      <RotateCcw className="w-3 h-3" />
+                      <RotateCcw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       <span>Reset</span>
                     </button>
                   ) : (
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <span className="hidden sm:inline text-[11px] text-slate-400 dark:text-slate-500">
                       Live portfolio
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Optional override for all models
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
                 <input
                   id="starting-balance-override-input"
                   type="text"
@@ -1676,33 +1599,41 @@ export function FireProjectionView({
                       e.currentTarget.blur();
                     }
                   }}
-                  className="w-full h-9 px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
                 />
-                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
-                  {effectiveAssumptions.startingPortfolioOverride !== null
-                    ? `Custom override · Live ${fmt(portfolioBalance)}`
-                    : `Synced from Portfolio (${fmt(portfolioBalance)})`}
+                <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                  <span className="sm:hidden">
+                    {effectiveAssumptions.startingPortfolioOverride !== null
+                      ? `Live ${formatCompactAxis(portfolioBalance, currency)}`
+                      : `Live portfolio`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {effectiveAssumptions.startingPortfolioOverride !== null
+                      ? `Custom override · Live ${fmt(portfolioBalance)}`
+                      : `Synced from Portfolio (${fmt(portfolioBalance)})`}
+                  </span>
                 </p>
               </div>
             </div>
 
             {/* 3. Annual Income Input Box */}
             <div
-              className={`border rounded-xl p-3 flex flex-col justify-between gap-2.5 ${
+              className={`border rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0 ${
                 sources.incomeOverridden
                   ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
                   : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
               }`}
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center justify-between gap-1 sm:gap-2">
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
                     <label
                       htmlFor="annual-income-control-input"
-                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                      className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5 truncate"
                     >
-                      <Banknote className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                      <span>Annual Income</span>
+                      <Banknote className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                      <span className="sm:hidden truncate">Income</span>
+                      <span className="hidden sm:inline">Annual Income</span>
                     </label>
                     <button
                       type="button"
@@ -1711,16 +1642,16 @@ export function FireProjectionView({
                       title="About Annual Income"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
                   {sources.incomeOverridden ? (
                     <button
                       type="button"
                       onClick={resetAnnualIncomeOverride}
-                      className="text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="text-[10px] sm:text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer shrink-0"
                     >
-                      <RotateCcw className="w-3 h-3" />
+                      <RotateCcw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       <span>Reset</span>
                     </button>
                   ) : (
@@ -1728,21 +1659,22 @@ export function FireProjectionView({
                       <button
                         type="button"
                         onClick={() => onGoToIncome('employment')}
-                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                        className="text-[10px] sm:text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
                       >
-                        {sources.hasEmploymentWorksheet ? 'Income Sheet' : 'Add Sheet'}
+                        <span className="sm:hidden">{sources.hasEmploymentWorksheet ? 'Sheet' : 'Add'}</span>
+                        <span className="hidden sm:inline">{sources.hasEmploymentWorksheet ? 'Income Sheet' : 'Add Sheet'}</span>
                       </button>
                     )
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   {sources.hasEmploymentWorksheet
                     ? 'Annual employment income (or override)'
                     : 'Pre-retirement gross annual income'}
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
                 <input
                   id="annual-income-control-input"
                   type="text"
@@ -1782,35 +1714,45 @@ export function FireProjectionView({
                       e.currentTarget.blur();
                     }
                   }}
-                  className="w-full h-9 px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
                 />
-                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
-                  {sources.incomeOverridden
-                    ? `Custom override · Sheet ${fmt(sources.normalAnnualIncome)}`
-                    : sources.incomeFromEmployment
-                    ? `Synced from ${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'} · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr`
-                    : `Direct baseline · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr growth`}
+                <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                  <span className="sm:hidden">
+                    {sources.incomeOverridden
+                      ? `Sheet ${formatCompactAxis(sources.normalAnnualIncome, currency)}`
+                      : sources.incomeFromEmployment
+                      ? `${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'} · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%`
+                      : `${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr growth`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {sources.incomeOverridden
+                      ? `Custom override · Sheet ${fmt(sources.normalAnnualIncome)}`
+                      : sources.incomeFromEmployment
+                      ? `Synced from ${sources.activeEmploymentCount} stream${sources.activeEmploymentCount === 1 ? '' : 's'} · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr`
+                      : `Direct baseline · ${effectiveAssumptions.incomeGrowthRatePct.toFixed(1)}%/yr growth`}
+                  </span>
                 </p>
               </div>
             </div>
 
             {/* 4. Annual Expenses Input Box */}
             <div
-              className={`border rounded-xl p-3 flex flex-col justify-between gap-2.5 ${
+              className={`border rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0 ${
                 sources.expensesOverridden
                   ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
                   : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
               }`}
             >
               <div>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center justify-between gap-1 sm:gap-2">
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
                     <label
                       htmlFor="annual-expenses-control-input"
-                      className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5"
+                      className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5 truncate"
                     >
-                      <ReceiptText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
-                      <span>Annual Expenses</span>
+                      <ReceiptText className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                      <span className="sm:hidden truncate">Expenses</span>
+                      <span className="hidden sm:inline">Annual Expenses</span>
                     </label>
                     <button
                       type="button"
@@ -1819,16 +1761,16 @@ export function FireProjectionView({
                       title="About Annual Expenses"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
                   {sources.expensesOverridden ? (
                     <button
                       type="button"
                       onClick={resetAnnualExpensesOverride}
-                      className="text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      className="text-[10px] sm:text-[11px] font-medium text-amber-800 dark:text-amber-300 hover:underline inline-flex items-center gap-0.5 sm:gap-1 cursor-pointer shrink-0"
                     >
-                      <RotateCcw className="w-3 h-3" />
+                      <RotateCcw className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                       <span>Reset</span>
                     </button>
                   ) : (
@@ -1836,21 +1778,22 @@ export function FireProjectionView({
                       <button
                         type="button"
                         onClick={onGoToExpenses}
-                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
+                        className="text-[10px] sm:text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer shrink-0"
                       >
-                        {sources.hasExpenseWorksheet ? 'Expense Sheet' : 'Add Sheet'}
+                        <span className="sm:hidden">{sources.hasExpenseWorksheet ? 'Sheet' : 'Add'}</span>
+                        <span className="hidden sm:inline">{sources.hasExpenseWorksheet ? 'Expense Sheet' : 'Add Sheet'}</span>
                       </button>
                     )
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   {sources.hasExpenseWorksheet
                     ? 'Annual living spend (or override)'
                     : "Annual spending budget (today's $)"}
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
                 <input
                   id="annual-expenses-control-input"
                   type="text"
@@ -1890,25 +1833,32 @@ export function FireProjectionView({
                       e.currentTarget.blur();
                     }
                   }}
-                  className="w-full h-9 px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl font-mono tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
                 />
-                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
-                  {sources.expensesOverridden
-                    ? `Custom override · Sheet ${fmt(sources.normalAnnualExpenses)}`
-                    : sources.expensesFromWorksheet
-                    ? `Synced sheet · FI ${fmt(projection.fiTargetToday)}`
-                    : `Retire ${effectiveAssumptions.retirementExpenseRatioPct}% · FI ${fmt(projection.fiTargetToday)}`}
+                <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                  <span className="sm:hidden">
+                    {sources.expensesOverridden
+                      ? `Sheet ${formatCompactAxis(sources.normalAnnualExpenses, currency)}`
+                      : `FI ${formatCompactAxis(projection.fiTargetToday, currency)}`}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {sources.expensesOverridden
+                      ? `Custom override · Sheet ${fmt(sources.normalAnnualExpenses)}`
+                      : sources.expensesFromWorksheet
+                      ? `Synced sheet · FI ${fmt(projection.fiTargetToday)}`
+                      : `Retire ${effectiveAssumptions.retirementExpenseRatioPct}% · FI ${fmt(projection.fiTargetToday)}`}
+                  </span>
                 </p>
               </div>
             </div>
 
             {/* 5. Safe Withdrawal Rate with Slider */}
-            <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+            <div className="col-span-2 lg:col-span-1 bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0">
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1 min-w-0">
-                    <label htmlFor="swr-slider" className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5 truncate">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+                    <label htmlFor="swr-slider" className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5 truncate">
+                      <ShieldCheck className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                       <span className="truncate">Withdrawal Rate (SWR)</span>
                     </label>
                     <button
@@ -1918,19 +1868,24 @@ export function FireProjectionView({
                       title="About Withdrawal Rate (SWR)"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </div>
-                  <span className="font-mono tabular-nums font-bold text-sm text-emerald-600 dark:text-emerald-400 shrink-0">
-                    {draftSwr.toFixed(1)}%
-                  </span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="sm:hidden text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 privacy-blur">
+                      {formatCompactAxis(currentMaxWithdrawal, currency)}/yr
+                    </span>
+                    <span className="font-mono tabular-nums font-bold text-xs sm:text-sm text-emerald-600 dark:text-emerald-400 shrink-0">
+                      {draftSwr.toFixed(1)}%
+                    </span>
+                  </div>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   {(100 / Math.max(0.5, draftSwr)).toFixed(1)}× expenses target
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
                 <input
                   id="swr-slider"
                   type="range"
@@ -1941,7 +1896,7 @@ export function FireProjectionView({
                   onChange={(e) => commitSwr(parseFloat(e.target.value))}
                   className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-emerald-600 dark:accent-emerald-400"
                 />
-                <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                <div className="flex items-center justify-between text-[10px] sm:text-[11px] text-slate-400 dark:text-slate-500 font-mono tabular-nums">
                   <span>2.0%</span>
                   <button
                     type="button"
@@ -1972,40 +1927,45 @@ export function FireProjectionView({
                   </button>
                   <span>7.0%</span>
                 </div>
-                <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
+                <p className="hidden sm:block text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
                   {fmt(currentMaxWithdrawal)}/yr initial draw
                 </p>
               </div>
             </div>
 
             {/* 6. Today / Future Selector */}
-            <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2.5">
+            <div className="col-span-2 lg:col-span-1 bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 min-w-0">
               <div>
-                <div className="flex items-center gap-1 min-w-0">
-                  <label className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                    <span>Dollar Basis</span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => setActiveControlInfo('dollarBasis')}
-                    aria-label="About Dollar Basis"
-                    title="About Dollar Basis"
-                    className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                  </button>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+                    <label className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1 sm:gap-1.5">
+                      <SlidersHorizontal className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <span>Dollar Basis</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setActiveControlInfo('dollarBasis')}
+                      aria-label="About Dollar Basis"
+                      title="About Dollar Basis"
+                      className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
+                    >
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                    </button>
+                  </div>
+                  <span className="sm:hidden text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                    {isReal ? 'Real value' : 'Incl. inflation'}
+                  </span>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Inflation view for charts and tables
                 </p>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1 sm:space-y-1.5">
                 <div
                   role="group"
                   aria-label="Dollar basis"
-                  className="grid grid-cols-2 gap-1 p-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl"
+                  className="grid grid-cols-2 gap-1 p-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl"
                 >
                   <button
                     type="button"
@@ -2015,7 +1975,7 @@ export function FireProjectionView({
                         "View in today's dollars"
                       )
                     }
-                    className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer whitespace-nowrap ${
+                    className={`py-1 sm:py-1.5 px-2 rounded-md sm:rounded-lg text-[11px] sm:text-xs font-medium transition-colors text-center cursor-pointer whitespace-nowrap ${
                       isReal
                         ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 shadow-2xs font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -2031,7 +1991,7 @@ export function FireProjectionView({
                         'View in future nominal dollars'
                       )
                     }
-                    className={`py-1.5 px-2 rounded-lg text-xs font-medium transition-colors text-center cursor-pointer whitespace-nowrap ${
+                    className={`py-1 sm:py-1.5 px-2 rounded-md sm:rounded-lg text-[11px] sm:text-xs font-medium transition-colors text-center cursor-pointer whitespace-nowrap ${
                       !isReal
                         ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900 shadow-2xs font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
@@ -2040,7 +2000,7 @@ export function FireProjectionView({
                     Future Nominal
                   </button>
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center truncate">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 text-center truncate">
                   {isReal ? "Real purchasing power" : 'Includes future inflation'}
                 </p>
               </div>
@@ -2049,24 +2009,24 @@ export function FireProjectionView({
 
           {/* 5. Asset Mix (Locked to Portfolio by default, with optional Custom Override) */}
           <div
-            className={`border rounded-xl p-3 space-y-2.5 ${
+            className={`border rounded-xl p-2 sm:p-3 space-y-1.5 sm:space-y-2.5 ${
               !modelingSettings.usePortfolioMix
                 ? 'bg-amber-50/55 dark:bg-amber-950/25 border-amber-300/90 dark:border-amber-800/80'
                 : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200/80 dark:border-slate-800'
             }`}
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 sm:gap-2">
                   <PieChart
-                    className={`w-3.5 h-3.5 shrink-0 ${
+                    className={`w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0 ${
                       !modelingSettings.usePortfolioMix
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-indigo-600 dark:text-indigo-400'
                     }`}
                   />
-                  <span className="inline-flex items-center gap-1">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="inline-flex items-center gap-0.5 sm:gap-1">
+                    <span className="text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100">
                       Asset Mix
                     </span>
                     <button
@@ -2076,32 +2036,37 @@ export function FireProjectionView({
                       title="About Asset Mix"
                       className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/70 transition-colors cursor-pointer shrink-0"
                     >
-                      <Info className="w-3.5 h-3.5" />
+                      <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                     </button>
                   </span>
-                  <span className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                    {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
-                    {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
-                    {effectiveWeights.cashPct.toFixed(0)}% Cash
+                  <span className="text-[11px] sm:text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                    <span className="sm:hidden">
+                      {effectiveWeights.equityPct.toFixed(0)}E · {effectiveWeights.bondPct.toFixed(0)}B · {effectiveWeights.cashPct.toFixed(0)}C
+                    </span>
+                    <span className="hidden sm:inline">
+                      {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
+                      {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
+                      {effectiveWeights.cashPct.toFixed(0)}% Cash
+                    </span>
                   </span>
                   {!modelingSettings.usePortfolioMix && Math.abs(customMixRawSum - 100) > 0.5 && (
-                    <span className="text-[11px] text-amber-700 dark:text-amber-400 font-mono tabular-nums">
-                      (Raw {customMixRawSum.toFixed(0)}% · normalized to 100%)
+                    <span className="text-[10px] sm:text-[11px] text-amber-700 dark:text-amber-400 font-mono tabular-nums">
+                      (Raw {customMixRawSum.toFixed(0)}% · norm.)
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   {modelingSettings.usePortfolioMix
                     ? derivedMix.sourceDescription
                     : 'Custom mix override active across all retirement models'}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <div
                   role="group"
                   aria-label="Asset mix lock"
-                  className="inline-flex items-center gap-0.5 p-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl"
+                  className="inline-flex items-center gap-0.5 p-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl"
                 >
                   <button
                     type="button"
@@ -2111,14 +2076,15 @@ export function FireProjectionView({
                         'Lock asset mix to Portfolio'
                       )
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       modelingSettings.usePortfolioMix
                         ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900 shadow-2xs font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
-                    <Lock className="w-3 h-3" />
-                    <span>Locked to Portfolio</span>
+                    <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                    <span className="sm:hidden">Portfolio</span>
+                    <span className="hidden sm:inline">Locked to Portfolio</span>
                   </button>
                   <button
                     type="button"
@@ -2134,28 +2100,30 @@ export function FireProjectionView({
                         'Unlock custom asset mix override'
                       )
                     }
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md sm:rounded-lg text-[10px] sm:text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
                       !modelingSettings.usePortfolioMix
                         ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 shadow-2xs font-semibold'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                     }`}
                   >
-                    <Unlock className="w-3 h-3" />
-                    <span>Custom Override</span>
+                    <Unlock className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+                    <span className="sm:hidden">Custom</span>
+                    <span className="hidden sm:inline">Custom Override</span>
                   </button>
                 </div>
 
                 <button
                   type="button"
                   onClick={() => onGoToPortfolio('assets')}
-                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
+                  className="text-[10px] sm:text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
                 >
-                  Edit Portfolio
+                  <span className="sm:hidden">Edit</span>
+                  <span className="hidden sm:inline">Edit Portfolio</span>
                 </button>
               </div>
             </div>
 
-            <div className="w-full h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 flex">
+            <div className="w-full h-1.5 sm:h-2 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800 flex">
               {effectiveWeights.equityPct > 0 && (
                 <div
                   className="h-full bg-indigo-600 dark:bg-indigo-500 transition-all duration-200"
@@ -2181,8 +2149,8 @@ export function FireProjectionView({
 
             {modelingSettings.usePortfolioMix ? (
               derivedMix.geographyMix.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  <span className="font-medium text-slate-600 dark:text-slate-300">
+                <div className="flex flex-wrap items-center gap-x-2.5 sm:gap-x-3 gap-y-0.5 sm:gap-y-1 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="hidden sm:inline font-medium text-slate-600 dark:text-slate-300">
                     Geography Mix:
                   </span>
                   {derivedMix.geographyMix.map((g) => (
@@ -2191,7 +2159,7 @@ export function FireProjectionView({
                       className="inline-flex items-center gap-1 font-mono tabular-nums"
                     >
                       <span
-                        className="w-2 h-2 rounded-xs shrink-0"
+                        className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-xs shrink-0"
                         style={{ backgroundColor: g.color }}
                       />
                       <span className="font-sans text-slate-600 dark:text-slate-300">
@@ -2204,15 +2172,15 @@ export function FireProjectionView({
                   ))}
                   {derivedMix.geographyClassifiedPct < 99.5 && (
                     <span className="font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                      ({(100 - derivedMix.geographyClassifiedPct).toFixed(0)}% unspecified)
+                      ({(100 - derivedMix.geographyClassifiedPct).toFixed(0)}% unspec.)
                     </span>
                   )}
                 </div>
               )
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                <label className="space-y-1 block">
-                  <div className="flex items-center justify-between text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 pt-0.5 sm:pt-1">
+                <label className="space-y-0.5 sm:space-y-1 block">
+                  <div className="flex items-center justify-between text-[10px] sm:text-[11px]">
                     <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-xs bg-indigo-600 inline-block" />
                       Equities %
@@ -2236,12 +2204,12 @@ export function FireProjectionView({
                         'Adjust custom equity weight'
                       )
                     }
-                    className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-indigo-600 cursor-pointer"
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-indigo-600 cursor-pointer"
                   />
                 </label>
 
-                <label className="space-y-1 block">
-                  <div className="flex items-center justify-between text-[11px]">
+                <label className="space-y-0.5 sm:space-y-1 block">
+                  <div className="flex items-center justify-between text-[10px] sm:text-[11px]">
                     <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-xs bg-teal-500 inline-block" />
                       Bonds / Fixed Income %
@@ -2265,12 +2233,12 @@ export function FireProjectionView({
                         'Adjust custom bond weight'
                       )
                     }
-                    className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-teal-600 cursor-pointer"
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-teal-600 cursor-pointer"
                   />
                 </label>
 
-                <label className="space-y-1 block">
-                  <div className="flex items-center justify-between text-[11px]">
+                <label className="space-y-0.5 sm:space-y-1 block">
+                  <div className="flex items-center justify-between text-[10px] sm:text-[11px]">
                     <span className="font-medium text-slate-700 dark:text-slate-300 inline-flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-xs bg-slate-400 inline-block" />
                       Cash / T-Bills %
@@ -2294,7 +2262,7 @@ export function FireProjectionView({
                         'Adjust custom cash weight'
                       )
                     }
-                    className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-slate-600 cursor-pointer"
+                    className="w-full h-1.5 sm:h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none accent-slate-600 cursor-pointer"
                   />
                 </label>
               </div>
@@ -2312,6 +2280,44 @@ export function FireProjectionView({
 
       {activeSubTab === 'overview' && (
         <div className="space-y-4">
+          {isEmptyPlan && (
+            <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Add portfolio balances, income, and annual expenses to generate meaningful financial independence projections.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onGoToPortfolio('assets')}
+                  className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Manage Portfolio
+                </button>
+                {onGoToIncome && (
+                  <button
+                    type="button"
+                    onClick={() => onGoToIncome('employment')}
+                    className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Manage Income
+                  </button>
+                )}
+                {onGoToExpenses && (
+                  <button
+                    type="button"
+                    onClick={onGoToExpenses}
+                    className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Manage Expenses
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* All-Models Success Summary Comparison */}
           <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
             <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -3113,6 +3119,44 @@ export function FireProjectionView({
             </p>
           </div>
 
+          {isEmptyPlan && (
+            <div className="bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/70 rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Add portfolio balances, income, and annual expenses to model a meaningful trajectory and year-by-year schedule.
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onGoToPortfolio('assets')}
+                  className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  Manage Portfolio
+                </button>
+                {onGoToIncome && (
+                  <button
+                    type="button"
+                    onClick={() => onGoToIncome('employment')}
+                    className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Manage Income
+                  </button>
+                )}
+                {onGoToExpenses && (
+                  <button
+                    type="button"
+                    onClick={onGoToExpenses}
+                    className="font-medium text-amber-800 dark:text-amber-300 hover:underline cursor-pointer whitespace-nowrap"
+                  >
+                    Manage Expenses
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* World Assumptions (Read-Only Summary + Edit Modal) */}
       <FireWorldAssumptionsSection
         fireDoc={fireDoc}
@@ -3895,6 +3939,8 @@ export function FireProjectionView({
           precomputedHistorical={historical}
           onUpdateModelingSettings={onUpdateModelingSettings}
           onGoToPortfolio={() => onGoToPortfolio('assets')}
+          onGoToIncome={onGoToIncome ? () => onGoToIncome('employment') : undefined}
+          onGoToExpenses={onGoToExpenses}
           onCelebrate={triggerCelebration}
         />
       )}
@@ -3912,6 +3958,8 @@ export function FireProjectionView({
           precomputedHistorical={historical}
           onUpdateModelingSettings={onUpdateModelingSettings}
           onGoToPortfolio={() => onGoToPortfolio('assets')}
+          onGoToIncome={onGoToIncome ? () => onGoToIncome('employment') : undefined}
+          onGoToExpenses={onGoToExpenses}
           onCelebrate={triggerCelebration}
         />
       )}

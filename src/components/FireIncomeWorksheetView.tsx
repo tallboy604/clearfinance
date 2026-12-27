@@ -1,12 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
   Briefcase,
   Calculator,
-  Check,
   ChevronLeft,
   ChevronRight,
-  Download,
   ExternalLink,
   Gem,
   Landmark,
@@ -36,7 +33,6 @@ import {
   getAdultPeople,
   summarizeIncomeWorksheet,
 } from '../utils/fireIncomeWorksheet';
-import { downloadCsvRows } from '../utils/tabularExport';
 import { FireIncomeSubTab, FirePeopleAccountsSubTab } from '../utils/urlRouting';
 import { CppCalculatorModal } from './CppCalculatorModal';
 import { IncomeTimelineChart } from './IncomeTimelineChart';
@@ -58,7 +54,6 @@ interface FireIncomeWorksheetViewProps {
     updater: (prev: FireIncomeWorksheet) => FireIncomeWorksheet,
     label?: string
   ) => void;
-  onApplyToProjection: () => void;
   onGoToPeopleAccounts?: (subTab?: FirePeopleAccountsSubTab) => void;
 }
 
@@ -67,7 +62,6 @@ export function FireIncomeWorksheetView({
   subTab,
   onSelectSubTab,
   onUpdateWorksheet,
-  onApplyToProjection,
   onGoToPeopleAccounts,
 }: FireIncomeWorksheetViewProps) {
   const { currency, assumptions } = fireDoc;
@@ -269,22 +263,6 @@ export function FireIncomeWorksheetView({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [customPensionModalMode, editingGovPension, empModalMode, windfallModalMode]);
-
-  const isSyncedWithProjection = useMemo(() => {
-    const ageMatch =
-      summary.primaryAge < 18 || Math.round(assumptions.currentAge) === summary.primaryAge;
-    const incomeMatch =
-      Math.round(assumptions.annualIncome) === Math.round(summary.activeEmploymentTotal);
-    const incomeGrowthMatch =
-      Math.abs(assumptions.incomeGrowthRatePct - summary.weightedEmploymentGrowthPct) < 0.05;
-    const growthMatch =
-      Math.abs(assumptions.preRetirementReturnPct - worksheet.portfolioGrowthPct) < 0.05;
-    const postGrowthMatch =
-      !worksheet.applyGrowthToPostRetirement ||
-      Math.abs(assumptions.postRetirementReturnPct - worksheet.portfolioGrowthPct) < 0.05;
-
-    return ageMatch && incomeMatch && incomeGrowthMatch && growthMatch && postGrowthMatch;
-  }, [assumptions, summary, worksheet]);
 
   // Employment Modal Handlers
   const openAddEmploymentModal = () => {
@@ -637,104 +615,6 @@ export function FireIncomeWorksheetView({
     );
   };
 
-  const handleExportCsv = () => {
-    const rows: Array<Array<string | number>> = [
-      ['Section', 'Name / Label', 'Role / Earner', 'Detail 1', 'Detail 2', 'Annual / Rate'],
-    ];
-
-    for (const person of worksheet.people) {
-      rows.push([
-        'People',
-        person.name,
-        person.role,
-        `Birth Year: ${person.birthYear}`,
-        `Age: ${calculateAgeFromBirthYear(person.birthYear, currentYear)}`,
-        '',
-      ]);
-    }
-
-    for (const item of worksheet.employmentItems) {
-      const earner = worksheet.people.find((p) => p.id === item.personId)?.name ?? 'Household';
-      const rangeLabel =
-        item.startYear != null && item.endYear != null
-          ? `${item.startYear}–${item.endYear}`
-          : item.startYear != null
-          ? `Start: ${item.startYear}`
-          : item.endYear != null
-          ? `End: ${item.endYear}`
-          : 'Ongoing';
-      rows.push([
-        'Employment',
-        item.label,
-        earner,
-        rangeLabel,
-        `Growth: ${item.annualGrowthPct.toFixed(2)}%`,
-        Math.round(item.annualAmount),
-      ]);
-    }
-
-    for (const plan of alignedPensions) {
-      const personName =
-        worksheet.people.find((p) => p.id === plan.personId)?.name ?? 'Planner';
-      rows.push([
-        'Pensions (CPP)',
-        `${personName} CPP`,
-        personName,
-        `Start Age: ${plan.cppStartAge}`,
-        'Inflation-indexed',
-        Math.round(plan.cppAnnualAmount),
-      ]);
-      rows.push([
-        'Pensions (OAS)',
-        `${personName} OAS`,
-        personName,
-        `Start Age: ${plan.oasStartAge}`,
-        'Inflation-indexed',
-        Math.round(plan.oasAnnualAmount),
-      ]);
-    }
-
-    for (const item of customPensions) {
-      const personName =
-        worksheet.people.find((p) => p.id === item.personId)?.name ?? 'Planner';
-      rows.push([
-        'Pensions (Other)',
-        `${personName} ${item.name}`,
-        personName,
-        item.endAge != null
-          ? `Ages ${item.startAge}–${item.endAge}`
-          : `Start Age: ${item.startAge}`,
-        item.inflationIndexed ? 'Inflation-indexed' : 'Fixed nominal',
-        Math.round(item.annualAmount),
-      ]);
-    }
-
-    for (const wf of sortedWindfallItems) {
-      const personName = wf.personId
-        ? worksheet.people.find((p) => p.id === wf.personId)?.name ?? 'Household'
-        : 'Household';
-      rows.push([
-        'Windfall (One-time)',
-        wf.name,
-        personName,
-        `Year: ${wf.year}`,
-        wf.inflationIndexed ? 'Today’s dollars' : 'Fixed nominal',
-        Math.round(wf.amount),
-      ]);
-    }
-
-    rows.push([
-      'Investment',
-      'Average Annual Portfolio Growth',
-      '',
-      worksheet.applyGrowthToPostRetirement ? 'Pre & Post Retirement' : 'Pre-Retirement',
-      '',
-      `${worksheet.portfolioGrowthPct.toFixed(2)}%`,
-    ]);
-
-    downloadCsvRows(rows, 'clear-fire-income-worksheet.csv');
-  };
-
   const incomeTabs = useMemo<ReadonlyArray<SubpageTabItem<FireIncomeSubTab>>>(() => {
     const needsEmployment = worksheet.employmentItems.length === 0;
     const hasGovPensions = worksheet.pensions.some(
@@ -755,43 +635,13 @@ export function FireIncomeWorksheetView({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div>
-          <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
-            Income Worksheet
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Model employment income, government and workplace pensions, and one-time windfalls.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
-
-          <button
-            type="button"
-            onClick={onApplyToProjection}
-            className={`min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
-              isSyncedWithProjection
-                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                : 'bg-blue-600 hover:bg-blue-700 text-white'
-            }`}
-          >
-            {isSyncedWithProjection ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : (
-              <ArrowRight className="w-3.5 h-3.5" />
-            )}
-            <span>{isSyncedWithProjection ? 'Synced to Projection' : 'Apply to Projection'}</span>
-          </button>
-        </div>
+      <div>
+        <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
+          Income Worksheet
+        </h1>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          Model employment income, government and workplace pensions, and one-time windfalls.
+        </p>
       </div>
 
       {/* Sub-Tabs */}
