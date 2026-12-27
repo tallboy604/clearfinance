@@ -1260,15 +1260,25 @@ export function FirePortfolioView({
         shownCount: 0,
       };
     }
+    const nonClosed: FirePortfolioAsset[] = [];
     const visible: FirePortfolioAsset[] = [];
     let hiddenCount = 0;
     for (const asset of valuationSortedAssets) {
       const val = selectedValuationPoint.assetValues[asset.id] ?? 0;
       const compareVal = compareValuationPoint?.assetValues[asset.id] ?? 0;
       const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
-      const isActive = linkedAcct
-        ? isAccountActiveOnDate(linkedAcct, selectedValuationPoint.date, institutionActiveRanges)
-        : true;
+      const activeStatus = linkedAcct
+        ? getEffectiveAccountActiveStatus(
+            linkedAcct,
+            selectedValuationPoint.date,
+            institutionActiveRanges
+          )
+        : null;
+      if (activeStatus?.status === 'inactive') {
+        continue;
+      }
+      nonClosed.push(asset);
+      const isActive = activeStatus ? activeStatus.isActive : true;
       if (val > 0 || compareVal > 0 || isActive) {
         visible.push(asset);
       } else {
@@ -1276,7 +1286,7 @@ export function FirePortfolioView({
       }
     }
     return {
-      assetsToShow: showInactiveAssetsInValView ? valuationSortedAssets : visible,
+      assetsToShow: showInactiveAssetsInValView ? nonClosed : visible,
       hiddenCount,
       shownCount: visible.length,
     };
@@ -1566,6 +1576,9 @@ export function FirePortfolioView({
         const activeStatus = linkedAcct
           ? getEffectiveAccountActiveStatus(linkedAcct, pt.date, institutionActiveRanges)
           : null;
+        if (activeStatus?.status === 'inactive') {
+          continue;
+        }
         const isInactive = Boolean(activeStatus && !activeStatus.isActive);
 
         if (rawVal) {

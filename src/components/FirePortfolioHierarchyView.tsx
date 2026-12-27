@@ -143,7 +143,7 @@ export function FirePortfolioHierarchyView({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterOwner, setFilterOwner] = useState('__ALL__');
   const [filterType, setFilterType] = useState<'__ALL__' | FirePortfolioAssetType>('__ALL__');
-  const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'inactive'>('active');
+  const [statusFilter, setStatusFilter] = useState<'active' | 'all' | 'inactive'>('all');
   const [asOfDateFilter, setAsOfDateFilter] = useState<string>(() => getTodayIsoDate());
 
   // Selected FI switcher state (single-FI view)
@@ -232,7 +232,7 @@ export function FirePortfolioHierarchyView({
     filterType !== '__ALL__';
 
   const hasCustomFilterOrDate =
-    isFiltered || statusFilter !== 'active' || activeReferenceDate !== todayIso;
+    isFiltered || statusFilter !== 'all' || activeReferenceDate !== todayIso;
 
   const inactiveStats = useMemo(() => {
     let inactiveInstCount = 0;
@@ -1019,7 +1019,7 @@ export function FirePortfolioHierarchyView({
                     setSearchQuery('');
                     setFilterOwner('__ALL__');
                     setFilterType('__ALL__');
-                    setStatusFilter('active');
+                    setStatusFilter('all');
                     setAsOfDateFilter(todayIso);
                   }}
                   className="px-2 py-1 rounded-lg text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
@@ -1204,7 +1204,7 @@ export function FirePortfolioHierarchyView({
                     setSearchQuery('');
                     setFilterOwner('__ALL__');
                     setFilterType('__ALL__');
-                    setStatusFilter('active');
+                    setStatusFilter('all');
                     setAsOfDateFilter(todayIso);
                   }}
                   className="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
@@ -1258,15 +1258,22 @@ export function FirePortfolioHierarchyView({
                         : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800/40'
                     }`}
                   >
-                    <p
-                      className={`text-xs font-semibold truncate ${
-                        isSelected
-                          ? 'text-blue-700 dark:text-blue-300'
-                          : 'text-slate-900 dark:text-slate-100'
-                      }`}
-                    >
-                      {node.institution}
-                    </p>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <p
+                        className={`text-xs font-semibold truncate ${
+                          isSelected
+                            ? 'text-blue-700 dark:text-blue-300'
+                            : 'text-slate-900 dark:text-slate-100'
+                        }`}
+                      >
+                        {node.institution}
+                      </p>
+                      {node.instStatus === 'inactive' && (
+                        <span className="text-[9.5px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded px-1 py-0.5 leading-none shrink-0">
+                          Closed
+                        </span>
+                      )}
+                    </div>
                     <p className="font-mono tabular-nums text-xs font-bold text-slate-900 dark:text-slate-50 mt-0.5">
                       {fmt(node.totalValue)}
                     </p>
@@ -1507,6 +1514,11 @@ export function FirePortfolioHierarchyView({
                           <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate">
                             {activeNode.institution}
                           </h3>
+                          {activeNode.instStatus === 'inactive' && (
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded px-1.5 py-0.5 leading-none shrink-0">
+                              Closed
+                            </span>
+                          )}
                           {instDateLabel && (
                             <span
                               className={`inline-flex items-center gap-1 text-[10px] font-mono tabular-nums ${
@@ -1662,9 +1674,20 @@ export function FirePortfolioHierarchyView({
                                   </span>
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-tight">
-                                      <span className="font-semibold text-xs sm:text-[13px] text-slate-900 dark:text-slate-100 truncate">
+                                      <span
+                                        className={`font-semibold text-xs sm:text-[13px] truncate ${
+                                          activeStatus.status === 'inactive'
+                                            ? 'text-slate-600 dark:text-slate-300'
+                                            : 'text-slate-900 dark:text-slate-100'
+                                        }`}
+                                      >
                                         {account.name}
                                       </span>
+                                      {activeStatus.status === 'inactive' && (
+                                        <span className="text-[10px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70 rounded px-1.5 py-0.5 leading-none shrink-0">
+                                          Closed
+                                        </span>
+                                      )}
                                       <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                                         {taxLabel}
                                       </span>
