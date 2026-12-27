@@ -407,6 +407,9 @@ const FIRE_ASSUMPTION_LABELS: { key: keyof FireDocument['assumptions']; label: s
   { key: 'matchPreRetirementReturn', label: 'Return matching' },
   { key: 'safeWithdrawalRatePct', label: 'Withdrawal rate (SWR)' },
   { key: 'retirementTaxRatePct', label: 'Retirement tax rate' },
+  { key: 'taxBaseMode', label: 'Taxable base' },
+  { key: 'taxBracketsEnabled', label: 'Tax bracket mode' },
+  { key: 'taxBrackets', label: 'Tax brackets' },
   { key: 'startingPortfolioOverride', label: 'Starting balance override' },
   { key: 'displayInRealDollars', label: 'Dollar basis' },
 ];

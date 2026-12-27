@@ -1,9 +1,11 @@
 import { Category, Transaction } from '../types/finance';
 import {
   FireAnnualExpenseItem,
+  FireAssumptions,
   FireExpenseWorksheet,
   FirePeriodicExpenseItem,
 } from '../types/fire';
+import { computeAnnualTax } from './fireTax';
 import { computeAnnualCashflow } from './cashflowMatrix';
 import {
   addMonths,
@@ -259,7 +261,14 @@ export function buildAnnualExpenseTimeline(
   worksheet: FireExpenseWorksheet | undefined,
   startYear: number = new Date().getFullYear(),
   horizonYears = 20,
-  taxRatePct = 0
+  taxRatePct = 0,
+  taxContext?: {
+    assumptions: Pick<
+      FireAssumptions,
+      'retirementTaxRatePct' | 'taxBaseMode' | 'taxBracketsEnabled' | 'taxBrackets'
+    >;
+    annualIncome?: number;
+  }
 ): AnnualExpenseTimelinePoint[] {
   const annualItems = worksheet?.annualItems ?? [];
   const periodicItems = worksheet?.periodicItems ?? [];
@@ -270,6 +279,12 @@ export function buildAnnualExpenseTimeline(
   }
 
   const safeTaxRate = Math.min(75, Math.max(0, Number.isFinite(taxRatePct) ? taxRatePct : 0)) / 100;
+  const contextIncome = Math.max(
+    0,
+    taxContext?.annualIncome !== undefined && Number.isFinite(taxContext.annualIncome)
+      ? taxContext.annualIncome
+      : 0
+  );
   const points: AnnualExpenseTimelinePoint[] = [];
 
   for (let offset = 0; offset < horizonYears; offset += 1) {
@@ -289,7 +304,9 @@ export function buildAnnualExpenseTimeline(
     infrequentItems.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
 
     const preTaxTotal = regularTotal + infrequentTotal;
-    const taxTotal = preTaxTotal * safeTaxRate;
+    const taxTotal = taxContext
+      ? computeAnnualTax(taxContext.assumptions, contextIncome, preTaxTotal, 1).taxReal
+      : preTaxTotal * safeTaxRate;
 
     points.push({
       year,

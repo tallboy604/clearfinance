@@ -2,6 +2,7 @@ import {
   FireAssumptions,
   FireDocument,
   FireLifeEvent,
+  FireTaxBaseMode,
   FireYearOverride,
 } from '../types/fire';
 import {
@@ -15,6 +16,10 @@ import {
   calculateAgeFromBirthYear,
   summarizeIncomeWorksheet,
 } from './fireIncomeWorksheet';
+import {
+  computeAnnualTax,
+  computeRetirementNeedToday,
+} from './fireTax';
 
 export interface EmploymentStreamInput {
   annualAmount: number;
@@ -334,7 +339,6 @@ function simulateHorizon(
   const postReturn = Math.max(-10, postReturnBasePct + (scenario.returnDeltaPct ?? 0)) / 100;
   const incomeGrowth = assumptions.incomeGrowthRatePct / 100;
   const swr = Math.max(0.5, assumptions.safeWithdrawalRatePct) / 100;
-  const retirementTaxRate = Math.min(80, Math.max(0, assumptions.retirementTaxRatePct)) / 100;
   const retirementExpenseRatio = Math.max(0, assumptions.retirementExpenseRatioPct) / 100;
 
   const rows: FireProjectionRow[] = [];
@@ -408,7 +412,13 @@ function simulateHorizon(
 
     const totalIncomeNominal = Math.max(0, baseIncomeNominal + eventIncomeNominal);
     const preTaxExpensesNominal = Math.max(0, baseExpensesNominal + eventExpenseNominal);
-    const taxNominal = preTaxExpensesNominal * retirementTaxRate;
+    const taxCalc = computeAnnualTax(
+      assumptions,
+      totalIncomeNominal,
+      preTaxExpensesNominal,
+      inflationFactor
+    );
+    const taxNominal = taxCalc.taxNominal;
     const totalExpensesNominal = preTaxExpensesNominal + taxNominal;
 
     const netPortfolioFlowNominal =
@@ -440,8 +450,7 @@ function simulateHorizon(
       }
     }
 
-    const annualRetirementNeedToday =
-      assumptions.annualExpenses * retirementExpenseRatio * (1 + retirementTaxRate);
+    const annualRetirementNeedToday = computeRetirementNeedToday(assumptions).totalNeedToday;
     const fiTargetReal = annualRetirementNeedToday / swr;
     const fiTargetNominal = fiTargetReal * inflationFactor;
     const fiProgressPct =
@@ -541,10 +550,7 @@ export function computeFireProjection(
   );
 
   const swr = Math.max(0.5, assumptions.safeWithdrawalRatePct) / 100;
-  const retirementTaxRate = Math.min(80, Math.max(0, assumptions.retirementTaxRatePct)) / 100;
-  const retirementExpenseRatio = Math.max(0, assumptions.retirementExpenseRatioPct) / 100;
-  const annualRetirementNeedToday =
-    assumptions.annualExpenses * retirementExpenseRatio * (1 + retirementTaxRate);
+  const annualRetirementNeedToday = computeRetirementNeedToday(assumptions).totalNeedToday;
   const fiTargetToday = annualRetirementNeedToday / swr;
 
   // Coast FIRE target today: amount needed today so that compounding at real pre-retirement return reaches FI Target at targetRetirementAge
@@ -648,6 +654,9 @@ export interface ProjectionYearBreakdown {
     retirementExpenseRatioPct: number;
     appliedRatioPct: number;
     retirementTaxRatePct: number;
+    taxBaseMode: FireTaxBaseMode;
+    taxableBaseNominal: number;
+    taxableBaseReal: number;
     preTaxTotalNominal: number;
     preTaxTotalReal: number;
     taxNominal: number;
@@ -971,11 +980,18 @@ export function buildProjectionYearBreakdown(
   const expenseEventsTotalNominal = expenseEventLines.reduce((s, l) => s + l.nominalAmount, 0);
   const expenseEventsTotalReal = expenseEventLines.reduce((s, l) => s + l.realAmount, 0);
 
+  const totalIncomeNominal = Math.max(0, incomeBaseTotalNominal + incomeEventsTotalNominal);
   const preTaxTotalNominal = Math.max(0, expenseBaseTotalNominal + expenseEventsTotalNominal);
   const preTaxTotalReal = Math.max(0, expenseBaseTotalReal + expenseEventsTotalReal);
-  const taxRatePct = Math.min(80, Math.max(0, effectiveAssumptions.retirementTaxRatePct));
-  const taxNominal = preTaxTotalNominal * (taxRatePct / 100);
-  const taxReal = preTaxTotalReal * (taxRatePct / 100);
+  const taxCalc = computeAnnualTax(
+    effectiveAssumptions,
+    totalIncomeNominal,
+    preTaxTotalNominal,
+    inflationFactor
+  );
+  const taxRatePct = taxCalc.effectiveRatePct;
+  const taxNominal = taxCalc.taxNominal;
+  const taxReal = taxCalc.taxReal;
 
   return {
     year,
@@ -994,7 +1010,7 @@ export function buildProjectionYearBreakdown(
         : sources.incomeFromEmployment
         ? 'employment_worksheet'
         : 'assumptions',
-      totalNominal: Math.max(0, incomeBaseTotalNominal + incomeEventsTotalNominal),
+      totalNominal: totalIncomeNominal,
       totalReal: Math.max(0, incomeBaseTotalReal + incomeEventsTotalReal),
       baseTotalNominal: incomeBaseTotalNominal,
       baseTotalReal: incomeBaseTotalReal,
@@ -1014,6 +1030,9 @@ export function buildProjectionYearBreakdown(
       retirementExpenseRatioPct: effectiveAssumptions.retirementExpenseRatioPct,
       appliedRatioPct,
       retirementTaxRatePct: taxRatePct,
+      taxBaseMode: taxCalc.mode,
+      taxableBaseNominal: taxCalc.taxableBaseNominal,
+      taxableBaseReal: taxCalc.taxableBaseReal,
       preTaxTotalNominal,
       preTaxTotalReal,
       taxNominal,

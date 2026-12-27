@@ -13,6 +13,10 @@ import {
 } from './fireDefaults';
 import { resolveProjectionInputs } from './fireProjection';
 import {
+  computeAnnualTax,
+  computeRetirementNeedToday,
+} from './fireTax';
+import {
   HISTORICAL_MARKET_YEARS,
   NOTABLE_HISTORICAL_EVENTS,
 } from './historicalMarketData';
@@ -352,10 +356,8 @@ export function buildAnnualCashflowSchedule(
   };
 
   const swr = Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct) / 100;
-  const retirementTaxRate = Math.min(80, Math.max(0, effectiveAssumptions.retirementTaxRatePct)) / 100;
   const retirementExpenseRatio = Math.max(0, effectiveAssumptions.retirementExpenseRatioPct) / 100;
-  const fiTargetToday =
-    (effectiveAssumptions.annualExpenses * retirementExpenseRatio * (1 + retirementTaxRate)) / swr;
+  const fiTargetToday = computeRetirementNeedToday(effectiveAssumptions).totalNeedToday / swr;
 
   const slots: AnnualCashflowSlot[] = [];
 
@@ -437,7 +439,14 @@ export function buildAnnualCashflowSchedule(
 
     const totalIndexedIncomeReal = Math.max(0, baseIncomeReal + indexedEventIncomeReal);
     const totalIndexedPreTaxExpensesReal = Math.max(0, baseExpensesReal + indexedEventExpenseReal);
-    const indexedExpensesAfterTaxReal = totalIndexedPreTaxExpensesReal * (1 + retirementTaxRate);
+    const indexedTaxCalc = computeAnnualTax(
+      effectiveAssumptions,
+      totalIndexedIncomeReal,
+      totalIndexedPreTaxExpensesReal,
+      1
+    );
+    const indexedExpensesAfterTaxReal =
+      totalIndexedPreTaxExpensesReal + indexedTaxCalc.taxReal;
 
     const indexedNetFlowReal =
       totalIndexedIncomeReal -
@@ -445,9 +454,25 @@ export function buildAnnualCashflowSchedule(
       indexedDirectContribReal -
       indexedDirectWithdrawReal;
 
+    const baseInfFactor = Math.max(0.01, Math.pow(1 + baselineInflation, yearIndex));
+    const fullTaxCalc =
+      fixedEventIncomeNom !== 0 || fixedEventExpenseNom !== 0
+        ? computeAnnualTax(
+            effectiveAssumptions,
+            totalIndexedIncomeReal + fixedEventIncomeNom / baseInfFactor,
+            totalIndexedPreTaxExpensesReal + fixedEventExpenseNom / baseInfFactor,
+            1
+          )
+        : indexedTaxCalc;
+    const fixedTaxNom = Math.max(
+      0,
+      (fullTaxCalc.taxReal - indexedTaxCalc.taxReal) * baseInfFactor
+    );
+
     const fixedNominalNetFlow =
       fixedEventIncomeNom -
-      fixedEventExpenseNom * (1 + retirementTaxRate) +
+      fixedEventExpenseNom -
+      fixedTaxNom +
       fixedDirectContribNom -
       fixedDirectWithdrawNom;
 
@@ -1128,12 +1153,7 @@ export function computeTrinitySummary(
 ): TrinitySummary {
   const swrPct = Math.max(0.5, effectiveAssumptions.safeWithdrawalRatePct);
   const swr = swrPct / 100;
-  const retirementTaxRate = Math.min(80, Math.max(0, effectiveAssumptions.retirementTaxRatePct)) / 100;
-  const retirementExpenseRatio = Math.max(0, effectiveAssumptions.retirementExpenseRatioPct) / 100;
-  const annualRetirementNeedToday = Math.max(
-    0,
-    effectiveAssumptions.annualExpenses * retirementExpenseRatio * (1 + retirementTaxRate)
-  );
+  const annualRetirementNeedToday = computeRetirementNeedToday(effectiveAssumptions).totalNeedToday;
 
   const safeStart = Math.max(0, startingPortfolio);
   const safeRetireBal = Math.max(0, retirementPortfolioReal);

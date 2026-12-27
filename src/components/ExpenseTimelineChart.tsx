@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3 } from 'lucide-react';
-import { FireExpenseWorksheet } from '../types/fire';
+import { FireAssumptions, FireExpenseWorksheet } from '../types/fire';
 import { formatCompactAxis, niceCeiling } from '../utils/chartHelpers';
 import { formatCurrency } from '../utils/defaults';
 import {
   buildAnnualExpenseTimeline,
   summarizeExpenseWorksheet,
 } from '../utils/fireExpenseWorksheet';
+import { computeAnnualTax } from '../utils/fireTax';
 
 const PRESET_HORIZONS = [10, 15, 20, 30] as const;
 type HorizonChoice = 'full' | (typeof PRESET_HORIZONS)[number];
@@ -18,6 +19,8 @@ const COLOR_TAX = '#E11D48'; // rose-600
 interface ExpenseTimelineChartProps {
   worksheet: FireExpenseWorksheet;
   taxRatePct: number;
+  assumptions?: FireAssumptions;
+  annualIncome?: number;
   currency: string;
   fullHorizonYears?: number;
 }
@@ -25,6 +28,8 @@ interface ExpenseTimelineChartProps {
 export function ExpenseTimelineChart({
   worksheet,
   taxRatePct,
+  assumptions,
+  annualIncome = 0,
   currency,
   fullHorizonYears = 40,
 }: ExpenseTimelineChartProps) {
@@ -44,21 +49,43 @@ export function ExpenseTimelineChart({
       : Math.min(horizonChoice, resolvedFullHorizon);
 
   const safeTaxRatePct = Math.min(75, Math.max(0, Number.isFinite(taxRatePct) ? taxRatePct : 0));
-  const showTax = includeTax && safeTaxRatePct > 0;
   const startYear = useMemo(() => new Date().getFullYear(), []);
 
   const summary = useMemo(() => summarizeExpenseWorksheet(worksheet), [worksheet]);
 
   const points = useMemo(
-    () => buildAnnualExpenseTimeline(worksheet, startYear, horizonYears, safeTaxRatePct),
-    [horizonYears, safeTaxRatePct, startYear, worksheet]
+    () =>
+      buildAnnualExpenseTimeline(
+        worksheet,
+        startYear,
+        horizonYears,
+        safeTaxRatePct,
+        assumptions ? { assumptions, annualIncome } : undefined
+      ),
+    [annualIncome, assumptions, horizonYears, safeTaxRatePct, startYear, worksheet]
   );
+
+  const baselineTaxCalc = useMemo(
+    () =>
+      assumptions
+        ? computeAnnualTax(assumptions, annualIncome, summary.combinedAnnualExpenses, 1)
+        : null,
+    [annualIncome, assumptions, summary.combinedAnnualExpenses]
+  );
+  const effectiveBaselineRatePct = baselineTaxCalc ? baselineTaxCalc.effectiveRatePct : safeTaxRatePct;
+  const hasConfiguredTax =
+    effectiveBaselineRatePct > 0 || points.some((pt) => pt.taxTotal > 0);
+  const showTax = includeTax && hasConfiguredTax;
 
   const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
 
-  const amortizedBaseline = showTax
-    ? summary.combinedAnnualExpenses * (1 + safeTaxRatePct / 100)
-    : summary.combinedAnnualExpenses;
+  const amortizedTaxAmount = useMemo(() => {
+    if (!showTax) return 0;
+    if (baselineTaxCalc) return baselineTaxCalc.taxReal;
+    return summary.combinedAnnualExpenses * (safeTaxRatePct / 100);
+  }, [baselineTaxCalc, safeTaxRatePct, showTax, summary.combinedAnnualExpenses]);
+
+  const amortizedBaseline = summary.combinedAnnualExpenses + amortizedTaxAmount;
 
   const getPointTotal = (pt: (typeof points)[number]) =>
     showTax ? pt.totalWithTax : pt.preTaxTotal;
@@ -148,7 +175,7 @@ export function ExpenseTimelineChart({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {safeTaxRatePct > 0 && (
+          {hasConfiguredTax && (
             <button
               type="button"
               onClick={() => setIncludeTax((prev) => !prev)}
@@ -159,7 +186,7 @@ export function ExpenseTimelineChart({
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              {includeTax ? `Incl. Tax (${safeTaxRatePct.toFixed(1)}%)` : 'Excl. Tax'}
+              {includeTax ? `Incl. Tax (${effectiveBaselineRatePct.toFixed(1)}%)` : 'Excl. Tax'}
             </button>
           )}
 

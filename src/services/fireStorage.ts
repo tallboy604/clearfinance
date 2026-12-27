@@ -20,6 +20,7 @@ import {
   FireYearOverride,
 } from '../types/fire';
 import { DEFAULT_FIRE_MODELING_SETTINGS } from '../utils/fireModeling';
+import { normalizeTaxBrackets } from '../utils/fireTax';
 import {
   normalizeUnsavedChangesLog,
   UnsavedChangeEntry,
@@ -189,6 +190,19 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
       0,
       80
     ),
+    taxBaseMode:
+      rawAssumptions.taxBaseMode === 'income' ||
+      rawAssumptions.taxBaseMode === 'expenses' ||
+      rawAssumptions.taxBaseMode === 'higher_of_income_or_expenses'
+        ? rawAssumptions.taxBaseMode
+        : DEFAULT_FIRE_ASSUMPTIONS.taxBaseMode,
+    taxBracketsEnabled:
+      typeof rawAssumptions.taxBracketsEnabled === 'boolean'
+        ? rawAssumptions.taxBracketsEnabled
+        : false,
+    taxBrackets: Array.isArray(rawAssumptions.taxBrackets)
+      ? normalizeTaxBrackets(rawAssumptions.taxBrackets)
+      : undefined,
     annualIncomeOverride:
       typeof rawAssumptions.annualIncomeOverride === 'number' &&
       Number.isFinite(rawAssumptions.annualIncomeOverride)

@@ -104,6 +104,8 @@ export const DEFAULT_FIRE_ASSUMPTIONS: FireAssumptions = {
   matchPreRetirementReturn: true,
   safeWithdrawalRatePct: 4.0,
   retirementTaxRatePct: 12.0,
+  taxBaseMode: 'higher_of_income_or_expenses',
+  taxBracketsEnabled: false,
   annualIncomeOverride: null,
   annualExpensesOverride: null,
   startingPortfolioOverride: null,

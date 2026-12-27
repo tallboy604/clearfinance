@@ -123,6 +123,16 @@ export interface FireYearOverride {
   note?: string;
 }
 
+export type FireTaxBaseMode = 'higher_of_income_or_expenses' | 'income' | 'expenses';
+
+export interface FireTaxBracket {
+  id: string;
+  /** Upper threshold in today's dollars; null represents the top open-ended bracket */
+  upToAmount: number | null;
+  /** Average (effective) tax rate (%) applied when taxable base falls in this bracket */
+  ratePct: number;
+}
+
 export interface FireAssumptions {
   currentAge: number;
   targetRetirementAge: number;
@@ -137,6 +147,9 @@ export interface FireAssumptions {
   matchPreRetirementReturn?: boolean;
   safeWithdrawalRatePct: number;
   retirementTaxRatePct: number;
+  taxBaseMode?: FireTaxBaseMode;
+  taxBracketsEnabled?: boolean;
+  taxBrackets?: FireTaxBracket[];
   annualIncomeOverride?: number | null;
   annualExpensesOverride?: number | null;
   startingPortfolioOverride: number | null;

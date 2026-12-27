@@ -2,13 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   Download,
+  ExternalLink,
   LayoutDashboard,
   Pencil,
   Percent,
   Plus,
   Receipt,
-  RotateCcw,
   Sparkles,
   Trash2,
   X,
@@ -20,10 +22,24 @@ import {
   FireDocument,
   FireExpenseWorksheet,
   FirePeriodicExpenseItem,
+  FireTaxBaseMode,
+  FireTaxBracket,
 } from '../types/fire';
 import { formatPeriodLabel, ReportPeriod } from '../utils/dateRange';
 import { formatCurrency, generateId } from '../utils/defaults';
+import { resolveProjectionInputs } from '../utils/fireProjection';
 import {
+  build2026ProvincialAverageTaxBrackets,
+  CANADIAN_PROVINCES_2026,
+  CanadianProvinceCode,
+  computeAnnualTax,
+  getTaxBaseMode,
+  getTaxBaseModeLabel,
+  getTaxBaseModeShortLabel,
+  normalizeTaxBrackets,
+} from '../utils/fireTax';
+import {
+  buildAnnualExpenseTimeline,
   buildAnnualExpensesFromCashflow,
   buildUpcomingPeriodicSchedule,
   computePeriodicAnnualAmortized,
@@ -116,8 +132,28 @@ export function FireExpenseWorksheetView({
   const [draftPerNotes, setDraftPerNotes] = useState('');
 
   // Tax Drag Modal State
+  interface DraftTaxBracketRow {
+    id: string;
+    upToAmount: string;
+    isTop: boolean;
+    ratePct: string;
+  }
   const [taxModalOpen, setTaxModalOpen] = useState(false);
   const [draftTaxDragPct, setDraftTaxDragPct] = useState(String(assumptions.retirementTaxRatePct));
+  const [draftTaxBaseMode, setDraftTaxBaseMode] = useState<FireTaxBaseMode>(
+    getTaxBaseMode(assumptions)
+  );
+  const [draftUseBrackets, setDraftUseBrackets] = useState<boolean>(
+    Boolean(assumptions.taxBracketsEnabled)
+  );
+  const [draftTaxBrackets, setDraftTaxBrackets] = useState<DraftTaxBracketRow[]>([]);
+  const [selectedProvince, setSelectedProvince] = useState<CanadianProvinceCode>('ON');
+
+  // Overview Table Year Drilldown State
+  const [overviewDrilldown, setOverviewDrilldown] = useState<{
+    year: number;
+    category: 'total' | 'regular' | 'infrequent' | 'tax';
+  } | null>(null);
 
   // Compare to Actuals Modal State
   const [compareModalOpen, setCompareModalOpen] = useState(false);
@@ -140,7 +176,7 @@ export function FireExpenseWorksheetView({
 
   // Escape dismissal for modals
   useEffect(() => {
-    if (!annualModalMode && !periodicModalMode && !taxModalOpen) return;
+    if (!annualModalMode && !periodicModalMode && !taxModalOpen && !overviewDrilldown) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setAnnualModalMode(null);
@@ -148,11 +184,12 @@ export function FireExpenseWorksheetView({
         setPeriodicModalMode(null);
         setEditingPeriodicId(null);
         setTaxModalOpen(false);
+        setOverviewDrilldown(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [annualModalMode, periodicModalMode, taxModalOpen]);
+  }, [annualModalMode, overviewDrilldown, periodicModalMode, taxModalOpen]);
 
   const prev12Preview = useMemo(
     () =>
@@ -200,6 +237,12 @@ export function FireExpenseWorksheetView({
   ]);
 
   const summary = useMemo(() => summarizeExpenseWorksheet(worksheet), [worksheet]);
+
+  const resolvedProjectionInputs = useMemo(
+    () => resolveProjectionInputs(fireDoc),
+    [fireDoc]
+  );
+  const currentAnnualIncome = resolvedProjectionInputs.effectiveAssumptions.annualIncome;
 
   const upcomingSchedule = useMemo(
     () => buildUpcomingPeriodicSchedule(worksheet.periodicItems, new Date().getFullYear(), 15),
@@ -499,13 +542,20 @@ export function FireExpenseWorksheetView({
       '',
     ]);
 
-    const csvTaxRatePct = Math.min(75, Math.max(0, assumptions.retirementTaxRatePct));
-    const csvTaxAmt = summary.combinedAnnualExpenses * (csvTaxRatePct / 100);
+    const csvTaxCalc = computeAnnualTax(
+      assumptions,
+      currentAnnualIncome,
+      summary.combinedAnnualExpenses,
+      1
+    );
+    const csvTaxAmt = csvTaxCalc.taxReal;
     rows.push([
       'Income Tax',
-      `Withdrawal Tax Drag (${csvTaxRatePct.toFixed(1)}%)`,
+      `Withdrawal Tax Drag (${csvTaxCalc.effectiveRatePct.toFixed(1)}% · ${getTaxBaseModeShortLabel(
+        csvTaxCalc.mode
+      )})`,
       '',
-      Math.round(summary.combinedAnnualExpenses),
+      Math.round(csvTaxCalc.taxableBaseReal),
       '',
       '',
       Math.round(csvTaxAmt),
@@ -525,13 +575,26 @@ export function FireExpenseWorksheetView({
     downloadCsvRows(rows, 'clear-fire-expense-worksheet.csv');
   };
 
-  const withdrawalTaxRatePct = Math.min(75, Math.max(0, assumptions.retirementTaxRatePct));
-  const calculatedAnnualTax = summary.combinedAnnualExpenses * (withdrawalTaxRatePct / 100);
+  const activeTaxCalc = useMemo(
+    () =>
+      computeAnnualTax(assumptions, currentAnnualIncome, summary.combinedAnnualExpenses, 1),
+    [assumptions, currentAnnualIncome, summary.combinedAnnualExpenses]
+  );
+  const withdrawalTaxRatePct = activeTaxCalc.effectiveRatePct;
+  const calculatedAnnualTax = activeTaxCalc.taxReal;
+  const normalizedSavedBrackets = useMemo(
+    () => normalizeTaxBrackets(assumptions.taxBrackets),
+    [assumptions.taxBrackets]
+  );
 
   const piePreTaxTotal = showAmortizedInfrequent
     ? summary.combinedAnnualExpenses
     : summary.annualRecurringProjectedTotal;
-  const pieTaxAmount = piePreTaxTotal * (withdrawalTaxRatePct / 100);
+  const pieTaxCalc = useMemo(
+    () => computeAnnualTax(assumptions, currentAnnualIncome, piePreTaxTotal, 1),
+    [assumptions, currentAnnualIncome, piePreTaxTotal]
+  );
+  const pieTaxAmount = pieTaxCalc.taxReal;
 
   const expensePieSlices = useMemo<WorksheetPieSlice[]>(() => {
     const slices: WorksheetPieSlice[] = [];
@@ -561,32 +624,152 @@ export function FireExpenseWorksheetView({
     if (pieTaxAmount > 0) {
       slices.push({
         id: 'tax:drag',
-        label: `Income Tax (${withdrawalTaxRatePct.toFixed(1)}%)`,
+        label: `Income Tax (${pieTaxCalc.effectiveRatePct.toFixed(1)}%)`,
         amount: pieTaxAmount,
-        subtitle: 'Withdrawal Tax Drag',
+        subtitle: getTaxBaseModeLabel(pieTaxCalc.mode),
       });
     }
     return slices;
   }, [
     pieTaxAmount,
+    pieTaxCalc.effectiveRatePct,
+    pieTaxCalc.mode,
     showAmortizedInfrequent,
-    withdrawalTaxRatePct,
     worksheet.annualItems,
     worksheet.periodicItems,
   ]);
 
+  const fullHorizonYears = useMemo(
+    () =>
+      Math.max(
+        1,
+        Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
+      ),
+    [assumptions.currentAge, assumptions.lifeExpectancyAge]
+  );
+
+  const overviewTimeline = useMemo(
+    () =>
+      buildAnnualExpenseTimeline(
+        worksheet,
+        new Date().getFullYear(),
+        fullHorizonYears,
+        withdrawalTaxRatePct,
+        {
+          assumptions,
+          annualIncome: currentAnnualIncome,
+        }
+      ),
+    [assumptions, currentAnnualIncome, fullHorizonYears, withdrawalTaxRatePct, worksheet]
+  );
+
+  const activeDrilldownPoint = useMemo(() => {
+    if (!overviewDrilldown) return null;
+    return overviewTimeline.find((pt) => pt.year === overviewDrilldown.year) ?? null;
+  }, [overviewDrilldown, overviewTimeline]);
+
+  const activeDrilldownTaxCalc = useMemo(() => {
+    if (!activeDrilldownPoint) return null;
+    return computeAnnualTax(
+      assumptions,
+      currentAnnualIncome,
+      activeDrilldownPoint.preTaxTotal,
+      1
+    );
+  }, [activeDrilldownPoint, assumptions, currentAnnualIncome]);
+
+  const toDraftBracketRows = (brackets: FireTaxBracket[]) =>
+    brackets.map((b) => ({
+      id: b.id,
+      upToAmount: b.upToAmount !== null ? String(Math.round(b.upToAmount)) : '',
+      isTop: b.upToAmount === null,
+      ratePct: String(b.ratePct),
+    }));
+
   const openTaxModal = () => {
     setDraftTaxDragPct(String(assumptions.retirementTaxRatePct));
+    setDraftTaxBaseMode(getTaxBaseMode(assumptions));
+    setDraftUseBrackets(Boolean(assumptions.taxBracketsEnabled));
+    setDraftTaxBrackets(toDraftBracketRows(normalizeTaxBrackets(assumptions.taxBrackets)));
     setTaxModalOpen(true);
   };
+
+  const handleToggleDraftBrackets = (useBrackets: boolean) => {
+    setDraftUseBrackets(useBrackets);
+  };
+
+  const handlePopulateProvinceBrackets = () => {
+    setDraftTaxBrackets(
+      toDraftBracketRows(build2026ProvincialAverageTaxBrackets(selectedProvince))
+    );
+  };
+
+  const handleAddDraftBracket = () => {
+    const finite = draftTaxBrackets.filter((r) => !r.isTop);
+    const maxCap = finite.reduce((mx, r) => Math.max(mx, Number(r.upToAmount) || 0), 0);
+    const nextCap = maxCap > 0 ? maxCap + 50000 : 50000;
+    const topRow = draftTaxBrackets.find((r) => r.isTop);
+    const lastFiniteRate =
+      finite.length > 0
+        ? Number(finite[finite.length - 1].ratePct) || 15
+        : Number(draftTaxDragPct) || 12;
+    const topRate = topRow ? Number(topRow.ratePct) || 30 : Math.min(75, lastFiniteRate + 10);
+    const suggestedRate = Math.min(
+      75,
+      Math.round(((lastFiniteRate + topRate) / 2) * 10) / 10
+    );
+    const newRow = {
+      id: generateId('tb'),
+      upToAmount: String(nextCap),
+      isTop: false,
+      ratePct: String(suggestedRate),
+    };
+    if (topRow) {
+      const topIdx = draftTaxBrackets.findIndex((r) => r.id === topRow.id);
+      const next = [...draftTaxBrackets];
+      next.splice(topIdx, 0, newRow);
+      setDraftTaxBrackets(next);
+    } else {
+      setDraftTaxBrackets([
+        ...draftTaxBrackets,
+        newRow,
+        { id: generateId('tb_top'), upToAmount: '', isTop: true, ratePct: String(topRate) },
+      ]);
+    }
+  };
+
+  const handleRemoveDraftBracket = (id: string) => {
+    setDraftTaxBrackets((prev) => {
+      const remaining = prev.filter((r) => r.id !== id);
+      if (remaining.length === 1 && remaining[0].isTop) {
+        return [];
+      }
+      return remaining;
+    });
+  };
+
+  const parsedDraftBrackets = useMemo<FireTaxBracket[]>(() => {
+    const raw: FireTaxBracket[] = draftTaxBrackets.map((r) => ({
+      id: r.id,
+      upToAmount: r.isTop ? null : Math.max(0, Number(r.upToAmount) || 0),
+      ratePct: Math.min(75, Math.max(0, Number(r.ratePct) || 0)),
+    }));
+    return normalizeTaxBrackets(raw);
+  }, [draftTaxBrackets]);
 
   const handleSaveTaxModal = (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = Number(draftTaxDragPct);
     const safePct = Number.isFinite(parsed) ? Math.min(75, Math.max(0, parsed)) : 0;
     onUpdateAssumptions(
-      (prev) => ({ ...prev, retirementTaxRatePct: safePct }),
-      'Update withdrawal tax drag'
+      (prev) => ({
+        ...prev,
+        retirementTaxRatePct: safePct,
+        taxBaseMode: draftTaxBaseMode,
+        taxBracketsEnabled: draftUseBrackets,
+        taxBrackets: parsedDraftBrackets,
+      }),
+      'Update income tax settings'
     );
     setTaxModalOpen(false);
   };
@@ -618,8 +801,29 @@ export function FireExpenseWorksheetView({
     return cost / freq;
   }, [draftPerCost, draftPerFreq]);
 
-  const previewModalTaxRate = Math.min(75, Math.max(0, Number(draftTaxDragPct) || 0));
-  const previewModalTaxAmount = summary.combinedAnnualExpenses * (previewModalTaxRate / 100);
+  const previewModalTaxCalc = useMemo(() => {
+    const safeFlat = Math.min(75, Math.max(0, Number(draftTaxDragPct) || 0));
+    return computeAnnualTax(
+      {
+        retirementTaxRatePct: safeFlat,
+        taxBaseMode: draftTaxBaseMode,
+        taxBracketsEnabled: draftUseBrackets,
+        taxBrackets: parsedDraftBrackets,
+      },
+      currentAnnualIncome,
+      summary.combinedAnnualExpenses,
+      1
+    );
+  }, [
+    currentAnnualIncome,
+    draftTaxBaseMode,
+    draftTaxDragPct,
+    draftUseBrackets,
+    parsedDraftBrackets,
+    summary.combinedAnnualExpenses,
+  ]);
+  const previewModalTaxRate = previewModalTaxCalc.effectiveRatePct;
+  const previewModalTaxAmount = previewModalTaxCalc.taxReal;
 
   const expenseTabs = useMemo(
     () =>
@@ -640,7 +844,7 @@ export function FireExpenseWorksheetView({
             Expense Worksheet
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Start from ClearCashflow&apos;s previous 12 full months ({prev12FullLabel}) and layer in amortized multi-year expenses.
+            A worksheet to help you calculate your total annual expenses over time, with tools to help you define regular annual expenses, irregular expense that occur one-time or recur every X years, and income tax drag.
           </p>
         </div>
 
@@ -767,12 +971,114 @@ export function FireExpenseWorksheetView({
           <ExpenseTimelineChart
             worksheet={worksheet}
             taxRatePct={withdrawalTaxRatePct}
+            assumptions={assumptions}
+            annualIncome={currentAnnualIncome}
             currency={currency}
-            fullHorizonYears={Math.max(
-              1,
-              Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
-            )}
+            fullHorizonYears={fullHorizonYears}
           />
+
+          {/* Annual Expenses Schedule Table */}
+          <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+                  Projected Annual Expenses by Year
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Click any amount to drill down into itemized expenses or tax details for that year
+                </p>
+              </div>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {overviewTimeline.length} year{overviewTimeline.length === 1 ? '' : 's'} · Today&apos;s dollars
+              </span>
+            </div>
+
+            <div className="max-h-[440px] overflow-auto thin-scrollbar">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#13191D] border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="py-2.5 pl-4 pr-3 font-medium">Year</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Regular</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Infrequent</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Income Tax</th>
+                    <th className="py-2.5 pl-3 pr-4 font-medium text-right">Annual Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {overviewTimeline.map((pt, idx) => {
+                    const ageAtYear = Math.round(assumptions.currentAge) + idx;
+                    return (
+                      <tr
+                        key={pt.year}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+                      >
+                        <td className="py-2 pl-4 pr-3 whitespace-nowrap">
+                          <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                            {pt.year}
+                          </span>
+                          <span className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+                            Age {ageAtYear}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOverviewDrilldown({ year: pt.year, category: 'regular' })
+                            }
+                            aria-label={`View regular expenses for ${pt.year}`}
+                            className="font-mono tabular-nums text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                          >
+                            {fmt(pt.regularTotal)}
+                          </button>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOverviewDrilldown({ year: pt.year, category: 'infrequent' })
+                            }
+                            aria-label={`View infrequent expenses for ${pt.year}`}
+                            className={`font-mono tabular-nums hover:underline underline-offset-2 cursor-pointer ${
+                              pt.infrequentTotal > 0
+                                ? 'text-blue-700 dark:text-blue-400 font-medium hover:text-blue-800 dark:hover:text-blue-300'
+                                : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                            }`}
+                          >
+                            {fmt(pt.infrequentTotal)}
+                          </button>
+                        </td>
+                        <td className="py-2 px-3 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOverviewDrilldown({ year: pt.year, category: 'tax' })
+                            }
+                            aria-label={`View income tax details for ${pt.year}`}
+                            className="font-mono tabular-nums text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                          >
+                            {fmt(pt.taxTotal)}
+                          </button>
+                        </td>
+                        <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOverviewDrilldown({ year: pt.year, category: 'total' })
+                            }
+                            aria-label={`View total annual expense breakdown for ${pt.year}`}
+                            className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                          >
+                            {fmt(pt.totalWithTax)}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 
@@ -810,7 +1116,13 @@ export function FireExpenseWorksheetView({
                 onClick={handleResetProjectedToHistorical}
                 className="min-h-[28px] px-2.5 py-1 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                <img
+                  src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="w-3.5 h-3.5 object-contain shrink-0"
+                />
                 Match 12m Actuals
               </button>
             )}
@@ -1225,33 +1537,31 @@ export function FireExpenseWorksheetView({
       {/* Section 3: Tax (Withdrawal Tax Drag) */}
       {subTab === 'tax' && (
       <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-              Income Tax
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Calculated annual income tax based on total expenses and your Withdrawal Tax Drag setting
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={openTaxModal}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Pencil className="w-3.5 h-3.5 text-slate-500" />
-            Edit Income Tax Drag
-          </button>
+        <div className="space-y-0.5 min-w-0">
+          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
+            Income Tax
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Your annual income tax amount either set as a fixed amount or a configured tax drag (i.e. your average tax rate) applied to your annual expense total. WealthSimple provides a free, easy to use{' '}
+            <a
+              href="https://www.wealthsimple.com/en-ca/tool/tax-calculator"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              <span>Income Tax Calculator for Canada</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </a>
+          </p>
         </div>
 
         <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
               Income Tax Estimate
             </h3>
             <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {withdrawalTaxRatePct.toFixed(1)}% rate
+              {activeTaxCalc.isBracketed ? 'Bracketed' : 'Single rate'} · {withdrawalTaxRatePct.toFixed(1)}%
             </span>
           </div>
 
@@ -1259,7 +1569,7 @@ export function FireExpenseWorksheetView({
             onClick={openTaxModal}
             className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
           >
-            <div className="min-w-0 flex-1 space-y-0.5">
+            <div className="min-w-0 flex-1 space-y-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <Percent className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
@@ -1268,13 +1578,49 @@ export function FireExpenseWorksheetView({
                 <span className="text-[11px] font-mono tabular-nums text-blue-600 dark:text-blue-400 font-medium">
                   {withdrawalTaxRatePct.toFixed(1)}%
                 </span>
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  · Applied to {getTaxBaseModeLabel(activeTaxCalc.mode)}
+                </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 <span>
-                  {withdrawalTaxRatePct.toFixed(1)}% × {fmt(summary.combinedAnnualExpenses)} total pre-tax expenses
+                  {withdrawalTaxRatePct.toFixed(1)}% × {fmt(activeTaxCalc.taxableBaseReal)}{' '}
+                  {getTaxBaseModeShortLabel(activeTaxCalc.mode)}
                 </span>
+                {activeTaxCalc.mode === 'higher_of_income_or_expenses' && (
+                  <span className="text-slate-400 dark:text-slate-500">
+                    (Income {fmt(currentAnnualIncome)} vs. Expenses {fmt(summary.combinedAnnualExpenses)})
+                  </span>
+                )}
               </div>
+
+              {activeTaxCalc.isBracketed && normalizedSavedBrackets.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                  {normalizedSavedBrackets.map((b, idx) => {
+                    const isActive = activeTaxCalc.matchedBracket?.id === b.id;
+                    const prevCap = idx > 0 ? normalizedSavedBrackets[idx - 1].upToAmount : null;
+                    const rangeLabel =
+                      b.upToAmount !== null
+                        ? `≤ ${fmt(b.upToAmount)}`
+                        : prevCap !== null
+                        ? `> ${fmt(prevCap)}`
+                        : 'All amounts';
+                    return (
+                      <span
+                        key={b.id}
+                        className={
+                          isActive
+                            ? 'text-blue-600 dark:text-blue-400 font-semibold'
+                            : ''
+                        }
+                      >
+                        {rangeLabel}: {b.ratePct.toFixed(1)}%
+                      </span>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center gap-3 shrink-0">
@@ -1710,7 +2056,7 @@ export function FireExpenseWorksheetView({
             if (e.target === e.currentTarget) setTaxModalOpen(false);
           }}
         >
-          <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+          <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
               <div className="min-w-0">
                 <h2
@@ -1720,7 +2066,7 @@ export function FireExpenseWorksheetView({
                   Edit Income Tax Drag
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Applied to total expenses across your Horizon Projection
+                  Configure average tax rate(s) and what annual base tax applies to across projections
                 </p>
               </div>
               <button
@@ -1737,43 +2083,286 @@ export function FireExpenseWorksheetView({
               onSubmit={handleSaveTaxModal}
               className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Income Tax Drag (%)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={75}
-                  step={0.5}
-                  required
-                  autoFocus
-                  value={draftTaxDragPct}
-                  onChange={(e) => setDraftTaxDragPct(e.target.value)}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
+                {/* 1. Apply Tax To */}
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                    Apply Tax To
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+                    {(
+                      [
+                        {
+                          id: 'income' as const,
+                          title: 'Total Annual Income',
+                        },
+                        {
+                          id: 'expenses' as const,
+                          title: 'Total Annual Expenses',
+                        },
+                        {
+                          id: 'higher_of_income_or_expenses' as const,
+                          title: 'Higher of Annual Total Income or Expenses',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = draftTaxBaseMode === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setDraftTaxBaseMode(opt.id)}
+                          aria-pressed={active}
+                          className={`text-left rounded-xl border px-2.5 py-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 dark:border-blue-500'
+                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800/70'
+                          }`}
+                        >
+                          <div
+                            className={`text-xs font-semibold leading-snug ${
+                              active
+                                ? 'text-blue-700 dark:text-blue-300'
+                                : 'text-slate-800 dark:text-slate-200'
+                            }`}
+                          >
+                            {opt.title}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-              <div className="rounded-xl bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs">
-                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span>Pre-tax Annual Expenses</span>
-                  <span className="font-mono tabular-nums">{fmt(summary.combinedAnnualExpenses)}</span>
-                </div>
-                <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                  <span>Calculated Annual Income Tax ({previewModalTaxRate.toFixed(1)}%)</span>
-                  <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                    {fmt(previewModalTaxAmount)}
-                  </span>
-                </div>
-                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between font-semibold text-slate-900 dark:text-slate-100">
-                  <span>Total After-Tax Target</span>
-                  <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
-                    {fmt(summary.combinedAnnualExpenses + previewModalTaxAmount)}/yr
-                  </span>
-                </div>
-              </div>
+                {/* 2. Rate Mode Toggle: Single Rate vs Tax Brackets */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                      Average Tax Rate Method
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Tax rate method"
+                      className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleToggleDraftBrackets(false)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          !draftUseBrackets
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Single Rate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleDraftBrackets(true)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          draftUseBrackets
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Tax Brackets
+                      </button>
+                    </div>
+                  </div>
 
+                  {!draftUseBrackets ? (
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                        Single Average Tax Rate (%)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={75}
+                        step={0.5}
+                        required
+                        autoFocus
+                        value={draftTaxDragPct}
+                        onChange={(e) => setDraftTaxDragPct(e.target.value)}
+                        className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      />
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Set the average tax rate (%) applied when the annual taxable amount (in today&apos;s dollars) falls within each bracket.
+                      </p>
+
+                      {/* 2026 Canadian Province / Territory Populator */}
+                      <div className="flex flex-wrap items-center gap-2 rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 p-2.5">
+                        <label
+                          htmlFor="fire-tax-province-select"
+                          className="text-[11px] font-medium text-slate-600 dark:text-slate-300 shrink-0"
+                        >
+                          2026 Canadian Rates:
+                        </label>
+                        <select
+                          id="fire-tax-province-select"
+                          value={selectedProvince}
+                          onChange={(e) =>
+                            setSelectedProvince(e.target.value as CanadianProvinceCode)
+                          }
+                          className="flex-1 min-w-[150px] min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
+                        >
+                          {CANADIAN_PROVINCES_2026.map((prov) => (
+                            <option key={prov.code} value={prov.code}>
+                              {prov.name} ({prov.code})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handlePopulateProvinceBrackets}
+                          className="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 border border-blue-200 dark:border-blue-800 text-xs font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap transition-colors cursor-pointer"
+                        >
+                          Populate 2026 Rates
+                        </button>
+                      </div>
+
+                      {draftTaxBrackets.length === 0 ? (
+                        <div className="rounded-xl bg-white dark:bg-[#161D22] border border-dashed border-slate-300 dark:border-slate-700 p-4 text-center space-y-1">
+                          <p className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                            No tax brackets configured
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            Populate from a 2026 Canadian province above or click Add Bracket below.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+                          <div className="px-3 py-1.5 bg-slate-50/80 dark:bg-slate-900/50 grid grid-cols-12 gap-2 text-[10.5px] font-medium text-slate-500 dark:text-slate-400">
+                            <span className="col-span-6">Annual Base Up To ({currency})</span>
+                            <span className="col-span-5 text-right">Avg Tax Rate (%)</span>
+                            <span className="col-span-1" />
+                          </div>
+
+                          {draftTaxBrackets.map((row) => (
+                            <div
+                              key={row.id}
+                              className="px-3 py-2 grid grid-cols-12 gap-2 items-center"
+                            >
+                              <div className="col-span-6">
+                                {row.isTop ? (
+                                  <div className="min-h-[34px] px-2.5 flex items-center rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                                    Above highest bracket
+                                  </div>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    step={1000}
+                                    required
+                                    aria-label="Bracket upper threshold"
+                                    value={row.upToAmount}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setDraftTaxBrackets((prev) =>
+                                        prev.map((r) =>
+                                          r.id === row.id ? { ...r, upToAmount: val } : r
+                                        )
+                                      );
+                                    }}
+                                    className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                  />
+                                )}
+                              </div>
+
+                              <div className="col-span-5">
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={75}
+                                  step={0.1}
+                                  required
+                                  aria-label="Average tax rate percentage"
+                                  value={row.ratePct}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setDraftTaxBrackets((prev) =>
+                                      prev.map((r) =>
+                                        r.id === row.id ? { ...r, ratePct: val } : r
+                                      )
+                                    );
+                                  }}
+                                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                />
+                              </div>
+
+                              <div className="col-span-1 flex justify-end">
+                                {!row.isTop && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveDraftBracket(row.id)}
+                                    aria-label="Remove tax bracket"
+                                    title="Remove bracket"
+                                    className="w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={handleAddDraftBracket}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Add Bracket
+                        </button>
+                        {draftTaxBrackets.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setDraftTaxBrackets([])}
+                            className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-red-600 dark:hover:text-red-400 cursor-pointer"
+                          >
+                            Clear brackets
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Live Preview */}
+                <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                    <span>Annual Income (Current)</span>
+                    <span className="font-mono tabular-nums">{fmt(currentAnnualIncome)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+                    <span>Pre-tax Annual Expenses</span>
+                    <span className="font-mono tabular-nums">{fmt(summary.combinedAnnualExpenses)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                    <span>Taxable Base ({getTaxBaseModeShortLabel(previewModalTaxCalc.mode)})</span>
+                    <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                      {fmt(previewModalTaxCalc.taxableBaseReal)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                    <span>Calculated Annual Income Tax ({previewModalTaxRate.toFixed(1)}%)</span>
+                    <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                      {fmt(previewModalTaxAmount)}
+                    </span>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between font-semibold text-slate-900 dark:text-slate-100">
+                    <span>Total Annual Expenses (Incl. Tax)</span>
+                    <span className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                      {fmt(summary.combinedAnnualExpenses + previewModalTaxAmount)}/yr
+                    </span>
+                  </div>
+                </div>
               </div>
 
               <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
@@ -1788,13 +2377,357 @@ export function FireExpenseWorksheetView({
                   type="submit"
                   className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer shrink-0"
                 >
-                  Save Tax Rate
+                  Save Tax Settings
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* EXPENSE YEAR DRILLDOWN MODAL */}
+      {overviewDrilldown && activeDrilldownPoint && activeDrilldownTaxCalc && (() => {
+        const yearIdx = overviewTimeline.findIndex((pt) => pt.year === activeDrilldownPoint.year);
+        const ageAtYear = Math.round(assumptions.currentAge) + Math.max(0, yearIdx);
+        const prevYear = yearIdx > 0 ? overviewTimeline[yearIdx - 1].year : null;
+        const nextYear =
+          yearIdx >= 0 && yearIdx < overviewTimeline.length - 1
+            ? overviewTimeline[yearIdx + 1].year
+            : null;
+        const regularItemsSorted = [...worksheet.annualItems]
+          .filter((item) => item.projectedAnnualAmount > 0)
+          .sort(
+            (a, b) =>
+              b.projectedAnnualAmount - a.projectedAnnualAmount ||
+              a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })
+          );
+        const showRegular =
+          overviewDrilldown.category === 'total' || overviewDrilldown.category === 'regular';
+        const showInfrequent =
+          overviewDrilldown.category === 'total' || overviewDrilldown.category === 'infrequent';
+        const showTax =
+          overviewDrilldown.category === 'total' || overviewDrilldown.category === 'tax';
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fire-expense-drilldown-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOverviewDrilldown(null);
+            }}
+          >
+            <div className="w-full max-w-xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={prevYear === null}
+                      onClick={() =>
+                        prevYear !== null &&
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, year: prevYear } : null
+                        )
+                      }
+                      aria-label="Previous year"
+                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nextYear === null}
+                      onClick={() =>
+                        nextYear !== null &&
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, year: nextYear } : null
+                        )
+                      }
+                      aria-label="Next year"
+                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="fire-expense-drilldown-title"
+                      className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                    >
+                      {activeDrilldownPoint.year} Expense Details{' '}
+                      <span className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
+                        (Age {ageAtYear})
+                      </span>
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Itemized expenses and income tax breakdown in today&apos;s dollars
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverviewDrilldown(null)}
+                  aria-label="Close expense details"
+                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Category focus selector */}
+              <div className="px-4 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#13191D] flex flex-wrap items-center gap-1.5 shrink-0">
+                {(
+                  [
+                    { id: 'total' as const, label: `Annual Total (${fmt(activeDrilldownPoint.totalWithTax)})` },
+                    { id: 'regular' as const, label: `Regular (${fmt(activeDrilldownPoint.regularTotal)})` },
+                    { id: 'infrequent' as const, label: `Infrequent (${fmt(activeDrilldownPoint.infrequentTotal)})` },
+                    { id: 'tax' as const, label: `Income Tax (${fmt(activeDrilldownPoint.taxTotal)})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = overviewDrilldown.category === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() =>
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, category: tab.id } : null
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer font-mono tabular-nums ${
+                        active
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
+                {showRegular && (
+                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                      <div className="flex items-center gap-1.5">
+                        <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Regular Annual Expenses ({regularItemsSorted.length})
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {fmt(activeDrilldownPoint.regularTotal)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverviewDrilldown(null);
+                            onSelectSubTab('regular');
+                          }}
+                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Manage
+                        </button>
+                      </div>
+                    </div>
+                    {regularItemsSorted.length === 0 ? (
+                      <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                        No regular annual expenses with a projected amount greater than $0.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {regularItemsSorted.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setOverviewDrilldown(null);
+                              openEditAnnualModal(item);
+                            }}
+                            className="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                                {item.name}
+                              </div>
+                              {item.notes && (
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {item.notes}
+                                </div>
+                              )}
+                            </div>
+                            <span className="font-mono tabular-nums text-xs font-semibold text-slate-800 dark:text-slate-200 shrink-0">
+                              {fmt(item.projectedAnnualAmount)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {showInfrequent && (
+                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                      <div className="flex items-center gap-1.5">
+                        <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Infrequent Expenses Occurring in {activeDrilldownPoint.year} ({activeDrilldownPoint.infrequentItems.length})
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400">
+                          {fmt(activeDrilldownPoint.infrequentTotal)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverviewDrilldown(null);
+                            onSelectSubTab('infrequent');
+                          }}
+                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Manage
+                        </button>
+                      </div>
+                    </div>
+                    {activeDrilldownPoint.infrequentItems.length === 0 ? (
+                      <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                        No infrequent expenses scheduled to occur in {activeDrilldownPoint.year}.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {activeDrilldownPoint.infrequentItems.map((inf) => {
+                          const fullItem = worksheet.periodicItems.find((p) => p.id === inf.id);
+                          return (
+                            <button
+                              key={inf.id}
+                              type="button"
+                              onClick={() => {
+                                if (!fullItem) return;
+                                setOverviewDrilldown(null);
+                                openEditPeriodicModal(fullItem);
+                              }}
+                              className="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                                  {inf.name}
+                                </div>
+                                {fullItem && (
+                                  <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                    Every {fullItem.frequencyYears} yr{fullItem.frequencyYears === 1 ? '' : 's'} · Starts {fullItem.startingYear}
+                                    {fullItem.notes ? ` · ${fullItem.notes}` : ''}
+                                  </div>
+                                )}
+                              </div>
+                              <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400 shrink-0">
+                                {fmt(inf.amount)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {showTax && (
+                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                      <div className="flex items-center gap-1.5">
+                        <Percent className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          Income Tax Calculation ({activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%)
+                        </h3>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {fmt(activeDrilldownPoint.taxTotal)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOverviewDrilldown(null);
+                            openTaxModal();
+                          }}
+                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Edit Tax
+                        </button>
+                      </div>
+                    </div>
+                    <div className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                        <span>Apply Tax To</span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 text-right">
+                          {getTaxBaseModeLabel(activeDrilldownTaxCalc.mode)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                        <span>Annual Income</span>
+                        <span className="font-mono tabular-nums">{fmt(currentAnnualIncome)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                        <span>Pre-tax Expenses ({activeDrilldownPoint.year})</span>
+                        <span className="font-mono tabular-nums">{fmt(activeDrilldownPoint.preTaxTotal)}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                        <span>Taxable Base ({getTaxBaseModeShortLabel(activeDrilldownTaxCalc.mode)})</span>
+                        <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                          {fmt(activeDrilldownTaxCalc.taxableBaseReal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                        <span>
+                          {activeDrilldownTaxCalc.isBracketed
+                            ? 'Matched Bracket Avg Rate'
+                            : 'Single Average Tax Rate'}
+                        </span>
+                        <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                          {activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%
+                          {activeDrilldownTaxCalc.matchedBracket && (
+                            <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
+                              (
+                              {activeDrilldownTaxCalc.matchedBracket.upToAmount !== null
+                                ? `≤ ${fmt(activeDrilldownTaxCalc.matchedBracket.upToAmount)}`
+                                : 'Top bracket'}
+                              )
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161D22] shrink-0 text-xs">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  <span>Pre-tax: {fmt(activeDrilldownPoint.preTaxTotal)}</span>
+                  <span aria-hidden="true">+</span>
+                  <span>Tax: {fmt(activeDrilldownPoint.taxTotal)}</span>
+                  <span aria-hidden="true">=</span>
+                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                    {fmt(activeDrilldownPoint.totalWithTax)}/yr
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverviewDrilldown(null)}
+                  className="min-h-[32px] px-3.5 py-1 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 ml-auto"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       <ExpenseCompareActualsModal
         open={compareModalOpen}
         currency={currency}

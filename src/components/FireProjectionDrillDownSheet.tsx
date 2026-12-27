@@ -12,6 +12,7 @@ import {
   ProjectionBreakdownLine,
   ProjectionYearBreakdown,
 } from '../utils/fireProjection';
+import { getTaxBaseModeShortLabel } from '../utils/fireTax';
 import { FireIncomeSubTab } from '../utils/urlRouting';
 
 export type ProjectionDrillDownMetric = 'income' | 'expenses';
@@ -370,7 +371,13 @@ export function FireProjectionDrillDownSheet({
                     <span>Assumptions</span>
                     <span aria-hidden="true" className="mx-1.5">·</span>
                     <span className="font-mono tabular-nums">
-                      {breakdown.expenses.retirementTaxRatePct.toFixed(1)}% × {fmt(displayPreTaxExpenses)} pre-tax expenses
+                      {breakdown.expenses.retirementTaxRatePct.toFixed(1)}% ×{' '}
+                      {fmt(
+                        isReal
+                          ? breakdown.expenses.taxableBaseReal
+                          : breakdown.expenses.taxableBaseNominal
+                      )}{' '}
+                      ({getTaxBaseModeShortLabel(breakdown.expenses.taxBaseMode)})
                     </span>
                   </p>
                 </div>
