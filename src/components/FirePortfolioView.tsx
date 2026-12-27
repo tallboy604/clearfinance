@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Globe,
   History,
   Landmark,
@@ -70,6 +71,28 @@ const PORTFOLIO_TABS: ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>> = [
   { id: 'assets', label: 'Assets', icon: Wallet },
   { id: 'valuations', label: 'Valuations', icon: History },
 ];
+
+const ASSET_CLASS_ALLOCATION_PRESETS: ReadonlyArray<{
+  id: string;
+  label: string;
+  values: Partial<Record<FireStandardAssetClassId, number>>;
+}> = [
+  { id: '100_equities', label: '100% Equities', values: { equities: 100 } },
+  { id: '80_20_growth', label: '80/20 Growth', values: { equities: 80, bonds: 20 } },
+  { id: '60_40_balanced', label: '60/40 Balanced', values: { equities: 60, bonds: 40 } },
+  { id: '100_cash', label: '100% Cash', values: { cash: 100 } },
+];
+
+interface DraftAssetValuationEntry {
+  key: string;
+  valuationId: string | null;
+  date: string;
+  amount: string;
+  initialAmount: string;
+  isRecorded: boolean;
+  staleSourceDate: string | null;
+  isNew: boolean;
+}
 
 function renderAssetTypeIcon(type: FirePortfolioAssetType) {
   if (type === 'cash_savings' || type === 'term_deposit') {
@@ -153,6 +176,7 @@ export function FirePortfolioView({
   const [draftName, setDraftName] = useState('');
   const [draftValue, setDraftValue] = useState('');
   const [draftAssetValuationDate, setDraftAssetValuationDate] = useState('');
+  const [draftAssetValuations, setDraftAssetValuations] = useState<DraftAssetValuationEntry[]>([]);
   const [showInactiveAccountsInModal, setShowInactiveAccountsInModal] = useState(false);
   const [draftAllocations, setDraftAllocations] = useState<Record<string, string>>({});
   const [draftGeoAllocations, setDraftGeoAllocations] = useState<Record<string, string>>({});
@@ -211,7 +235,7 @@ export function FirePortfolioView({
 
   // On-Page Valuation Snapshot Viewer / Editor State
   const [selectedValuationId, setSelectedValuationId] = useState<string | null>(null);
-  const [valuationPanelMode, setValuationPanelMode] = useState<'view' | 'edit' | 'add'>('view');
+  const [valuationPanelMode, setValuationPanelMode] = useState<'view' | 'add'>('view');
   const [draftValDate, setDraftValDate] = useState('');
   const [draftValNote, setDraftValNote] = useState('');
   const [draftValAmounts, setDraftValAmounts] = useState<Record<string, string>>({});
@@ -219,6 +243,10 @@ export function FirePortfolioView({
   const [showInactiveAssetsInValView, setShowInactiveAssetsInValView] = useState(false);
   const [collapsedValFis, setCollapsedValFis] = useState<Set<string>>(() => new Set());
   const [expandedValAccounts, setExpandedValAccounts] = useState<Set<string>>(() => new Set());
+  const [editingInlineAssetId, setEditingInlineAssetId] = useState<string | null>(null);
+  const [inlineAssetAmount, setInlineAssetAmount] = useState('');
+  const [editingInlineNoteValId, setEditingInlineNoteValId] = useState<string | null>(null);
+  const [inlineNoteDraft, setInlineNoteDraft] = useState('');
 
   const summary = useMemo(
     () => summarizePortfolio(portfolio, people, accounts),
@@ -536,9 +564,6 @@ export function FirePortfolioView({
     [selectedValuationPoint, valuations]
   );
 
-  const editingValuation = valuationPanelMode === 'edit' ? selectedValuationRaw : null;
-  const editingValuationId = editingValuation?.id ?? null;
-
   const reversedTimeline = useMemo(() => [...fullTimeline].reverse(), [fullTimeline]);
 
   const valuationSortedAssets = useMemo(
@@ -565,7 +590,12 @@ export function FirePortfolioView({
 
   // Close active modal (or open picker / inline valuation editor) on Escape
   useEffect(() => {
-    if (!assetModalMode && valuationPanelMode === 'view') {
+    if (
+      !assetModalMode &&
+      valuationPanelMode === 'view' &&
+      !editingInlineAssetId &&
+      !editingInlineNoteValId
+    ) {
       return;
     }
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -579,11 +609,25 @@ export function FirePortfolioView({
         if (valuationPanelMode !== 'view') {
           setValuationPanelMode('view');
         }
+        if (editingInlineAssetId) {
+          setEditingInlineAssetId(null);
+          setInlineAssetAmount('');
+        }
+        if (editingInlineNoteValId) {
+          setEditingInlineNoteValId(null);
+          setInlineNoteDraft('');
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [assetModalMode, isAccountPickerOpen, valuationPanelMode]);
+  }, [
+    assetModalMode,
+    editingInlineAssetId,
+    editingInlineNoteValId,
+    isAccountPickerOpen,
+    valuationPanelMode,
+  ]);
 
   // Asset allocation draft total
   const draftAllocationTotal = useMemo(() => {
@@ -598,6 +642,19 @@ export function FirePortfolioView({
   }, [draftAllocations]);
 
   const draftAllocationOverLimit = draftAllocationTotal > 100.001;
+
+  const activeAllocationPresetId = useMemo(() => {
+    for (const preset of ASSET_CLASS_ALLOCATION_PRESETS) {
+      const matches = STANDARD_ASSET_CLASSES.every((ac) => {
+        const raw = Number(draftAllocations[ac.id]);
+        const actual = Number.isFinite(raw) && raw > 0 ? raw : 0;
+        const expected = preset.values[ac.id as FireStandardAssetClassId] ?? 0;
+        return Math.abs(actual - expected) < 0.01;
+      });
+      if (matches) return preset.id;
+    }
+    return null;
+  }, [draftAllocations]);
 
   // Geography allocation draft total (optional)
   const draftGeoAllocationTotal = useMemo(() => {
@@ -616,7 +673,6 @@ export function FirePortfolioView({
   // Valuation draft total and comparison
   const draftValuationTotal = useMemo(() => {
     const refDate = draftValDate || getTodayIsoDate();
-    const editingValues = editingValuation?.values ?? null;
     let sum = 0;
     for (const asset of portfolio.assets) {
       if (!showInactiveAssetsInValForm) {
@@ -624,12 +680,7 @@ export function FirePortfolioView({
         const isActive = linkedAcct
           ? isAccountActiveOnDate(linkedAcct, refDate, institutionActiveRanges)
           : true;
-        const hasExistingValue = Boolean(
-          editingValues &&
-            Object.prototype.hasOwnProperty.call(editingValues, asset.id) &&
-            (editingValues[asset.id] ?? 0) > 0
-        );
-        if (!isActive && !hasExistingValue) continue;
+        if (!isActive) continue;
       }
       const raw = Number(draftValAmounts[asset.id]);
       if (Number.isFinite(raw) && raw > 0) sum += raw;
@@ -639,7 +690,6 @@ export function FirePortfolioView({
     accountById,
     draftValAmounts,
     draftValDate,
-    editingValuation,
     institutionActiveRanges,
     portfolio.assets,
     showInactiveAssetsInValForm,
@@ -648,10 +698,10 @@ export function FirePortfolioView({
   const draftValuationPriorSnapshot = useMemo(() => {
     if (valuationPanelMode === 'view' || !draftValDate) return null;
     const prior = valuations
-      .filter((v) => v.id !== editingValuationId && v.date < draftValDate)
+      .filter((v) => v.date < draftValDate)
       .sort((a, b) => a.date.localeCompare(b.date));
     return prior.length > 0 ? prior[prior.length - 1] : null;
-  }, [draftValDate, editingValuationId, valuationPanelMode, valuations]);
+  }, [draftValDate, valuationPanelMode, valuations]);
 
   const draftValuationPrevTotal = useMemo(() => {
     if (!draftValuationPriorSnapshot) return null;
@@ -663,10 +713,8 @@ export function FirePortfolioView({
 
   const duplicateDateValuation = useMemo(() => {
     if (valuationPanelMode === 'view' || !draftValDate) return null;
-    return (
-      valuations.find((v) => v.date === draftValDate && v.id !== editingValuationId) ?? null
-    );
-  }, [draftValDate, editingValuationId, valuationPanelMode, valuations]);
+    return valuations.find((v) => v.date === draftValDate) ?? null;
+  }, [draftValDate, valuationPanelMode, valuations]);
 
   // --- Asset Modal Handlers ---
   const openAddAssetModal = (preset?: { institution?: string; accountId?: string }) => {
@@ -708,6 +756,7 @@ export function FirePortfolioView({
     setDraftName('');
     setDraftValue('');
     setDraftAssetValuationDate(defaultDate);
+    setDraftAssetValuations([]);
     setDraftAllocations({});
     setDraftGeoAllocations({});
     setShowGeoSectionInModal(false);
@@ -731,6 +780,38 @@ export function FirePortfolioView({
     setDraftName(asset.name);
     setDraftValue(String(Math.round(asset.value)));
     setDraftAssetValuationDate(portfolio.asOfDate || getTodayIsoDate());
+
+    const sortedVals = sortValuationsAsc(portfolio.valuations);
+    const draftRows: DraftAssetValuationEntry[] = [...sortedVals].reverse().map((v) => {
+      const hasEntry = Object.prototype.hasOwnProperty.call(v.values, asset.id);
+      const amtStr = hasEntry ? String(Math.round(Math.max(0, v.values[asset.id]))) : '';
+      const explicitDate = hasEntry ? v.assetDates?.[asset.id] : undefined;
+      const staleSourceDate = explicitDate && explicitDate !== v.date ? explicitDate : null;
+      return {
+        key: v.id,
+        valuationId: v.id,
+        date: v.date,
+        amount: amtStr,
+        initialAmount: amtStr,
+        isRecorded: hasEntry,
+        staleSourceDate,
+        isNew: false,
+      };
+    });
+    if (draftRows.length === 0) {
+      draftRows.push({
+        key: generateId('valrow'),
+        valuationId: null,
+        date: portfolio.asOfDate || getTodayIsoDate(),
+        amount: String(Math.round(Math.max(0, asset.value))),
+        initialAmount: '',
+        isRecorded: false,
+        staleSourceDate: null,
+        isNew: true,
+      });
+    }
+    setDraftAssetValuations(draftRows);
+
     const allocDraft: Record<string, string> = {};
     for (const al of asset.allocations ?? []) {
       allocDraft[al.assetClassId] = String(al.percentage);
@@ -752,6 +833,22 @@ export function FirePortfolioView({
     setEditingAssetId(null);
   };
 
+  const handleAddDraftAssetValuationRow = () => {
+    setDraftAssetValuations((prev) => [
+      {
+        key: generateId('valrow'),
+        valuationId: null,
+        date: getTodayIsoDate(),
+        amount: '',
+        initialAmount: '',
+        isRecorded: false,
+        staleSourceDate: null,
+        isNew: true,
+      },
+      ...prev,
+    ]);
+  };
+
   const handleAssetFiFilterChange = (nextFi: string) => {
     setDraftAccountFiFilter(nextFi);
     if (nextFi === '__ALL__') return;
@@ -770,9 +867,20 @@ export function FirePortfolioView({
     if (
       !trimmedName ||
       !selectedDraftAccount ||
-      !draftAssetValuationDate ||
       draftAllocationOverLimit ||
       draftGeoAllocationOverLimit
+    ) {
+      return;
+    }
+
+    if (assetModalMode === 'add' && !draftAssetValuationDate) {
+      return;
+    }
+    if (
+      assetModalMode === 'edit' &&
+      draftAssetValuations.some(
+        (r) => r.isNew && r.amount.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)
+      )
     ) {
       return;
     }
@@ -835,35 +943,83 @@ export function FirePortfolioView({
         `Add portfolio asset "${trimmedName}"`
       );
     } else if (assetModalMode === 'edit' && editingAssetId) {
-      onUpdatePortfolio(
-        (prev) =>
-          upsertValuationForDate(
-            {
-              ...prev,
-              assets: prev.assets.map((asset) =>
-                asset.id === editingAssetId
-                  ? {
-                      ...asset,
-                      accountId: selectedDraftAccount.id,
-                      institution: derivedInst,
-                      ownerId: derivedOwnerId,
-                      name: trimmedName,
-                      type: derivedType,
-                      value: safeValue,
-                      ...(allocations.length > 0 ? { allocations } : { allocations: undefined }),
-                      ...(geographyAllocations.length > 0
-                        ? { geographyAllocations }
-                        : { geographyAllocations: undefined }),
-                    }
-                  : asset
-              ),
-            },
-            targetDate,
-            editingAssetId,
-            safeValue
+      onUpdatePortfolio((prev) => {
+        let workingPortfolio: FirePortfolio = {
+          ...prev,
+          assets: prev.assets.map((asset) =>
+            asset.id === editingAssetId
+              ? {
+                  ...asset,
+                  accountId: selectedDraftAccount.id,
+                  institution: derivedInst,
+                  ownerId: derivedOwnerId,
+                  name: trimmedName,
+                  type: derivedType,
+                  ...(allocations.length > 0 ? { allocations } : { allocations: undefined }),
+                  ...(geographyAllocations.length > 0
+                    ? { geographyAllocations }
+                    : { geographyAllocations: undefined }),
+                }
+              : asset
           ),
-        `Update portfolio asset "${trimmedName}"`
-      );
+        };
+
+        const existingRowMap = new Map(
+          draftAssetValuations
+            .filter((r) => !r.isNew && r.valuationId)
+            .map((r) => [r.valuationId as string, r])
+        );
+        if (existingRowMap.size > 0) {
+          workingPortfolio = {
+            ...workingPortfolio,
+            valuations: (workingPortfolio.valuations ?? []).map((v) => {
+              const draftRow = existingRowMap.get(v.id);
+              if (!draftRow) return v;
+              const trimmedAmt = draftRow.amount.trim();
+              if (!draftRow.isRecorded && trimmedAmt === '') {
+                return v;
+              }
+              if (draftRow.isRecorded && trimmedAmt === draftRow.initialAmount) {
+                return v;
+              }
+              const parsed = Number(trimmedAmt);
+              const nextAmount = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+              const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
+              if (!v.assetDates) {
+                for (const existingAssetId of Object.keys(v.values)) {
+                  nextAssetDates[existingAssetId] = v.date;
+                }
+              }
+              nextAssetDates[editingAssetId] = v.date;
+              return {
+                ...v,
+                values: {
+                  ...v.values,
+                  [editingAssetId]: nextAmount,
+                },
+                assetDates: nextAssetDates,
+              };
+            }),
+          };
+        }
+
+        const newRows = draftAssetValuations
+          .filter((r) => r.isNew && /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.amount.trim() !== '')
+          .sort((a, b) => a.date.localeCompare(b.date));
+
+        for (const newRow of newRows) {
+          const parsed = Number(newRow.amount);
+          const nextAmount = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+          workingPortfolio = upsertValuationForDate(
+            workingPortfolio,
+            newRow.date,
+            editingAssetId,
+            nextAmount
+          );
+        }
+
+        return syncPortfolioWithValuations(workingPortfolio);
+      }, `Update portfolio asset "${trimmedName}"`);
     }
 
     closeAssetModal();
@@ -892,12 +1048,18 @@ export function FirePortfolioView({
     setSelectedValuationId(id);
     setValuationPanelMode('view');
     setShowInactiveAssetsInValView(false);
+    setEditingInlineAssetId(null);
+    setInlineAssetAmount('');
+    setEditingInlineNoteValId(null);
+    setInlineNoteDraft('');
   };
 
   const openCaptureValuationInline = () => {
     setDraftValDate(getTodayIsoDate());
     setDraftValNote('');
     setShowInactiveAssetsInValForm(false);
+    setEditingInlineAssetId(null);
+    setEditingInlineNoteValId(null);
     const prefill: Record<string, string> = {};
     for (const asset of portfolio.assets) {
       prefill[asset.id] = String(Math.round(asset.value));
@@ -907,29 +1069,90 @@ export function FirePortfolioView({
     setValuationPanelMode('add');
   };
 
-  const openEditValuationInline = (val: FirePortfolioValuation) => {
-    setSelectedValuationId(val.id);
-    setDraftValDate(val.date);
-    setDraftValNote(val.note ?? '');
-    setShowInactiveAssetsInValForm(false);
-    const prefill: Record<string, string> = {};
-    for (const asset of portfolio.assets) {
-      const amt = Object.prototype.hasOwnProperty.call(val.values, asset.id)
-        ? val.values[asset.id]
-        : 0;
-      prefill[asset.id] = String(Math.round(amt));
-    }
-    setDraftValAmounts(prefill);
-    setValuationPanelMode('edit');
-  };
-
   const cancelValuationEdit = () => {
     setValuationPanelMode('view');
   };
 
+  const startInlineBalanceEdit = (assetId: string, currentVal: number) => {
+    setEditingInlineAssetId(assetId);
+    setInlineAssetAmount(String(Math.round(currentVal)));
+  };
+
+  const cancelInlineBalanceEdit = () => {
+    setEditingInlineAssetId(null);
+    setInlineAssetAmount('');
+  };
+
+  const commitInlineBalanceEdit = (assetId: string) => {
+    if (!selectedValuationRaw) return;
+    const raw = Number(inlineAssetAmount);
+    const nextVal = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+    const targetSnapshotId = selectedValuationRaw.id;
+    const targetSnapshotDate = selectedValuationRaw.date;
+
+    onUpdatePortfolio(
+      (prev) =>
+        syncPortfolioWithValuations({
+          ...prev,
+          valuations: (prev.valuations ?? []).map((v) => {
+            if (v.id !== targetSnapshotId) return v;
+            const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
+            if (!v.assetDates) {
+              for (const existingAssetId of Object.keys(v.values)) {
+                nextAssetDates[existingAssetId] = v.date;
+              }
+            }
+            nextAssetDates[assetId] = v.date;
+            return {
+              ...v,
+              values: {
+                ...v.values,
+                [assetId]: nextVal,
+              },
+              assetDates: nextAssetDates,
+            };
+          }),
+        }),
+      `Update balance on ${targetSnapshotDate}`
+    );
+
+    setEditingInlineAssetId(null);
+    setInlineAssetAmount('');
+  };
+
+  const startInlineNoteEdit = (val: FirePortfolioValuation) => {
+    setEditingInlineNoteValId(val.id);
+    setInlineNoteDraft(val.note ?? '');
+  };
+
+  const cancelInlineNoteEdit = () => {
+    setEditingInlineNoteValId(null);
+    setInlineNoteDraft('');
+  };
+
+  const commitInlineNoteEdit = (valId: string) => {
+    const trimmed = inlineNoteDraft.trim();
+    const targetVal = valuations.find((v) => v.id === valId);
+    onUpdatePortfolio(
+      (prev) => ({
+        ...prev,
+        valuations: (prev.valuations ?? []).map((v) =>
+          v.id === valId
+            ? {
+                ...v,
+                ...(trimmed ? { note: trimmed } : { note: undefined }),
+              }
+            : v
+        ),
+      }),
+      `Update note for ${targetVal?.date ?? 'valuation'}`
+    );
+    setEditingInlineNoteValId(null);
+    setInlineNoteDraft('');
+  };
+
   const valFormAssetsInfo = useMemo(() => {
     const refDate = draftValDate || getTodayIsoDate();
-    const editingValues = editingValuation?.values ?? null;
     const activeAssets: FirePortfolioAsset[] = [];
     let hiddenCount = 0;
     for (const asset of valuationSortedAssets) {
@@ -937,12 +1160,7 @@ export function FirePortfolioView({
       const isActive = linkedAcct
         ? isAccountActiveOnDate(linkedAcct, refDate, institutionActiveRanges)
         : true;
-      const hasExistingValue = Boolean(
-        editingValues &&
-          Object.prototype.hasOwnProperty.call(editingValues, asset.id) &&
-          (editingValues[asset.id] ?? 0) > 0
-      );
-      if (isActive || hasExistingValue) {
+      if (isActive) {
         activeAssets.push(asset);
       } else {
         hiddenCount += 1;
@@ -957,7 +1175,6 @@ export function FirePortfolioView({
   }, [
     accountById,
     draftValDate,
-    editingValuation,
     institutionActiveRanges,
     showInactiveAssetsInValForm,
     valuationSortedAssets,
@@ -1011,6 +1228,8 @@ export function FirePortfolioView({
       diffPct: number | null;
       sharePct: number;
       inactiveHint: string | null;
+      isNotCurrent: boolean;
+      staleLabel: string | null;
     }
 
     interface ValAccountGroup {
@@ -1025,6 +1244,7 @@ export function FirePortfolioView({
       diffPct: number | null;
       sharePct: number;
       inactiveHint: string | null;
+      staleCount: number;
       assets: ValAssetRow[];
     }
 
@@ -1062,6 +1282,45 @@ export function FirePortfolioView({
             }`
           : null;
 
+      let isNotCurrent = false;
+      let staleLabel: string | null = null;
+      if (selectedValuationRaw) {
+        const hasEntry = Object.prototype.hasOwnProperty.call(
+          selectedValuationRaw.values,
+          asset.id
+        );
+        if (!hasEntry && !inactiveHint) {
+          isNotCurrent = true;
+          staleLabel = 'Not recorded';
+        } else if (hasEntry) {
+          const explicitDate = selectedValuationRaw.assetDates?.[asset.id];
+          if (explicitDate) {
+            if (explicitDate !== selectedValuationPoint.date && (val > 0 || !inactiveHint)) {
+              isNotCurrent = true;
+              staleLabel = `From ${explicitDate}`;
+            }
+          } else if (
+            prevValuationPoint !== null &&
+            val > 0 &&
+            prevVal !== null &&
+            Math.abs(val - prevVal) < 0.5
+          ) {
+            let earliestDate = prevValuationPoint.date;
+            for (let i = selectedValuationIndex - 1; i >= 0; i -= 1) {
+              const pt = fullTimeline[i];
+              const ptVal = Math.max(0, pt.assetValues[asset.id] ?? 0);
+              if (Math.abs(ptVal - val) < 0.5) {
+                earliestDate = pt.date;
+              } else {
+                break;
+              }
+            }
+            isNotCurrent = true;
+            staleLabel = `From ${earliestDate}`;
+          }
+        }
+      }
+
       const institution = (
         linkedAcct?.institution ||
         asset.institution ||
@@ -1093,6 +1352,7 @@ export function FirePortfolioView({
           diffPct: null,
           sharePct: 0,
           inactiveHint,
+          staleCount: 0,
           assets: [],
         };
         groupMap.set(key, group);
@@ -1102,6 +1362,9 @@ export function FirePortfolioView({
       if (group.prevTotal !== null && prevVal !== null) {
         group.prevTotal += prevVal;
       }
+      if (isNotCurrent) {
+        group.staleCount += 1;
+      }
       group.assets.push({
         asset,
         val,
@@ -1110,6 +1373,8 @@ export function FirePortfolioView({
         diffPct,
         sharePct,
         inactiveHint,
+        isNotCurrent,
+        staleLabel,
       });
     }
 
@@ -1137,10 +1402,13 @@ export function FirePortfolioView({
       );
   }, [
     accountById,
+    fullTimeline,
     institutionActiveRanges,
     people,
     prevValuationPoint,
+    selectedValuationIndex,
     selectedValuationPoint,
+    selectedValuationRaw,
     valViewAssetsInfo.assetsToShow,
   ]);
 
@@ -1155,6 +1423,7 @@ export function FirePortfolioView({
       diff: number | null;
       diffPct: number | null;
       sharePct: number;
+      staleCount: number;
       accounts: AccountGroup[];
     }
 
@@ -1169,6 +1438,7 @@ export function FirePortfolioView({
           diff: null,
           diffPct: null,
           sharePct: 0,
+          staleCount: 0,
           accounts: [],
         };
         fiMap.set(acct.institution, fi);
@@ -1177,6 +1447,7 @@ export function FirePortfolioView({
       if (fi.prevTotal !== null && acct.prevTotal !== null) {
         fi.prevTotal += acct.prevTotal;
       }
+      fi.staleCount += acct.staleCount;
       fi.accounts.push(acct);
     }
 
@@ -1196,6 +1467,11 @@ export function FirePortfolioView({
         a.institution.localeCompare(b.institution, undefined, { sensitivity: 'base' })
       );
   }, [prevValuationPoint, selectedValuationPoint, valViewAccountGroups]);
+
+  const valViewStaleCount = useMemo(
+    () => valViewFiGroups.reduce((sum, fi) => sum + fi.staleCount, 0),
+    [valViewFiGroups]
+  );
 
   const areAllValAccountsExpanded =
     valViewAccountGroups.length > 0 &&
@@ -1230,64 +1506,69 @@ export function FirePortfolioView({
     }
   };
 
+  const handleToggleAllValAccountsForFi = (fiGroup: (typeof valViewFiGroups)[number]) => {
+    const isFiCollapsed = collapsedValFis.has(fiGroup.institution);
+    const areAllFiExpanded =
+      !isFiCollapsed &&
+      fiGroup.accounts.length > 0 &&
+      fiGroup.accounts.every((g) => expandedValAccounts.has(g.key));
+
+    if (areAllFiExpanded) {
+      setExpandedValAccounts((prev) => {
+        const next = new Set(prev);
+        for (const g of fiGroup.accounts) {
+          next.delete(g.key);
+        }
+        return next;
+      });
+    } else {
+      setCollapsedValFis((prev) => {
+        const next = new Set(prev);
+        next.delete(fiGroup.institution);
+        return next;
+      });
+      setExpandedValAccounts((prev) => {
+        const next = new Set(prev);
+        for (const g of fiGroup.accounts) {
+          next.add(g.key);
+        }
+        return next;
+      });
+    }
+  };
+
   const handleSaveValuationForm = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftValDate || !/^\d{4}-\d{2}-\d{2}$/.test(draftValDate)) return;
 
     const shownIds = new Set(valFormAssetsInfo.assetsToShow.map((a) => a.id));
     const values: Record<string, number> = {};
+    const assetDates: Record<string, string> = {};
     for (const asset of portfolio.assets) {
       if (shownIds.has(asset.id)) {
         const raw = Number(draftValAmounts[asset.id]);
         values[asset.id] = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
-      } else if (
-        valuationPanelMode === 'edit' &&
-        editingValuation &&
-        Object.prototype.hasOwnProperty.call(editingValuation.values, asset.id)
-      ) {
-        values[asset.id] = editingValuation.values[asset.id];
+        assetDates[asset.id] = draftValDate;
       }
     }
 
     const trimmedNote = draftValNote.trim();
-
-    if (valuationPanelMode === 'add') {
-      const newVal: FirePortfolioValuation = {
-        id: generateId('val'),
-        date: draftValDate,
-        values,
-        ...(trimmedNote ? { note: trimmedNote } : {}),
-      };
-      onUpdatePortfolio(
-        (prev) =>
-          syncPortfolioWithValuations({
-            ...prev,
-            valuations: [...(prev.valuations ?? []), newVal],
-          }),
-        `Capture valuation for ${draftValDate}`
-      );
-      setSelectedValuationId(newVal.id);
-    } else if (valuationPanelMode === 'edit' && editingValuationId) {
-      onUpdatePortfolio(
-        (prev) =>
-          syncPortfolioWithValuations({
-            ...prev,
-            valuations: (prev.valuations ?? []).map((v) =>
-              v.id === editingValuationId
-                ? {
-                    ...v,
-                    date: draftValDate,
-                    values,
-                    ...(trimmedNote ? { note: trimmedNote } : { note: undefined }),
-                  }
-                : v
-            ),
-          }),
-        `Update valuation for ${draftValDate}`
-      );
-      setSelectedValuationId(editingValuationId);
-    }
-
+    const newVal: FirePortfolioValuation = {
+      id: generateId('val'),
+      date: draftValDate,
+      values,
+      ...(Object.keys(assetDates).length > 0 ? { assetDates } : {}),
+      ...(trimmedNote ? { note: trimmedNote } : {}),
+    };
+    onUpdatePortfolio(
+      (prev) =>
+        syncPortfolioWithValuations({
+          ...prev,
+          valuations: [...(prev.valuations ?? []), newVal],
+        }),
+      `Capture valuation for ${draftValDate}`
+    );
+    setSelectedValuationId(newVal.id);
     setValuationPanelMode('view');
   };
 
@@ -1304,6 +1585,8 @@ export function FirePortfolioView({
     if (selectedValuationId === id) {
       setSelectedValuationId(null);
     }
+    setEditingInlineAssetId(null);
+    setEditingInlineNoteValId(null);
     setValuationPanelMode('view');
   };
 
@@ -1841,7 +2124,7 @@ export function FirePortfolioView({
                             </th>
                             <th
                               rowSpan={splitDisplayMode === 'both' ? 2 : 1}
-                              className="px-3 py-1.5 text-right align-middle whitespace-nowrap border-r border-slate-200 dark:border-slate-800 min-w-[96px]"
+                              className="bg-blue-100/75 dark:bg-blue-950/55 px-3 py-1.5 text-right align-middle whitespace-nowrap text-blue-950 dark:text-blue-100 border-r border-blue-200 dark:border-blue-800/80 min-w-[96px]"
                             >
                               Balance
                             </th>
@@ -2028,7 +2311,7 @@ export function FirePortfolioView({
                                         )}
                                       </div>
                                     </td>
-                                    <td className="px-3 py-1 text-right whitespace-nowrap text-slate-900 dark:text-slate-50 border-r border-slate-200 dark:border-slate-800">
+                                    <td className="bg-blue-100/55 dark:bg-blue-950/45 px-3 py-1 text-right whitespace-nowrap font-semibold text-slate-950 dark:text-white border-r border-blue-200/90 dark:border-blue-800/70">
                                       {fiGroup.total > 0 ? fmtNum(fiGroup.total) : '—'}
                                     </td>
                                     {tableColumns.map((col) => {
@@ -2103,7 +2386,7 @@ export function FirePortfolioView({
                                                 )}
                                               </div>
                                             </td>
-                                            <td className="px-3 py-1 text-right whitespace-nowrap font-medium text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
+                                            <td className="bg-blue-50/75 dark:bg-blue-950/35 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70">
                                               {sub.total > 0 ? fmtNum(sub.total) : '—'}
                                             </td>
                                             {tableColumns.map((col) => {
@@ -2148,7 +2431,7 @@ export function FirePortfolioView({
                                                   </span>
                                                 </td>
 
-                                                <td className="px-3 py-1 text-right whitespace-nowrap text-slate-800 dark:text-slate-200 border-r border-slate-200 dark:border-slate-800">
+                                                <td className="bg-blue-50/55 dark:bg-blue-950/25 group-hover:bg-blue-100/60 dark:group-hover:bg-blue-950/45 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70 transition-colors">
                                                   {row.value > 0 ? fmtNum(row.value) : '—'}
                                                 </td>
 
@@ -2192,15 +2475,15 @@ export function FirePortfolioView({
                         </tbody>
 
                         <tfoot>
-                          <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-mono tabular-nums font-semibold">
-                            <td className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans text-slate-900 dark:text-slate-100">
+                          <tr className="bg-blue-50/80 dark:bg-blue-950/40 border-t-2 border-blue-200 dark:border-blue-800/80 font-mono tabular-nums font-semibold">
+                            <td className="sticky left-0 z-10 bg-[#EFF6FF] dark:bg-[#132030] px-3 py-2 text-left whitespace-nowrap border-r border-blue-200 dark:border-blue-800/80 font-sans font-bold text-slate-950 dark:text-white">
                               <span>Total ({selectedAnnualPoint.year})</span>
                               <span className="ml-1.5 text-[10px] font-normal text-slate-500 dark:text-slate-400">
                                 {selectedAnnualPoint.date}
                               </span>
                             </td>
 
-                            <td className="px-3 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-50 border-r border-slate-200 dark:border-slate-800">
+                            <td className="bg-blue-100/90 dark:bg-blue-900/50 px-3 py-2 text-right whitespace-nowrap font-bold text-blue-950 dark:text-white border-r border-blue-200 dark:border-blue-800/80">
                               {fmtNum(selectedAnnualPoint.totalBalance)}
                             </td>
 
@@ -2215,7 +2498,7 @@ export function FirePortfolioView({
                               if (splitDisplayMode === 'both') {
                                 return (
                                   <React.Fragment key={`total-${col.id}`}>
-                                    <td className="pl-2.5 pr-1.5 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-100 border-l border-slate-200/70 dark:border-slate-800/80">
+                                    <td className="pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50">
                                       {isZero ? (
                                         <span className="text-slate-400 dark:text-slate-500 font-normal">
                                           —
@@ -2224,7 +2507,7 @@ export function FirePortfolioView({
                                         fmtNum(entry.amount)
                                       )}
                                     </td>
-                                    <td className="pl-1.5 pr-2.5 py-1.5 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                    <td className="pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300">
                                       {isZero ? '' : `${entry.pct.toFixed(1)}%`}
                                     </td>
                                   </React.Fragment>
@@ -2233,7 +2516,7 @@ export function FirePortfolioView({
                               return (
                                 <td
                                   key={`total-${col.id}`}
-                                  className="px-3 py-1.5 text-right whitespace-nowrap text-slate-900 dark:text-slate-100 border-l border-slate-200/70 dark:border-slate-800/80"
+                                  className="px-3 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50"
                                 >
                                   {isZero ? (
                                     <span className="text-slate-400 dark:text-slate-500 font-normal">
@@ -2259,17 +2542,17 @@ export function FirePortfolioView({
                                 if (splitDisplayMode === 'both') {
                                   return (
                                     <>
-                                      <td className="pl-2.5 pr-1.5 py-1.5 text-right whitespace-nowrap text-slate-600 dark:text-slate-300 border-l border-slate-200/70 dark:border-slate-800/80">
+                                      <td className="pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50">
                                         {remAmt <= 0.5 ? '—' : fmtNum(remAmt)}
                                       </td>
-                                      <td className="pl-1.5 pr-2.5 py-1.5 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                      <td className="pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300">
                                         {remAmt <= 0.5 ? '' : `${remPct.toFixed(1)}%`}
                                       </td>
                                     </>
                                   );
                                 }
                                 return (
-                                  <td className="px-3 py-1.5 text-right whitespace-nowrap text-slate-600 dark:text-slate-300 border-l border-slate-200/70 dark:border-slate-800/80">
+                                  <td className="px-3 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50">
                                     {remAmt <= 0.5 ? (
                                       '—'
                                     ) : splitDisplayMode === 'pct' ? (
@@ -2594,26 +2877,22 @@ export function FirePortfolioView({
                 </div>
               </aside>
 
-              {/* Main Full Snapshot Detail / Inline Editor Pane */}
+              {/* Main Full Snapshot Detail / Capture Valuation Pane */}
               <section
                 role="tabpanel"
                 aria-label={
                   valuationPanelMode === 'add'
                     ? 'New portfolio valuation'
-                    : valuationPanelMode === 'edit'
-                    ? `Edit valuation ${selectedValuationPoint?.date ?? ''}`
                     : `Valuation snapshot ${selectedValuationPoint?.date ?? ''}`
                 }
                 className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs"
               >
-                {valuationPanelMode === 'add' || valuationPanelMode === 'edit' ? (
+                {valuationPanelMode === 'add' ? (
                   <form onSubmit={handleSaveValuationForm}>
                     <div className="px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <h3 className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-100 truncate">
-                          {valuationPanelMode === 'add'
-                            ? 'New Valuation'
-                            : `Edit · ${editingValuation?.date ?? ''}`}
+                          New Valuation
                         </h3>
                         <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                           Enter each account balance as of the selected date (whole {currency}).
@@ -2852,36 +3131,21 @@ export function FirePortfolioView({
                         </table>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
-                        <div>
-                          {valuationPanelMode === 'edit' && editingValuation && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteValuation(editingValuation.id)}
-                              className="min-h-[32px] sm:min-h-[36px] px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span className="sm:hidden">Delete</span>
-                              <span className="hidden sm:inline">Delete Snapshot</span>
-                            </button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-1.5 sm:gap-2">
-                          <button
-                            type="button"
-                            onClick={cancelValuationEdit}
-                            className="min-h-[32px] sm:min-h-[36px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="submit"
-                            disabled={!draftValDate}
-                            className="min-h-[32px] sm:min-h-[36px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
-                          >
-                            {valuationPanelMode === 'add' ? 'Save Valuation' : 'Save Changes'}
-                          </button>
-                        </div>
+                      <div className="flex items-center justify-end gap-1.5 sm:gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={cancelValuationEdit}
+                          className="min-h-[32px] sm:min-h-[36px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={!draftValDate}
+                          className="min-h-[32px] sm:min-h-[36px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-40 cursor-pointer"
+                        >
+                          Save Valuation
+                        </button>
                       </div>
                     </div>
                   </form>
@@ -2921,7 +3185,7 @@ export function FirePortfolioView({
                           </button>
                         </div>
 
-                        <div className="min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-x-1.5 sm:gap-x-2 min-w-0">
                             <Calendar className="hidden sm:block w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                             <h3 className="font-mono tabular-nums font-bold text-xs sm:text-base text-slate-900 dark:text-slate-50 truncate">
@@ -2936,29 +3200,83 @@ export function FirePortfolioView({
                               ({selectedValuationIndex + 1} of {fullTimeline.length})
                             </span>
                           </div>
-                          {selectedValuationPoint.note && (
-                            <p className="text-[10.5px] sm:text-xs text-slate-500 dark:text-slate-400 truncate leading-tight">
-                              {selectedValuationPoint.note}
-                            </p>
+                          {editingInlineNoteValId === selectedValuationRaw.id ? (
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                commitInlineNoteEdit(selectedValuationRaw.id);
+                              }}
+                              className="mt-1 flex items-center gap-1 max-w-sm"
+                            >
+                              <input
+                                type="text"
+                                autoFocus
+                                value={inlineNoteDraft}
+                                onChange={(e) => setInlineNoteDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    cancelInlineNoteEdit();
+                                  }
+                                }}
+                                placeholder="Snapshot note (e.g., Year-end)"
+                                aria-label="Snapshot note"
+                                className="min-w-0 flex-1 min-h-[26px] bg-white dark:bg-[#1B2329] border border-blue-500 rounded-md px-2 py-0.5 text-[11px] sm:text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                              />
+                              <button
+                                type="submit"
+                                aria-label="Save snapshot note"
+                                className="w-6 h-6 rounded-md bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={cancelInlineNoteEdit}
+                                aria-label="Cancel snapshot note edit"
+                                className="w-6 h-6 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </form>
+                          ) : (
+                            <div className="mt-0.5 flex items-center gap-1 min-w-0">
+                              {selectedValuationPoint.note ? (
+                                <>
+                                  <p className="text-[10.5px] sm:text-xs text-slate-500 dark:text-slate-400 truncate leading-tight">
+                                    {selectedValuationPoint.note}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() => startInlineNoteEdit(selectedValuationRaw)}
+                                    aria-label="Edit snapshot note"
+                                    title="Edit note"
+                                    className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                  >
+                                    <Pencil className="w-3 h-3" />
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => startInlineNoteEdit(selectedValuationRaw)}
+                                  className="inline-flex items-center gap-1 text-[10.5px] sm:text-[11px] text-slate-400 dark:text-slate-500 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer transition-colors"
+                                >
+                                  <Pencil className="w-2.5 h-2.5 shrink-0" />
+                                  <span>Add note</span>
+                                </button>
+                              )}
+                            </div>
                           )}
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => openEditValuationInline(selectedValuationRaw)}
-                          className="min-h-[28px] sm:min-h-[32px] px-2 sm:px-3 py-0.5 sm:py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] sm:text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 sm:gap-1.5 cursor-pointer"
-                        >
-                          <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
-                          <span>
-                            Edit<span className="hidden sm:inline"> Snapshot</span>
-                          </span>
-                        </button>
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => handleDeleteValuation(selectedValuationRaw.id)}
                           aria-label={`Delete valuation ${selectedValuationPoint.date}`}
+                          title="Delete snapshot"
                           className="min-w-[28px] min-h-[28px] sm:min-w-[32px] sm:min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -3049,6 +3367,23 @@ export function FirePortfolioView({
                       </div>
                     )}
 
+                    {valViewStaleCount > 0 && (
+                      <div className="px-2.5 py-1.5 sm:px-4 bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 text-[10.5px] sm:text-[11px] text-slate-600 dark:text-slate-300">
+                        <Clock className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                        <span>
+                          <span className="font-semibold text-amber-700 dark:text-amber-300">
+                            {valViewStaleCount}{' '}
+                            {valViewStaleCount === 1 ? 'asset balance' : 'asset balances'}
+                          </span>{' '}
+                          shown in amber {valViewStaleCount === 1 ? 'is' : 'are'} not current for{' '}
+                          <span className="font-mono tabular-nums font-medium">
+                            {selectedValuationPoint.date}
+                          </span>
+                          .
+                        </span>
+                      </div>
+                    )}
+
                     {/* Full Snapshot FI -> Account -> Asset Drilldown Table */}
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs border-collapse">
@@ -3087,6 +3422,10 @@ export function FirePortfolioView({
                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
                           {valViewFiGroups.map((fiGroup) => {
                             const isFiCollapsed = collapsedValFis.has(fiGroup.institution);
+                            const areAllFiAccountsExpanded =
+                              !isFiCollapsed &&
+                              fiGroup.accounts.length > 0 &&
+                              fiGroup.accounts.every((g) => expandedValAccounts.has(g.key));
                             return (
                               <React.Fragment key={fiGroup.institution}>
                                 {/* Financial Institution Group Row */}
@@ -3122,14 +3461,37 @@ export function FirePortfolioView({
                                         {fiGroup.accounts.length}{' '}
                                         {fiGroup.accounts.length === 1 ? 'acct' : 'accts'}
                                       </span>
+                                      {fiGroup.accounts.length > 0 && (
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleToggleAllValAccountsForFi(fiGroup);
+                                          }}
+                                          className="ml-1 text-[10px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                                        >
+                                          {areAllFiAccountsExpanded ? 'Collapse all' : 'Expand all'}
+                                        </button>
+                                      )}
                                     </div>
                                   </td>
                                   <td className="px-3 py-2 hidden sm:table-cell" />
                                   <td className="px-3 py-2 hidden md:table-cell" />
                                   <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                    <div className="font-bold text-slate-900 dark:text-slate-50 leading-tight">
+                                    <div
+                                      className={`font-bold leading-tight ${
+                                        fiGroup.staleCount > 0
+                                          ? 'text-amber-700 dark:text-amber-300'
+                                          : 'text-slate-900 dark:text-slate-50'
+                                      }`}
+                                    >
                                       {fiGroup.total > 0 ? fmtNum(fiGroup.total) : '—'}
                                     </div>
+                                    {fiGroup.staleCount > 0 && (
+                                      <div className="text-[9.5px] sm:text-[10px] font-medium font-sans text-amber-600 dark:text-amber-400 leading-tight">
+                                        {fiGroup.staleCount} not current
+                                      </div>
+                                    )}
                                     {fiGroup.total > 0 && (
                                       <div className="sm:hidden text-[10px] font-normal text-slate-500 dark:text-slate-400 leading-tight">
                                         {fiGroup.sharePct.toFixed(1)}%
@@ -3234,9 +3596,20 @@ export function FirePortfolioView({
                                             {group.ownerLabel}
                                           </td>
                                           <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
-                                            <div className="font-semibold text-slate-900 dark:text-slate-50 leading-tight">
+                                            <div
+                                              className={`font-semibold leading-tight ${
+                                                group.staleCount > 0
+                                                  ? 'text-amber-700 dark:text-amber-300'
+                                                  : 'text-slate-900 dark:text-slate-50'
+                                              }`}
+                                            >
                                               {group.total > 0 ? fmtNum(group.total) : '—'}
                                             </div>
+                                            {group.staleCount > 0 && (
+                                              <div className="text-[9.5px] sm:text-[10px] font-medium font-sans text-amber-600 dark:text-amber-400 leading-tight">
+                                                {group.staleCount} not current
+                                              </div>
+                                            )}
                                             {group.total > 0 && (
                                               <div className="sm:hidden text-[10px] text-slate-400 dark:text-slate-500 leading-tight">
                                                 {group.sharePct.toFixed(1)}%
@@ -3304,13 +3677,78 @@ export function FirePortfolioView({
                                                 —
                                               </td>
                                               <td className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                                                <div className="font-medium text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 leading-tight">
-                                                  {row.val > 0 ? fmtNum(row.val) : '—'}
-                                                </div>
-                                                {row.val > 0 && (
-                                                  <div className="sm:hidden text-[9.5px] text-slate-400 dark:text-slate-500 leading-tight">
-                                                    {row.sharePct.toFixed(1)}%
+                                                {editingInlineAssetId === row.asset.id ? (
+                                                  <div className="inline-flex items-center justify-end gap-1">
+                                                    <input
+                                                      type="number"
+                                                      min={0}
+                                                      step="1"
+                                                      autoFocus
+                                                      onFocus={(e) => e.currentTarget.select()}
+                                                      aria-label={`Edit balance for ${row.asset.name}`}
+                                                      value={inlineAssetAmount}
+                                                      onChange={(e) => setInlineAssetAmount(e.target.value)}
+                                                      onKeyDown={(e) => {
+                                                        if (e.key === 'Enter') {
+                                                          e.preventDefault();
+                                                          commitInlineBalanceEdit(row.asset.id);
+                                                        } else if (e.key === 'Escape') {
+                                                          e.preventDefault();
+                                                          cancelInlineBalanceEdit();
+                                                        }
+                                                      }}
+                                                      className="w-20 sm:w-28 min-h-[26px] bg-white dark:bg-[#1B2329] border border-blue-500 rounded-md px-1.5 py-0.5 text-[11.5px] sm:text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                                    />
+                                                    <button
+                                                      type="button"
+                                                      onClick={() => commitInlineBalanceEdit(row.asset.id)}
+                                                      aria-label={`Save balance for ${row.asset.name}`}
+                                                      className="w-6 h-6 rounded-md bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center shrink-0 cursor-pointer"
+                                                    >
+                                                      <Check className="w-3 h-3" />
+                                                    </button>
+                                                    <button
+                                                      type="button"
+                                                      onClick={cancelInlineBalanceEdit}
+                                                      aria-label={`Cancel editing balance for ${row.asset.name}`}
+                                                      className="w-6 h-6 rounded-md border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center shrink-0 cursor-pointer"
+                                                    >
+                                                      <X className="w-3 h-3" />
+                                                    </button>
                                                   </div>
+                                                ) : (
+                                                  <>
+                                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                                      <span
+                                                        className={`font-medium text-[11.5px] sm:text-xs leading-tight ${
+                                                          row.isNotCurrent
+                                                            ? 'text-amber-700 dark:text-amber-300'
+                                                            : 'text-slate-700 dark:text-slate-200'
+                                                        }`}
+                                                      >
+                                                        {row.val > 0 ? fmtNum(row.val) : '—'}
+                                                      </span>
+                                                      <button
+                                                        type="button"
+                                                        onClick={() => startInlineBalanceEdit(row.asset.id, row.val)}
+                                                        aria-label={`Edit balance for ${row.asset.name}`}
+                                                        title="Edit balance"
+                                                        className="text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 p-0.5 rounded transition-colors cursor-pointer shrink-0"
+                                                      >
+                                                        <Pencil className="w-3 h-3" />
+                                                      </button>
+                                                    </div>
+                                                    {row.isNotCurrent && row.staleLabel && (
+                                                      <div className="text-[9.5px] font-medium text-amber-600 dark:text-amber-400 leading-tight">
+                                                        {row.staleLabel}
+                                                      </div>
+                                                    )}
+                                                    {row.val > 0 && (
+                                                      <div className="sm:hidden text-[9.5px] text-slate-400 dark:text-slate-500 leading-tight">
+                                                        {row.sharePct.toFixed(1)}%
+                                                      </div>
+                                                    )}
+                                                  </>
                                                 )}
                                               </td>
                                               <td className="px-3 py-1.5 text-right font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
@@ -3414,7 +3852,7 @@ export function FirePortfolioView({
       {/* ================= ADD / EDIT ASSET MODAL ================= */}
       {assetModalMode && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-2 sm:p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="portfolio-asset-modal-title"
@@ -3422,17 +3860,17 @@ export function FirePortfolioView({
             if (e.target === e.currentTarget) closeAssetModal();
           }}
         >
-          <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+          <div className="w-full max-w-lg max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl sm:rounded-2xl shadow-xl overflow-hidden">
+            <div className="px-3.5 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
               <div className="min-w-0">
                 <h2
                   id="portfolio-asset-modal-title"
-                  className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                  className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate"
                 >
                   {assetModalMode === 'add' ? 'Add Financial Asset' : 'Edit Financial Asset'}
                 </h2>
                 {assetModalMode === 'edit' && editingAsset && (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                  <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
                     {editingAsset.institution} · {getPortfolioAssetTypeLabel(editingAsset.type)} ·{' '}
                     {fmt(editingAsset.value)}
                   </p>
@@ -3442,7 +3880,7 @@ export function FirePortfolioView({
                 type="button"
                 onClick={closeAssetModal}
                 aria-label="Close modal"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3452,7 +3890,7 @@ export function FirePortfolioView({
               onSubmit={handleSaveAssetModal}
               className="flex-1 min-h-0 flex flex-col overflow-hidden"
             >
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-3 sm:p-4 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5 sm:space-y-3">
               {sortedAccounts.length === 0 ? (
                 <div className="rounded-xl border border-amber-200 dark:border-amber-900 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
                   <span>Create an account first so this asset can inherit its institution, owner, and type.</span>
@@ -3471,10 +3909,10 @@ export function FirePortfolioView({
                 <>
                   {/* Financial Institution Filter Dropdown */}
                   <div>
-                    <div className="flex items-center justify-between mb-1">
+                    <div className="flex items-center justify-between mb-0.5 sm:mb-1">
                       <label
                         htmlFor="asset-modal-fi-filter"
-                        className="text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                        className="text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400"
                       >
                         Financial Institution
                       </label>
@@ -3482,7 +3920,7 @@ export function FirePortfolioView({
                         <button
                           type="button"
                           onClick={() => setShowInactiveAccountsInModal((prev) => !prev)}
-                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                          className="text-[10.5px] sm:text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
                         >
                           {showInactiveAccountsInModal
                             ? `Hide inactive (${hiddenInactiveAccountsCount})`
@@ -3495,7 +3933,7 @@ export function FirePortfolioView({
                       aria-label="Filter accounts by financial institution"
                       value={draftAccountFiFilter}
                       onChange={(e) => handleAssetFiFilterChange(e.target.value)}
-                      className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                     >
                       <option value="__ALL__">
                         All institutions ({availableAccountsForModal.length})
@@ -3510,7 +3948,7 @@ export function FirePortfolioView({
 
                   {/* Account Mini-Card Dropdown */}
                   <div ref={accountPickerRef} className="relative">
-                    <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
                       Account
                     </label>
                     <button
@@ -3519,20 +3957,20 @@ export function FirePortfolioView({
                       aria-expanded={isAccountPickerOpen}
                       aria-label="Select account"
                       onClick={() => setIsAccountPickerOpen((prev) => !prev)}
-                      className={`w-full text-left rounded-xl border px-3 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer bg-white dark:bg-[#1B2329] ${
+                      className={`w-full text-left rounded-lg sm:rounded-xl border px-2.5 py-1.5 sm:px-3 sm:py-2 flex items-center justify-between gap-2 transition-colors cursor-pointer bg-white dark:bg-[#1B2329] ${
                         isAccountPickerOpen
                           ? 'border-blue-500 ring-2 ring-blue-600/20'
                           : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
                       }`}
                     >
                       {selectedDraftAccount ? (
-                        <div className="min-w-0 flex items-center gap-2.5">
+                        <div className="min-w-0 flex items-center gap-2">
                           {renderAssetTypeIcon(mapAccountToPortfolioAssetType(selectedDraftAccount))}
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-x-1.5 text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-tight">
                               <span className="truncate">{selectedDraftAccount.name}</span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
+                            <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                               <span>{selectedDraftAccount.institution}</span>
                               <span aria-hidden="true">·</span>
                               <span>{getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}</span>
@@ -3563,7 +4001,7 @@ export function FirePortfolioView({
                           </div>
                         </div>
                       ) : (
-                        <span className="text-sm text-slate-400 dark:text-slate-500">
+                        <span className="text-xs sm:text-sm text-slate-400 dark:text-slate-500">
                           Select an account…
                         </span>
                       )}
@@ -3578,7 +4016,7 @@ export function FirePortfolioView({
                       <div
                         role="listbox"
                         aria-label="Accounts"
-                        className="absolute left-0 right-0 mt-1.5 z-20 max-h-56 overflow-y-auto thin-scrollbar rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#11171B] p-1.5 shadow-xl space-y-1.5"
+                        className="absolute left-0 right-0 mt-1 z-20 max-h-52 overflow-y-auto thin-scrollbar rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#11171B] p-1.5 shadow-xl space-y-1"
                       >
                         {filteredAccountsForModal.length === 0 ? (
                           <div className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -3612,19 +4050,19 @@ export function FirePortfolioView({
                                   setDraftAccountId(acct.id);
                                   setIsAccountPickerOpen(false);
                                 }}
-                                className={`w-full text-left rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2.5 transition-colors cursor-pointer ${
+                                className={`w-full text-left rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                                   isSelected
                                     ? 'bg-blue-50/90 dark:bg-blue-950/40 border-blue-400 dark:border-blue-600'
                                     : 'bg-white dark:bg-[#161D22] border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-[#1B2329]'
                                 } ${!activeStatus.isActive ? 'opacity-75' : ''}`}
                               >
-                                <div className="min-w-0 flex items-center gap-2.5">
+                                <div className="min-w-0 flex items-center gap-2">
                                   {renderAssetTypeIcon(acctType)}
                                   <div className="min-w-0">
                                     <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate leading-tight">
                                       {acct.name}
                                     </p>
-                                    <div className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
+                                    <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                                       <span>{acct.institution}</span>
                                       <span aria-hidden="true">·</span>
                                       <span>{getOwnerDisplayName(acct.ownerId ?? null, people)}</span>
@@ -3665,7 +4103,7 @@ export function FirePortfolioView({
               )}
 
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
                   Asset Name
                 </label>
                 <input
@@ -3674,50 +4112,161 @@ export function FirePortfolioView({
                   value={draftName}
                   onChange={(e) => setDraftName(e.target.value)}
                   placeholder="e.g., TFSA Equity Index ETFs"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Latest Value ({currency})
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="1"
-                    required
-                    value={draftValue}
-                    onChange={(e) => setDraftValue(e.target.value)}
-                    placeholder="0"
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
-                </div>
+              {assetModalMode === 'add' ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
+                      Latest Value ({currency})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="1"
+                      required
+                      value={draftValue}
+                      onChange={(e) => setDraftValue(e.target.value)}
+                      placeholder="0"
+                      className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                    Valuation Date
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    aria-label="Latest valuation date"
-                    value={draftAssetValuationDate}
-                    onChange={(e) => setDraftAssetValuationDate(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
+                  <div>
+                    <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
+                      Valuation Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      aria-label="Latest valuation date"
+                      value={draftAssetValuationDate}
+                      onChange={(e) => setDraftAssetValuationDate(e.target.value)}
+                      className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Valuations ({draftAssetValuations.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleAddDraftAssetValuationRow}
+                      className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3 h-3 shrink-0" />
+                      <span>Add valuation</span>
+                    </button>
+                  </div>
+
+                  <div className="rounded-lg sm:rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] max-h-40 sm:max-h-48 overflow-y-auto thin-scrollbar divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {draftAssetValuations.map((row) => {
+                      const matchesExisting =
+                        row.isNew &&
+                        draftAssetValuations.some(
+                          (other) => !other.isNew && other.date === row.date
+                        );
+                      return (
+                        <div
+                          key={row.key}
+                          className="px-2.5 py-1.5 flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            {row.isNew ? (
+                              <div className="flex flex-col">
+                                <input
+                                  type="date"
+                                  aria-label="New valuation date"
+                                  value={row.date}
+                                  onChange={(e) => {
+                                    const nextDate = e.target.value;
+                                    setDraftAssetValuations((prev) =>
+                                      prev.map((item) =>
+                                        item.key === row.key ? { ...item, date: nextDate } : item
+                                      )
+                                    );
+                                  }}
+                                  className="max-w-[138px] min-h-[28px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-[11.5px] font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                />
+                                {matchesExisting && (
+                                  <span className="text-[9.5px] text-amber-600 dark:text-amber-400 mt-0.5">
+                                    Updates existing {row.date} snapshot
+                                  </span>
+                                )}
+                              </div>
+                            ) : (
+                              <div>
+                                <div className="text-xs font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 leading-tight">
+                                  {row.date}
+                                </div>
+                                {row.staleSourceDate ? (
+                                  <div className="text-[9.5px] font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
+                                    From {row.staleSourceDate}
+                                  </div>
+                                ) : !row.isRecorded ? (
+                                  <div className="text-[9.5px] text-amber-600 dark:text-amber-400 leading-tight">
+                                    Not recorded
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <div className="relative w-24 sm:w-28">
+                              <input
+                                type="number"
+                                min={0}
+                                step="1"
+                                aria-label={`Balance for ${row.date || 'new valuation'}`}
+                                value={row.amount}
+                                onChange={(e) => {
+                                  const nextAmt = e.target.value;
+                                  setDraftAssetValuations((prev) =>
+                                    prev.map((item) =>
+                                      item.key === row.key ? { ...item, amount: nextAmt } : item
+                                    )
+                                  );
+                                }}
+                                placeholder={row.isRecorded ? '0' : '—'}
+                                className="w-full min-h-[28px] sm:min-h-[30px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-md px-2 py-0.5 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                              />
+                            </div>
+                            {row.isNew && (
+                              <button
+                                type="button"
+                                aria-label="Remove new valuation row"
+                                onClick={() =>
+                                  setDraftAssetValuations((prev) =>
+                                    prev.filter((item) => item.key !== row.key)
+                                  )
+                                }
+                                className="w-6 h-6 rounded-md text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center cursor-pointer"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Standard Asset Class Allocations Editor */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 sm:space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Asset Class Allocations
                   </span>
                   <span
-                    className={`text-[11px] font-mono tabular-nums font-medium ${
+                    className={`text-[10.5px] sm:text-[11px] font-mono tabular-nums font-medium ${
                       draftAllocationOverLimit
                         ? 'text-red-600 dark:text-red-400'
                         : Math.abs(draftAllocationTotal - 100) < 0.01
@@ -3734,47 +4283,43 @@ export function FirePortfolioView({
                 </div>
 
                 {/* Quick Presets */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setDraftAllocations({ equities: '100' })}
-                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    100% Equities
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftAllocations({ equities: '80', bonds: '20' })}
-                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    80/20 Growth
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftAllocations({ equities: '60', bonds: '40' })}
-                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    60/40 Balanced
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftAllocations({ cash: '100' })}
-                    className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-                  >
-                    100% Cash
-                  </button>
+                <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                  {ASSET_CLASS_ALLOCATION_PRESETS.map((preset) => {
+                    const isSelected = activeAllocationPresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => {
+                          const next: Record<string, string> = {};
+                          for (const [k, v] of Object.entries(preset.values)) {
+                            if (v && v > 0) next[k] = String(v);
+                          }
+                          setDraftAllocations(next);
+                        }}
+                        className={`px-2 py-0.5 rounded-md border text-[10.5px] sm:text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          isSelected
+                            ? 'bg-blue-600 text-white border-blue-600 dark:bg-blue-500 dark:border-blue-500'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
                   {draftAllocationTotal > 0 && (
                     <button
                       type="button"
                       onClick={() => setDraftAllocations({})}
-                      className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                      className="ml-auto text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
                     >
                       Clear
                     </button>
                   )}
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1 sm:space-y-1.5">
                   {STANDARD_ASSET_CLASSES.map((ac) => {
                     const currentRaw = draftAllocations[ac.id] ?? '';
                     const currentVal = Number(currentRaw);
@@ -3789,7 +4334,7 @@ export function FirePortfolioView({
                           className="w-2.5 h-2.5 rounded-xs shrink-0"
                           style={{ backgroundColor: ac.color }}
                         />
-                        <span className="text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
+                        <span className="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
                           {ac.name}
                         </span>
                         {remaining > 0 && currentVal !== remaining && (
@@ -3806,7 +4351,7 @@ export function FirePortfolioView({
                             Fill {remaining}%
                           </button>
                         )}
-                        <div className="relative w-24 shrink-0">
+                        <div className="relative w-20 sm:w-24 shrink-0">
                           <input
                             type="number"
                             min={0}
@@ -3821,9 +4366,9 @@ export function FirePortfolioView({
                               }))
                             }
                             placeholder="0"
-                            className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-6 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                            className="w-full min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                           />
-                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                          <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] text-slate-400">
                             %
                           </span>
                         </div>
@@ -3834,14 +4379,14 @@ export function FirePortfolioView({
               </div>
 
               {/* Optional Geography Classification (Collapsible) */}
-              <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              <div className="pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 space-y-1.5 sm:space-y-2">
                 <button
                   type="button"
                   onClick={() => setShowGeoSectionInModal((prev) => !prev)}
                   aria-expanded={showGeoSectionInModal}
                   className="w-full flex items-center justify-between gap-2 text-left cursor-pointer group"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200">
+                  <span className="inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200">
                     {showGeoSectionInModal ? (
                       <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                     ) : (
@@ -3851,7 +4396,7 @@ export function FirePortfolioView({
                     <span>Geography (Optional)</span>
                   </span>
                   <span
-                    className={`text-[11px] font-mono tabular-nums font-medium ${
+                    className={`text-[10.5px] sm:text-[11px] font-mono tabular-nums font-medium ${
                       draftGeoAllocationOverLimit
                         ? 'text-red-600 dark:text-red-400'
                         : Math.abs(draftGeoAllocationTotal - 100) < 0.01
@@ -3868,19 +4413,19 @@ export function FirePortfolioView({
                 </button>
 
                 {showGeoSectionInModal && (
-                  <div className="space-y-2 pt-0.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="space-y-1.5 sm:space-y-2 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
                       <button
                         type="button"
                         onClick={() => setDraftGeoAllocations({ canada: '100' })}
-                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[10.5px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         100% Canada
                       </button>
                       <button
                         type="button"
                         onClick={() => setDraftGeoAllocations({ us: '100' })}
-                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[10.5px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         100% US
                       </button>
@@ -3894,7 +4439,7 @@ export function FirePortfolioView({
                             emerging: '5',
                           })
                         }
-                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+                        className="px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 text-[10.5px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
                       >
                         Global Mix
                       </button>
@@ -3902,14 +4447,14 @@ export function FirePortfolioView({
                         <button
                           type="button"
                           onClick={() => setDraftGeoAllocations({})}
-                          className="ml-auto text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
+                          className="ml-auto text-[10.5px] sm:text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 cursor-pointer"
                         >
                           Clear
                         </button>
                       )}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1 sm:space-y-1.5">
                       {STANDARD_GEOGRAPHIES.map((geo) => {
                         const currentRaw = draftGeoAllocations[geo.id] ?? '';
                         const currentVal = Number(currentRaw);
@@ -3924,7 +4469,7 @@ export function FirePortfolioView({
                               className="w-2.5 h-2.5 rounded-xs shrink-0"
                               style={{ backgroundColor: geo.color }}
                             />
-                            <span className="text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
+                            <span className="text-[11.5px] sm:text-xs text-slate-700 dark:text-slate-200 flex-1 truncate">
                               {geo.name}
                             </span>
                             {remaining > 0 && currentVal !== remaining && (
@@ -3941,7 +4486,7 @@ export function FirePortfolioView({
                                 Fill {remaining}%
                               </button>
                             )}
-                            <div className="relative w-24 shrink-0">
+                            <div className="relative w-20 sm:w-24 shrink-0">
                               <input
                                 type="number"
                                 min={0}
@@ -3956,9 +4501,9 @@ export function FirePortfolioView({
                                   }))
                                 }
                                 placeholder="0"
-                                className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-6 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                className="w-full min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                               />
-                              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[11px] text-slate-400">
+                              <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] text-slate-400">
                                 %
                               </span>
                             </div>
@@ -3972,7 +4517,7 @@ export function FirePortfolioView({
 
               </div>
 
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+              <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
                 <div>
                   {assetModalMode === 'edit' && editingAsset && (
                     <button
@@ -3982,7 +4527,7 @@ export function FirePortfolioView({
                         closeAssetModal();
                         handleDeleteAsset(targetId);
                       }}
-                      className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                      className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5 shrink-0" />
                       <span>Delete</span>
@@ -3994,7 +4539,7 @@ export function FirePortfolioView({
                   <button
                     type="button"
                     onClick={closeAssetModal}
-                    className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                    className="min-h-[32px] sm:min-h-[34px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                   >
                     Cancel
                   </button>
@@ -4003,11 +4548,16 @@ export function FirePortfolioView({
                     disabled={
                       !draftName.trim() ||
                       !selectedDraftAccount ||
-                      !draftAssetValuationDate ||
+                      (assetModalMode === 'add' && !draftAssetValuationDate) ||
+                      (assetModalMode === 'edit' &&
+                        draftAssetValuations.some(
+                          (r) =>
+                            r.isNew && r.amount.trim() !== '' && !/^\d{4}-\d{2}-\d{2}$/.test(r.date)
+                        )) ||
                       draftAllocationOverLimit ||
                       draftGeoAllocationOverLimit
                     }
-                    className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+                    className="min-h-[32px] sm:min-h-[34px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
                   >
                     {assetModalMode === 'add' ? 'Add Asset' : 'Save Asset'}
                   </button>

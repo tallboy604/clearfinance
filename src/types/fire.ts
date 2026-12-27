@@ -90,6 +90,8 @@ export interface FirePortfolioValuation {
   id: string;
   date: string; // YYYY-MM-DD
   values: Record<string, number>; // assetId -> dollar value
+  /** Optional per-asset valuation dates (YYYY-MM-DD) when carried forward vs updated on date */
+  assetDates?: Record<string, string>;
   note?: string;
 }
 

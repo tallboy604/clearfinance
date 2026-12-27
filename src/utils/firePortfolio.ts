@@ -337,16 +337,24 @@ export function upsertLatestValuationFromAssets(
   const latestIdx = sorted.length - 1;
   const latest = sorted[latestIdx];
   const nextValues: Record<string, number> = { ...latest.values };
+  const nextAssetDates: Record<string, string> = { ...(latest.assetDates ?? {}) };
   const targetIds = assetIdsToSync ? new Set(assetIdsToSync) : null;
 
   for (const asset of assets) {
     if (!targetIds || targetIds.has(asset.id)) {
       nextValues[asset.id] = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
+      nextAssetDates[asset.id] = latest.date;
     }
   }
 
   const updatedValuations = sorted.map((v, idx) =>
-    idx === latestIdx ? { ...v, values: nextValues } : v
+    idx === latestIdx
+      ? {
+          ...v,
+          values: nextValues,
+          ...(Object.keys(nextAssetDates).length > 0 ? { assetDates: nextAssetDates } : {}),
+        }
+      : v
   );
 
   return {
@@ -397,29 +405,42 @@ export function upsertValuationForDate(
 
   let nextValuations: FirePortfolioValuation[];
   if (existingIdx >= 0) {
-    nextValuations = sorted.map((v, idx) =>
-      idx === existingIdx
-        ? {
-            ...v,
-            values: {
-              ...v.values,
-              [assetId]: safeVal,
-            },
-          }
-        : v
-    );
+    nextValuations = sorted.map((v, idx) => {
+      if (idx !== existingIdx) return v;
+      const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
+      if (v.assetDates) {
+        nextAssetDates[assetId] = date;
+      } else {
+        for (const existingAssetId of Object.keys(v.values)) {
+          nextAssetDates[existingAssetId] = v.date;
+        }
+        nextAssetDates[assetId] = date;
+      }
+      return {
+        ...v,
+        values: {
+          ...v.values,
+          [assetId]: safeVal,
+        },
+        assetDates: nextAssetDates,
+      };
+    });
   } else {
     // Carry forward prior snapshot balances on or before the target date, or current asset values
     const prior = sorted.filter((v) => v.date < date);
     const seedSource = prior.length > 0 ? prior[prior.length - 1] : null;
     const values: Record<string, number> = {};
+    const assetDates: Record<string, string> = {};
     for (const asset of portfolio.assets) {
       if (asset.id === assetId) {
         values[asset.id] = safeVal;
+        assetDates[asset.id] = date;
       } else if (seedSource && Object.prototype.hasOwnProperty.call(seedSource.values, asset.id)) {
         values[asset.id] = Math.max(0, seedSource.values[asset.id]);
+        assetDates[asset.id] = seedSource.assetDates?.[asset.id] ?? seedSource.date;
       } else {
         values[asset.id] = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
+        assetDates[asset.id] = seedSource?.date ?? portfolio.asOfDate ?? date;
       }
     }
     nextValuations = [
@@ -428,6 +449,7 @@ export function upsertValuationForDate(
         id: generateId('val'),
         date,
         values,
+        assetDates,
       },
     ];
   }

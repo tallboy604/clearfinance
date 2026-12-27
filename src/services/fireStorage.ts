@@ -668,10 +668,19 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
             }
           }
         }
+        const cleanAssetDates: Record<string, string> = {};
+        if (v.assetDates && typeof v.assetDates === 'object') {
+          for (const [assetId, dt] of Object.entries(v.assetDates)) {
+            if (typeof dt === 'string' && /^\d{4}-\d{2}-\d{2}/.test(dt)) {
+              cleanAssetDates[assetId] = dt.slice(0, 10);
+            }
+          }
+        }
         return {
           id: typeof v.id === 'string' && v.id.trim() ? v.id.trim() : generateId('val'),
           date: v.date.slice(0, 10),
           values: cleanValues,
+          ...(Object.keys(cleanAssetDates).length > 0 ? { assetDates: cleanAssetDates } : {}),
           ...(typeof v.note === 'string' && v.note.trim() ? { note: v.note.trim() } : {}),
         };
       })
