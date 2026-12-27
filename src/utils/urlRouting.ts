@@ -72,7 +72,9 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage))?)$/i;
+
+const REDIRECT_ROUTE_PARAM = '__route';
 
 /**
  * Normalizes a path string, removing trailing slashes.
@@ -112,12 +114,62 @@ export function detectBasePathFromPathname(pathname: string): string {
 }
 
 let cachedBasePath: string | null = null;
+let didAttemptRedirectRestore = false;
+
+/**
+ * Restores a deep link forwarded from static 404.html (e.g. GitHub Pages) via `?__route=...`.
+ * Preserves any deployment context path (such as `/clearfinance`) while restoring the intended path and query string.
+ */
+export function restoreRedirectedRoute(): void {
+  if (didAttemptRedirectRestore) return;
+  didAttemptRedirectRestore = true;
+
+  if (typeof window === 'undefined' || !window.location) return;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has(REDIRECT_ROUTE_PARAM)) return;
+
+    const rawRoute = params.get(REDIRECT_ROUTE_PARAM) || '/';
+    params.delete(REDIRECT_ROUTE_PARAM);
+
+    let rootPath = normalizePath(window.location.pathname);
+    if (rootPath.toLowerCase().endsWith('/index.html')) {
+      rootPath = normalizePath(rootPath.slice(0, -'/index.html'.length));
+    }
+    const cleanBase = rootPath === '/' ? '' : normalizeBasePath(rootPath);
+    cachedBasePath = cleanBase;
+
+    const normalizedIntended = rawRoute.startsWith('/') ? rawRoute : `/${rawRoute}`;
+    const qIdx = normalizedIntended.indexOf('?');
+    const routePath =
+      qIdx >= 0
+        ? normalizePath(normalizedIntended.slice(0, qIdx))
+        : normalizePath(normalizedIntended);
+    const routeSearch = qIdx >= 0 ? normalizedIntended.slice(qIdx + 1) : '';
+
+    const mergedParams = new URLSearchParams(routeSearch);
+    params.forEach((value, key) => {
+      if (!mergedParams.has(key)) mergedParams.set(key, value);
+    });
+    const mergedQuery = mergedParams.toString();
+    const targetPath = routePath === '/' ? `${cleanBase || ''}/` : `${cleanBase}${routePath}`;
+    const targetUrl =
+      targetPath + (mergedQuery ? `?${mergedQuery}` : '') + (window.location.hash || '');
+
+    window.history.replaceState(null, '', targetUrl);
+  } catch {
+    // Ignore errors in sandboxed/non-browser environments
+  }
+}
+
+restoreRedirectedRoute();
 
 /**
  * Returns the app's deployment context path (e.g. '/my-repo' on GitHub Pages, or '' at root).
  * Captured once from the initial location before any URL rewriting occurs.
  */
 export function getBasePath(): string {
+  restoreRedirectedRoute();
   if (cachedBasePath !== null) return cachedBasePath;
 
   const configuredBase =
@@ -168,7 +220,24 @@ function getEffectiveLocation(loc: Location = window.location, basePath?: string
   pathname: string;
   searchParams: URLSearchParams;
 } {
+  restoreRedirectedRoute();
   const resolvedBase = basePath !== undefined ? normalizeBasePath(basePath) : getBasePath();
+  const rawSearch = new URLSearchParams(loc.search);
+  const redirectedRoute = rawSearch.get(REDIRECT_ROUTE_PARAM);
+  if (redirectedRoute) {
+    const normalizedIntended = redirectedRoute.startsWith('/')
+      ? redirectedRoute
+      : `/${redirectedRoute}`;
+    const qIdx = normalizedIntended.indexOf('?');
+    return {
+      pathname:
+        qIdx >= 0
+          ? normalizePath(normalizedIntended.slice(0, qIdx))
+          : normalizePath(normalizedIntended),
+      searchParams: new URLSearchParams(qIdx >= 0 ? normalizedIntended.slice(qIdx + 1) : ''),
+    };
+  }
+
   const strippedPathname = stripBasePath(loc.pathname, resolvedBase);
   const hash = loc.hash ? loc.hash.replace(/^#/, '') : '';
 
@@ -184,13 +253,13 @@ function getEffectiveLocation(loc: Location = window.location, basePath?: string
     }
     return {
       pathname: normalizePath(hashNormalized),
-      searchParams: new URLSearchParams(loc.search),
+      searchParams: rawSearch,
     };
   }
 
   return {
     pathname: strippedPathname,
-    searchParams: new URLSearchParams(loc.search),
+    searchParams: rawSearch,
   };
 }
 

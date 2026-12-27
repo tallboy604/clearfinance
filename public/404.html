@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClearFinance</title>
+    <script>
+      // Single Page App redirect for GitHub Pages and static sub-path hosts.
+      // Preserves any deployment context path (e.g. /clearfinance) and forwards
+      // deep routes to index.html via ?__route=... so all relative assets load cleanly.
+      (function () {
+        var l = window.location;
+        var path = l.pathname || '/';
+        var clean = path.replace(/\/+$/, '') || '/';
+        if (clean.toLowerCase().endsWith('/index.html')) {
+          clean = clean.slice(0, -'/index.html'.length) || '/';
+        }
+
+        var appRouteRe =
+          /\/(?:home|suite|fire(?:\/.*)?|report(?:\/.*)?|transactions|tx|settings(?:\/.*)?)$/i;
+
+        var base = '';
+        var appPath = '/';
+        var match = clean.match(appRouteRe);
+
+        if (match && typeof match.index === 'number') {
+          base = clean.slice(0, match.index);
+          appPath = clean.slice(match.index);
+        } else if (/\.github\.io$/i.test(l.hostname)) {
+          var segments = clean.split('/').filter(Boolean);
+          if (segments.length > 0) {
+            base = '/' + segments[0];
+            appPath = segments.length > 1 ? '/' + segments.slice(1).join('/') : '/';
+          }
+        } else {
+          appPath = clean;
+        }
+
+        if (base && base.charAt(0) !== '/') base = '/' + base;
+        base = base.replace(/\/+$/, '');
+        if (appPath.charAt(0) !== '/') appPath = '/' + appPath;
+
+        var intended = appPath + (l.search || '');
+        var rootUrl = (base || '') + '/';
+        if (intended !== '/' || l.search) {
+          rootUrl += '?__route=' + encodeURIComponent(intended);
+        }
+        l.replace(rootUrl + (l.hash || ''));
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>
