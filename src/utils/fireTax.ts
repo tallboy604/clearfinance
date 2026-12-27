@@ -1,6 +1,7 @@
 import { FireAssumptions, FireTaxBaseMode, FireTaxBracket } from '../types/fire';
 
 export const DEFAULT_TAX_BASE_MODE: FireTaxBaseMode = 'higher_of_income_or_expenses';
+export const DEFAULT_TAX_SPLIT_PRIMARY_PCT = 50;
 
 export type CanadianProvinceCode =
   | 'AB'
@@ -455,6 +456,26 @@ export function resolveTaxRateForBase(
   };
 }
 
+export function getTaxSplitPrimaryPct(
+  assumptions: Pick<FireAssumptions, 'taxSplitPrimaryPct'>
+): number {
+  const raw = assumptions.taxSplitPrimaryPct;
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+    return DEFAULT_TAX_SPLIT_PRIMARY_PCT;
+  }
+  return Math.min(100, Math.max(0, Math.round(raw * 10) / 10));
+}
+
+export type TaxCalculationAssumptions = Pick<
+  FireAssumptions,
+  | 'retirementTaxRatePct'
+  | 'taxBaseMode'
+  | 'taxBracketsEnabled'
+  | 'taxBrackets'
+  | 'taxIncomeSplittingEnabled'
+  | 'taxSplitPrimaryPct'
+>;
+
 export interface AnnualTaxCalculation {
   mode: FireTaxBaseMode;
   taxableBaseNominal: number;
@@ -464,13 +485,21 @@ export interface AnnualTaxCalculation {
   taxReal: number;
   isBracketed: boolean;
   matchedBracket: FireTaxBracket | null;
+  incomeSplittingEnabled: boolean;
+  primarySplitPct: number;
+  spouseSplitPct: number;
+  primaryBaseReal: number;
+  spouseBaseReal: number;
+  primaryRatePct: number;
+  spouseRatePct: number;
+  primaryTaxReal: number;
+  spouseTaxReal: number;
+  primaryMatchedBracket: FireTaxBracket | null;
+  spouseMatchedBracket: FireTaxBracket | null;
 }
 
 export function computeAnnualTax(
-  assumptions: Pick<
-    FireAssumptions,
-    'retirementTaxRatePct' | 'taxBaseMode' | 'taxBracketsEnabled' | 'taxBrackets'
-  >,
+  assumptions: TaxCalculationAssumptions,
   incomeNominal: number,
   preTaxExpensesNominal: number,
   inflationFactor = 1
@@ -479,6 +508,47 @@ export function computeAnnualTax(
   const mode = getTaxBaseMode(assumptions);
   const taxableBaseNominal = getTaxBaseAmount(incomeNominal, preTaxExpensesNominal, mode);
   const taxableBaseReal = taxableBaseNominal / safeInf;
+  const primarySplitPct = getTaxSplitPrimaryPct(assumptions);
+  const spouseSplitPct = Math.round((100 - primarySplitPct) * 10) / 10;
+
+  if (assumptions.taxIncomeSplittingEnabled) {
+    const primaryBaseReal = taxableBaseReal * (primarySplitPct / 100);
+    const spouseBaseReal = taxableBaseReal * (spouseSplitPct / 100);
+    const primaryRate = resolveTaxRateForBase(assumptions, primaryBaseReal);
+    const spouseRate = resolveTaxRateForBase(assumptions, spouseBaseReal);
+    const primaryTaxReal = primaryBaseReal * (primaryRate.ratePct / 100);
+    const spouseTaxReal = spouseBaseReal * (spouseRate.ratePct / 100);
+    const taxReal = primaryTaxReal + spouseTaxReal;
+    const taxNominal = taxReal * safeInf;
+    const effectiveRatePct =
+      taxableBaseReal > 0
+        ? (taxReal / taxableBaseReal) * 100
+        : primaryRate.ratePct * (primarySplitPct / 100) +
+          spouseRate.ratePct * (spouseSplitPct / 100);
+
+    return {
+      mode,
+      taxableBaseNominal,
+      taxableBaseReal,
+      effectiveRatePct,
+      taxNominal,
+      taxReal,
+      isBracketed: primaryRate.isBracketed || spouseRate.isBracketed,
+      matchedBracket: primaryRate.matchedBracket,
+      incomeSplittingEnabled: true,
+      primarySplitPct,
+      spouseSplitPct,
+      primaryBaseReal,
+      spouseBaseReal,
+      primaryRatePct: primaryRate.ratePct,
+      spouseRatePct: spouseRate.ratePct,
+      primaryTaxReal,
+      spouseTaxReal,
+      primaryMatchedBracket: primaryRate.matchedBracket,
+      spouseMatchedBracket: spouseRate.matchedBracket,
+    };
+  }
+
   const resolvedRate = resolveTaxRateForBase(assumptions, taxableBaseReal);
   const taxNominal = taxableBaseNominal * (resolvedRate.ratePct / 100);
   const taxReal = taxNominal / safeInf;
@@ -492,6 +562,17 @@ export function computeAnnualTax(
     taxReal,
     isBracketed: resolvedRate.isBracketed,
     matchedBracket: resolvedRate.matchedBracket,
+    incomeSplittingEnabled: false,
+    primarySplitPct,
+    spouseSplitPct,
+    primaryBaseReal: taxableBaseReal,
+    spouseBaseReal: 0,
+    primaryRatePct: resolvedRate.ratePct,
+    spouseRatePct: 0,
+    primaryTaxReal: taxReal,
+    spouseTaxReal: 0,
+    primaryMatchedBracket: resolvedRate.matchedBracket,
+    spouseMatchedBracket: null,
   };
 }
 
@@ -504,6 +585,8 @@ export function computeRetirementNeedToday(
     | 'taxBaseMode'
     | 'taxBracketsEnabled'
     | 'taxBrackets'
+    | 'taxIncomeSplittingEnabled'
+    | 'taxSplitPrimaryPct'
   >
 ): {
   preTaxExpensesToday: number;
@@ -522,12 +605,16 @@ export function computeRetirementNeedToday(
       totalNeedToday: preTaxExpensesToday,
     };
   }
-  const resolved = resolveTaxRateForBase(assumptions, preTaxExpensesToday);
-  const taxToday = preTaxExpensesToday * (resolved.ratePct / 100);
+  const taxCalc = computeAnnualTax(
+    { ...assumptions, taxBaseMode: 'expenses' },
+    0,
+    preTaxExpensesToday,
+    1
+  );
   return {
     preTaxExpensesToday,
-    taxRatePct: resolved.ratePct,
-    taxToday,
-    totalNeedToday: preTaxExpensesToday + taxToday,
+    taxRatePct: taxCalc.effectiveRatePct,
+    taxToday: taxCalc.taxReal,
+    totalNeedToday: preTaxExpensesToday + taxCalc.taxReal,
   };
 }

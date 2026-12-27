@@ -325,6 +325,17 @@ const ACCOUNT_TYPE_COLORS = [
   '#64748B',
 ];
 
+const OWNER_COLORS = [
+  '#0D9488',
+  '#7C3AED',
+  '#2563EB',
+  '#D97706',
+  '#DB2777',
+  '#059669',
+  '#4F46E5',
+  '#64748B',
+];
+
 function describeDonutSlicePath(
   cx: number,
   cy: number,
@@ -384,7 +395,8 @@ interface PortfolioBreakdownPieCardProps {
   currency: string;
   emptyText?: string;
   headerRight?: React.ReactNode;
-  palette?: 'accountType' | 'institution';
+  palette?: 'accountType' | 'institution' | 'owner';
+  className?: string;
 }
 
 export function PortfolioBreakdownPieCard({
@@ -394,6 +406,7 @@ export function PortfolioBreakdownPieCard({
   emptyText = 'No data available.',
   headerRight,
   palette = 'accountType',
+  className = '',
 }: PortfolioBreakdownPieCardProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
@@ -401,7 +414,12 @@ export function PortfolioBreakdownPieCard({
   const fmtK = (n: number) => formatBreakdownK(n, currency);
 
   const { slices, totalSum } = useMemo(() => {
-    const colors = palette === 'institution' ? INSTITUTION_COLORS : ACCOUNT_TYPE_COLORS;
+    const colors =
+      palette === 'institution'
+        ? INSTITUTION_COLORS
+        : palette === 'owner'
+          ? OWNER_COLORS
+          : ACCOUNT_TYPE_COLORS;
     const positive = items
       .filter((item) => Number.isFinite(item.total) && item.total > 0.004)
       .sort(
@@ -438,7 +456,9 @@ export function PortfolioBreakdownPieCard({
   );
 
   return (
-    <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2">
+    <div
+      className={`bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2 ${className}`.trim()}
+    >
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
           {title}

@@ -657,6 +657,11 @@ export interface ProjectionYearBreakdown {
     taxBaseMode: FireTaxBaseMode;
     taxableBaseNominal: number;
     taxableBaseReal: number;
+    taxIncomeSplittingEnabled?: boolean;
+    taxSplitPrimaryPct?: number;
+    taxSplitSpousePct?: number;
+    taxPrimaryRatePct?: number;
+    taxSpouseRatePct?: number;
     preTaxTotalNominal: number;
     preTaxTotalReal: number;
     taxNominal: number;
@@ -1033,6 +1038,11 @@ export function buildProjectionYearBreakdown(
       taxBaseMode: taxCalc.mode,
       taxableBaseNominal: taxCalc.taxableBaseNominal,
       taxableBaseReal: taxCalc.taxableBaseReal,
+      taxIncomeSplittingEnabled: taxCalc.incomeSplittingEnabled,
+      taxSplitPrimaryPct: taxCalc.primarySplitPct,
+      taxSplitSpousePct: taxCalc.spouseSplitPct,
+      taxPrimaryRatePct: taxCalc.primaryRatePct,
+      taxSpouseRatePct: taxCalc.spouseRatePct,
       preTaxTotalNominal,
       preTaxTotalReal,
       taxNominal,

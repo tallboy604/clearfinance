@@ -233,8 +233,8 @@ export function FirePortfolioView({
   const [expandedValAccounts, setExpandedValAccounts] = useState<Set<string>>(() => new Set());
 
   const summary = useMemo(
-    () => summarizePortfolio(portfolio, people),
-    [people, portfolio]
+    () => summarizePortfolio(portfolio, people, accounts),
+    [accounts, people, portfolio]
   );
 
   const effectiveOverviewDimension =
@@ -1711,9 +1711,10 @@ export function FirePortfolioView({
           />
 
           {/* Breakdown Pie Charts */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-3">
             <PortfolioBreakdownPieCard
               title="By Asset Class"
+              className="xl:col-span-2"
               items={summary.byAssetClass.map((group) => ({
                 key: group.key,
                 label: group.label,
@@ -1736,6 +1737,7 @@ export function FirePortfolioView({
 
             <PortfolioBreakdownPieCard
               title="By Geography"
+              className="xl:col-span-2"
               items={
                 summary.hasGeographyAllocations
                   ? summary.byGeography.map((group) => ({
@@ -1762,6 +1764,7 @@ export function FirePortfolioView({
 
             <PortfolioBreakdownPieCard
               title="By Account Type"
+              className="xl:col-span-2"
               items={summary.byType.map((group) => ({
                 key: group.key,
                 label: group.label,
@@ -1775,6 +1778,7 @@ export function FirePortfolioView({
 
             <PortfolioBreakdownPieCard
               title="By Financial Institution"
+              className="xl:col-span-3"
               items={summary.byInstitution.map((group) => ({
                 key: group.key,
                 label: group.label,
@@ -1784,6 +1788,30 @@ export function FirePortfolioView({
               }))}
               currency={currency}
               palette="institution"
+            />
+
+            <PortfolioBreakdownPieCard
+              title="By Account Owner"
+              className="md:col-span-2 xl:col-span-3"
+              items={summary.byOwner.map((group) => ({
+                key: group.key,
+                label: group.label,
+                total: group.total,
+                pct: group.pct,
+                count: group.count,
+              }))}
+              currency={currency}
+              palette="owner"
+              emptyText="Assign owners to accounts to see ownership breakdown."
+              headerRight={
+                <button
+                  type="button"
+                  onClick={() => onGoToPeopleAccounts('people')}
+                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Manage
+                </button>
+              }
             />
           </div>
 

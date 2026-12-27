@@ -203,6 +203,16 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
     taxBrackets: Array.isArray(rawAssumptions.taxBrackets)
       ? normalizeTaxBrackets(rawAssumptions.taxBrackets)
       : undefined,
+    taxIncomeSplittingEnabled:
+      typeof rawAssumptions.taxIncomeSplittingEnabled === 'boolean'
+        ? rawAssumptions.taxIncomeSplittingEnabled
+        : false,
+    taxSplitPrimaryPct: num(
+      rawAssumptions.taxSplitPrimaryPct,
+      DEFAULT_FIRE_ASSUMPTIONS.taxSplitPrimaryPct ?? 50,
+      0,
+      100
+    ),
     annualIncomeOverride:
       typeof rawAssumptions.annualIncomeOverride === 'number' &&
       Number.isFinite(rawAssumptions.annualIncomeOverride)

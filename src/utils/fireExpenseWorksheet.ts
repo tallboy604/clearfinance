@@ -265,7 +265,12 @@ export function buildAnnualExpenseTimeline(
   taxContext?: {
     assumptions: Pick<
       FireAssumptions,
-      'retirementTaxRatePct' | 'taxBaseMode' | 'taxBracketsEnabled' | 'taxBrackets'
+      | 'retirementTaxRatePct'
+      | 'taxBaseMode'
+      | 'taxBracketsEnabled'
+      | 'taxBrackets'
+      | 'taxIncomeSplittingEnabled'
+      | 'taxSplitPrimaryPct'
     >;
     annualIncome?: number;
   }

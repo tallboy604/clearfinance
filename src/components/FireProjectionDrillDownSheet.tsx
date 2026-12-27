@@ -379,6 +379,17 @@ export function FireProjectionDrillDownSheet({
                       )}{' '}
                       ({getTaxBaseModeShortLabel(breakdown.expenses.taxBaseMode)})
                     </span>
+                    {breakdown.expenses.taxIncomeSplittingEnabled && (
+                      <>
+                        <span aria-hidden="true" className="mx-1.5">·</span>
+                        <span className="font-mono tabular-nums">
+                          Split {breakdown.expenses.taxSplitPrimaryPct ?? 50}/
+                          {breakdown.expenses.taxSplitSpousePct ?? 50} (
+                          {(breakdown.expenses.taxPrimaryRatePct ?? 0).toFixed(1)}% /{' '}
+                          {(breakdown.expenses.taxSpouseRatePct ?? 0).toFixed(1)}%)
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="text-right shrink-0">

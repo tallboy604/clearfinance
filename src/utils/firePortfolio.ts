@@ -254,9 +254,9 @@ export function formatShortActiveStatusLabel(
 }
 
 export function getOwnerDisplayName(ownerId: string | null, people: FirePerson[]): string {
-  if (!ownerId) return 'Household / Joint';
+  if (!ownerId) return 'Joint';
   const person = people.find((p) => p.id === ownerId);
-  if (!person) return 'Household / Joint';
+  if (!person) return 'Joint';
   if (person.name.trim()) return person.name.trim();
   if (person.role === 'primary') return 'Primary Planner';
   if (person.role === 'spouse') return 'Spouse / Partner';
@@ -716,10 +716,16 @@ export function getPortfolioGeographySummary(
 
 export function summarizePortfolio(
   portfolio: FirePortfolio | undefined,
-  people: FirePerson[] = []
+  people: FirePerson[] = [],
+  accounts: FireAccount[] = []
 ): PortfolioSummary {
   const assets = portfolio?.assets ?? [];
   const asOfDate = portfolio?.asOfDate ?? new Date().toISOString().slice(0, 10);
+
+  const accountOwnerById = new Map<string, string | null>();
+  for (const acct of accounts) {
+    accountOwnerById.set(acct.id, acct.ownerId ?? null);
+  }
 
   let totalBalance = 0;
   let registeredBalance = 0;
@@ -741,8 +747,12 @@ export function summarizePortfolio(
     const prevType = typeMap.get(asset.type) ?? { total: 0, count: 0 };
     typeMap.set(asset.type, { total: prevType.total + val, count: prevType.count + 1 });
 
-    const ownerKey = asset.ownerId ?? '__joint__';
-    const ownerLabel = getOwnerDisplayName(asset.ownerId, people);
+    const resolvedOwnerId =
+      asset.accountId && accountOwnerById.has(asset.accountId)
+        ? accountOwnerById.get(asset.accountId) ?? null
+        : asset.ownerId ?? null;
+    const ownerKey = resolvedOwnerId ?? '__joint__';
+    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
     const prevOwner = ownerMap.get(ownerKey) ?? { label: ownerLabel, total: 0, count: 0 };
     ownerMap.set(ownerKey, {
       label: ownerLabel,

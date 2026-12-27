@@ -2366,7 +2366,7 @@ export function FireProjectionView({
                         title="Celebrate!"
                         className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                       </button>
                     )}
                     <p
@@ -2499,7 +2499,7 @@ export function FireProjectionView({
                         title="Celebrate!"
                         className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                       </button>
                     )}
                     <p
@@ -2656,7 +2656,7 @@ export function FireProjectionView({
                         title="Celebrate!"
                         className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                       </button>
                     )}
                     <p
@@ -2791,7 +2791,7 @@ export function FireProjectionView({
                         title="Celebrate!"
                         className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                       >
-                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                        <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                       </button>
                     )}
                     <p
@@ -3753,7 +3753,7 @@ export function FireProjectionView({
                             )}
                             {isFiYear && (
                               <span className="inline-flex items-center gap-0.5 text-[10px] font-sans font-semibold text-red-600 dark:text-red-400 leading-tight">
-                                <Flame className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0 fill-red-500/20" />
+                                <Flame className="w-3 h-3 text-red-600 dark:text-red-400 shrink-0 fill-red-500/20 animate-flame-bounce" />
                                 FI Reached
                               </span>
                             )}

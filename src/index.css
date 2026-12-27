@@ -71,3 +71,23 @@ html.privacy-mode input[inputmode="decimal"]:not([data-no-privacy]) {
   filter: blur(5.5px);
 }
 
+/* Subtle bounce animation for celebratory flame icons */
+@keyframes flame-subtle-bounce {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.05);
+  }
+}
+
+.animate-flame-bounce {
+  animation: flame-subtle-bounce 2.2s ease-in-out infinite;
+  transform-origin: center bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-flame-bounce {
+    animation: none;
+  }
+}

@@ -33,9 +33,11 @@ import {
   CANADIAN_PROVINCES_2026,
   CanadianProvinceCode,
   computeAnnualTax,
+  DEFAULT_TAX_SPLIT_PRIMARY_PCT,
   getTaxBaseMode,
   getTaxBaseModeLabel,
   getTaxBaseModeShortLabel,
+  getTaxSplitPrimaryPct,
   normalizeTaxBrackets,
 } from '../utils/fireTax';
 import {
@@ -147,6 +149,12 @@ export function FireExpenseWorksheetView({
     Boolean(assumptions.taxBracketsEnabled)
   );
   const [draftTaxBrackets, setDraftTaxBrackets] = useState<DraftTaxBracketRow[]>([]);
+  const [draftIncomeSplitting, setDraftIncomeSplitting] = useState<boolean>(
+    Boolean(assumptions.taxIncomeSplittingEnabled)
+  );
+  const [draftSplitPrimaryPct, setDraftSplitPrimaryPct] = useState<string>(
+    String(getTaxSplitPrimaryPct(assumptions))
+  );
   const [selectedProvince, setSelectedProvince] = useState<CanadianProvinceCode>('ON');
 
   // Overview Table Year Drilldown State
@@ -711,6 +719,8 @@ export function FireExpenseWorksheetView({
     setDraftTaxBaseMode(getTaxBaseMode(assumptions));
     setDraftUseBrackets(Boolean(assumptions.taxBracketsEnabled));
     setDraftTaxBrackets(toDraftBracketRows(normalizeTaxBrackets(assumptions.taxBrackets)));
+    setDraftIncomeSplitting(Boolean(assumptions.taxIncomeSplittingEnabled));
+    setDraftSplitPrimaryPct(String(getTaxSplitPrimaryPct(assumptions)));
     setTaxModalOpen(true);
   };
 
@@ -781,6 +791,10 @@ export function FireExpenseWorksheetView({
     e.preventDefault();
     const parsed = Number(draftTaxDragPct);
     const safePct = Number.isFinite(parsed) ? Math.min(75, Math.max(0, parsed)) : 0;
+    const parsedSplit = Number(draftSplitPrimaryPct);
+    const safeSplitPrimaryPct = Number.isFinite(parsedSplit)
+      ? Math.min(100, Math.max(0, Math.round(parsedSplit * 10) / 10))
+      : DEFAULT_TAX_SPLIT_PRIMARY_PCT;
     onUpdateAssumptions(
       (prev) => ({
         ...prev,
@@ -788,6 +802,8 @@ export function FireExpenseWorksheetView({
         taxBaseMode: draftTaxBaseMode,
         taxBracketsEnabled: draftUseBrackets,
         taxBrackets: parsedDraftBrackets,
+        taxIncomeSplittingEnabled: draftIncomeSplitting,
+        taxSplitPrimaryPct: safeSplitPrimaryPct,
       }),
       'Update income tax settings'
     );
@@ -821,6 +837,12 @@ export function FireExpenseWorksheetView({
     return cost / freq;
   }, [draftPerCost, draftPerFreq]);
 
+  const parsedDraftSplitPrimaryPct = useMemo(() => {
+    const parsed = Number(draftSplitPrimaryPct);
+    if (!Number.isFinite(parsed)) return DEFAULT_TAX_SPLIT_PRIMARY_PCT;
+    return Math.min(100, Math.max(0, Math.round(parsed * 10) / 10));
+  }, [draftSplitPrimaryPct]);
+
   const previewModalTaxCalc = useMemo(() => {
     const safeFlat = Math.min(75, Math.max(0, Number(draftTaxDragPct) || 0));
     return computeAnnualTax(
@@ -829,6 +851,8 @@ export function FireExpenseWorksheetView({
         taxBaseMode: draftTaxBaseMode,
         taxBracketsEnabled: draftUseBrackets,
         taxBrackets: parsedDraftBrackets,
+        taxIncomeSplittingEnabled: draftIncomeSplitting,
+        taxSplitPrimaryPct: parsedDraftSplitPrimaryPct,
       },
       currentAnnualIncome,
       summary.combinedAnnualExpenses,
@@ -836,10 +860,12 @@ export function FireExpenseWorksheetView({
     );
   }, [
     currentAnnualIncome,
+    draftIncomeSplitting,
     draftTaxBaseMode,
     draftTaxDragPct,
     draftUseBrackets,
     parsedDraftBrackets,
+    parsedDraftSplitPrimaryPct,
     summary.combinedAnnualExpenses,
   ]);
   const previewModalTaxRate = previewModalTaxCalc.effectiveRatePct;
@@ -1585,7 +1611,11 @@ export function FireExpenseWorksheetView({
               Income Tax Estimate
             </h3>
             <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400">
-              {activeTaxCalc.isBracketed ? 'Bracketed' : 'Single rate'} · {withdrawalTaxRatePct.toFixed(1)}%
+              {activeTaxCalc.isBracketed ? 'Bracketed' : 'Single rate'}
+              {activeTaxCalc.incomeSplittingEnabled
+                ? ` · Split ${activeTaxCalc.primarySplitPct}/${activeTaxCalc.spouseSplitPct}`
+                : ''}{' '}
+              · {withdrawalTaxRatePct.toFixed(1)}%
             </span>
           </div>
 
@@ -1605,13 +1635,24 @@ export function FireExpenseWorksheetView({
                 <span className="text-[11px] text-slate-400 dark:text-slate-500">
                   · Applied to {getTaxBaseModeLabel(activeTaxCalc.mode)}
                 </span>
+                {activeTaxCalc.incomeSplittingEnabled && (
+                  <span className="text-[11px] font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                    · Split {activeTaxCalc.primarySplitPct}% / {activeTaxCalc.spouseSplitPct}%
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                <span>
-                  {withdrawalTaxRatePct.toFixed(1)}% × {fmt(activeTaxCalc.taxableBaseReal)}{' '}
-                  {getTaxBaseModeShortLabel(activeTaxCalc.mode)}
-                </span>
+                {activeTaxCalc.incomeSplittingEnabled ? (
+                  <span>
+                    {primaryPersonName} ({activeTaxCalc.primarySplitPct}%): {fmt(activeTaxCalc.primaryBaseReal)} × {activeTaxCalc.primaryRatePct.toFixed(1)}% = {fmt(activeTaxCalc.primaryTaxReal)} · {spousePersonName ?? 'Spouse'} ({activeTaxCalc.spouseSplitPct}%): {fmt(activeTaxCalc.spouseBaseReal)} × {activeTaxCalc.spouseRatePct.toFixed(1)}% = {fmt(activeTaxCalc.spouseTaxReal)}
+                  </span>
+                ) : (
+                  <span>
+                    {withdrawalTaxRatePct.toFixed(1)}% × {fmt(activeTaxCalc.taxableBaseReal)}{' '}
+                    {getTaxBaseModeShortLabel(activeTaxCalc.mode)}
+                  </span>
+                )}
                 {activeTaxCalc.mode === 'higher_of_income_or_expenses' && (
                   <span className="text-slate-400 dark:text-slate-500">
                     (Income {fmt(currentAnnualIncome)} vs. Expenses {fmt(summary.combinedAnnualExpenses)})
@@ -1622,7 +1663,10 @@ export function FireExpenseWorksheetView({
               {activeTaxCalc.isBracketed && normalizedSavedBrackets.length > 0 && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 pt-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                   {normalizedSavedBrackets.map((b, idx) => {
-                    const isActive = activeTaxCalc.matchedBracket?.id === b.id;
+                    const isActive = activeTaxCalc.incomeSplittingEnabled
+                      ? activeTaxCalc.primaryMatchedBracket?.id === b.id ||
+                        activeTaxCalc.spouseMatchedBracket?.id === b.id
+                      : activeTaxCalc.matchedBracket?.id === b.id;
                     const prevCap = idx > 0 ? normalizedSavedBrackets[idx - 1].upToAmount : null;
                     const rangeLabel =
                       b.upToAmount !== null
@@ -2358,6 +2402,133 @@ export function FireExpenseWorksheetView({
                   )}
                 </div>
 
+                {/* 3. Spousal Income Splitting */}
+                <div className="space-y-2.5 rounded-xl bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="block text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+                        Income Splitting Across Spouses
+                      </span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                        Splits the taxable base between two spouses before applying tax brackets
+                      </span>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Income splitting mode"
+                      className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 shrink-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setDraftIncomeSplitting(false)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          !draftIncomeSplitting
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Off
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftIncomeSplitting(true)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                          draftIncomeSplitting
+                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
+                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        Split
+                      </button>
+                    </div>
+                  </div>
+
+                  {draftIncomeSplitting && (
+                    <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                          Split Ratio ({primaryPersonName} / {spousePersonName ?? 'Spouse'})
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {[50, 60, 70, 80].map((pct) => {
+                            const active = Math.abs(parsedDraftSplitPrimaryPct - pct) < 0.01;
+                            return (
+                              <button
+                                key={pct}
+                                type="button"
+                                onClick={() => setDraftSplitPrimaryPct(String(pct))}
+                                className={`px-2 py-0.5 rounded-md text-[10.5px] font-mono tabular-nums font-medium border transition-colors cursor-pointer ${
+                                  active
+                                    ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-500 text-blue-700 dark:text-blue-300'
+                                    : 'bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                                }`}
+                              >
+                                {pct}/{100 - pct}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={1}
+                        aria-label="Income split slider for primary spouse"
+                        value={parsedDraftSplitPrimaryPct}
+                        onChange={(e) => setDraftSplitPrimaryPct(e.target.value)}
+                        className="w-full accent-blue-600 cursor-pointer"
+                      />
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">
+                            {primaryPersonName} (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={draftSplitPrimaryPct}
+                            onChange={(e) => setDraftSplitPrimaryPct(e.target.value)}
+                            className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">
+                            {spousePersonName ?? 'Spouse'} (%)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={String(Math.round((100 - parsedDraftSplitPrimaryPct) * 10) / 10)}
+                            onChange={(e) => {
+                              const parsed = Number(e.target.value);
+                              if (!Number.isFinite(parsed)) {
+                                setDraftSplitPrimaryPct('50');
+                                return;
+                              }
+                              const clamped = Math.min(100, Math.max(0, Math.round(parsed * 10) / 10));
+                              setDraftSplitPrimaryPct(String(Math.round((100 - clamped) * 10) / 10));
+                            }}
+                            className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                          />
+                        </div>
+                      </div>
+
+                      {!draftUseBrackets && (
+                        <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-relaxed">
+                          Note: With a single flat rate, splitting leaves the total tax unchanged. Switch to Tax Brackets above to see progressive bracket savings.
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+
                 {/* Live Preview */}
                 <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
@@ -2374,8 +2545,31 @@ export function FireExpenseWorksheetView({
                       {fmt(previewModalTaxCalc.taxableBaseReal)}
                     </span>
                   </div>
+                  {previewModalTaxCalc.incomeSplittingEnabled && (
+                    <div className="pt-1 pb-0.5 space-y-1 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {primaryPersonName} ({previewModalTaxCalc.primarySplitPct}% · {previewModalTaxCalc.primaryRatePct.toFixed(1)}%)
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0">
+                          {fmt(previewModalTaxCalc.primaryBaseReal)} → {fmt(previewModalTaxCalc.primaryTaxReal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          {spousePersonName ?? 'Spouse'} ({previewModalTaxCalc.spouseSplitPct}% · {previewModalTaxCalc.spouseRatePct.toFixed(1)}%)
+                        </span>
+                        <span className="font-mono tabular-nums shrink-0">
+                          {fmt(previewModalTaxCalc.spouseBaseReal)} → {fmt(previewModalTaxCalc.spouseTaxReal)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                    <span>Calculated Annual Income Tax ({previewModalTaxRate.toFixed(1)}%)</span>
+                    <span>
+                      Calculated Annual Income Tax ({previewModalTaxRate.toFixed(1)}%
+                      {previewModalTaxCalc.incomeSplittingEnabled ? ' blended' : ''})
+                    </span>
                     <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
                       {fmt(previewModalTaxAmount)}
                     </span>
@@ -2710,23 +2904,50 @@ export function FireExpenseWorksheetView({
                       </div>
                       <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
                         <span>
-                          {activeDrilldownTaxCalc.isBracketed
+                          {activeDrilldownTaxCalc.incomeSplittingEnabled
+                            ? 'Blended Effective Tax Rate'
+                            : activeDrilldownTaxCalc.isBracketed
                             ? 'Matched Bracket Avg Rate'
                             : 'Single Average Tax Rate'}
                         </span>
                         <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
                           {activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%
-                          {activeDrilldownTaxCalc.matchedBracket && (
-                            <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
-                              (
-                              {activeDrilldownTaxCalc.matchedBracket.upToAmount !== null
-                                ? `≤ ${fmt(activeDrilldownTaxCalc.matchedBracket.upToAmount)}`
-                                : 'Top bracket'}
-                              )
-                            </span>
-                          )}
+                          {!activeDrilldownTaxCalc.incomeSplittingEnabled &&
+                            activeDrilldownTaxCalc.matchedBracket && (
+                              <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
+                                (
+                                {activeDrilldownTaxCalc.matchedBracket.upToAmount !== null
+                                  ? `≤ ${fmt(activeDrilldownTaxCalc.matchedBracket.upToAmount)}`
+                                  : 'Top bracket'}
+                                )
+                              </span>
+                            )}
                         </span>
                       </div>
+                      {activeDrilldownTaxCalc.incomeSplittingEnabled && (
+                        <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              {primaryPersonName} ({activeDrilldownTaxCalc.primarySplitPct}%):{' '}
+                              {fmt(activeDrilldownTaxCalc.primaryBaseReal)} ×{' '}
+                              {activeDrilldownTaxCalc.primaryRatePct.toFixed(1)}%
+                            </span>
+                            <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
+                              {fmt(activeDrilldownTaxCalc.primaryTaxReal)}
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate">
+                              {spousePersonName ?? 'Spouse'} ({activeDrilldownTaxCalc.spouseSplitPct}%):{' '}
+                              {fmt(activeDrilldownTaxCalc.spouseBaseReal)} ×{' '}
+                              {activeDrilldownTaxCalc.spouseRatePct.toFixed(1)}%
+                            </span>
+                            <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
+                              {fmt(activeDrilldownTaxCalc.spouseTaxReal)}
+                            </span>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

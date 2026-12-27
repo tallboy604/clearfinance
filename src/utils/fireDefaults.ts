@@ -106,6 +106,8 @@ export const DEFAULT_FIRE_ASSUMPTIONS: FireAssumptions = {
   retirementTaxRatePct: 12.0,
   taxBaseMode: 'higher_of_income_or_expenses',
   taxBracketsEnabled: false,
+  taxIncomeSplittingEnabled: false,
+  taxSplitPrimaryPct: 50,
   annualIncomeOverride: null,
   annualExpensesOverride: null,
   startingPortfolioOverride: null,

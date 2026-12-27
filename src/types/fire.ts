@@ -150,6 +150,8 @@ export interface FireAssumptions {
   taxBaseMode?: FireTaxBaseMode;
   taxBracketsEnabled?: boolean;
   taxBrackets?: FireTaxBracket[];
+  taxIncomeSplittingEnabled?: boolean;
+  taxSplitPrimaryPct?: number;
   annualIncomeOverride?: number | null;
   annualExpensesOverride?: number | null;
   startingPortfolioOverride: number | null;

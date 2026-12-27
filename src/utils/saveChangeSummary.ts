@@ -410,6 +410,8 @@ const FIRE_ASSUMPTION_LABELS: { key: keyof FireDocument['assumptions']; label: s
   { key: 'taxBaseMode', label: 'Taxable base' },
   { key: 'taxBracketsEnabled', label: 'Tax bracket mode' },
   { key: 'taxBrackets', label: 'Tax brackets' },
+  { key: 'taxIncomeSplittingEnabled', label: 'Spousal income splitting' },
+  { key: 'taxSplitPrimaryPct', label: 'Income split ratio' },
   { key: 'startingPortfolioOverride', label: 'Starting balance override' },
   { key: 'displayInRealDollars', label: 'Dollar basis' },
 ];

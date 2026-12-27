@@ -892,7 +892,7 @@ export function FireModelingTab({
                     title="Celebrate!"
                     className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                   >
-                    <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                    <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                   </button>
                 )}
                 <p
@@ -1052,7 +1052,7 @@ export function FireModelingTab({
                   title="Celebrate!"
                   className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                 >
-                  <Flame className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40" />
+                  <Flame className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-orange-500 fill-amber-400/40 animate-flame-bounce" />
                 </button>
               )}
               <p

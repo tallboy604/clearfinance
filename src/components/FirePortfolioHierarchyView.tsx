@@ -285,7 +285,7 @@ export function FirePortfolioHierarchyView({
       parts.push('All statuses');
     }
     if (searchQuery.trim()) parts.push(`"${searchQuery.trim()}"`);
-    if (filterOwner === '__JOINT__') parts.push('Household / Joint');
+    if (filterOwner === '__JOINT__') parts.push('Joint');
     else if (filterOwner !== '__ALL__') parts.push(getOwnerDisplayName(filterOwner, people));
     if (filterType !== '__ALL__') parts.push(getPortfolioAssetTypeLabel(filterType));
     return parts.join(' · ');
@@ -1134,7 +1134,7 @@ export function FirePortfolioHierarchyView({
                   className="min-h-[36px] px-2.5 py-1.5 text-xs font-medium bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 >
                   <option value="__ALL__">All owners</option>
-                  <option value="__JOINT__">Household / Joint</option>
+                  <option value="__JOINT__">Joint</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name || (p.role === 'primary' ? 'Primary Planner' : p.role)}
@@ -2218,7 +2218,7 @@ export function FirePortfolioHierarchyView({
                   onChange={(e) => setAcctOwnerIdDraft(e.target.value)}
                   className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 >
-                  <option value="">Household / Joint</option>
+                  <option value="">Joint</option>
                   {people.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name ||
