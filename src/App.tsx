@@ -2109,11 +2109,7 @@ export default function App() {
           isDark={isDark}
           onSetDarkMode={handleSetDarkMode}
           hasCashflowStarted={!showWelcome}
-          cashflowTxCount={ledger.transactions.length}
-          cashflowCategoryCount={ledger.categories.length}
           hasFireStarted={hasEnteredFire}
-          firePortfolioCount={fireDoc.portfolio.assets.length}
-          fireAccountCount={fireDoc.accounts.length}
           onOpenCashflow={() => {
             if (showWelcome) {
               handleGetStarted();

@@ -4,6 +4,8 @@ import {
   Briefcase,
   Calculator,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Download,
   ExternalLink,
   Gem,
@@ -28,6 +30,7 @@ import {
 import { formatCurrency, generateId } from '../utils/defaults';
 import { createEmptyIncomeWorksheet } from '../utils/fireDefaults';
 import {
+  buildAnnualIncomeTimeline,
   calculateAgeFromBirthYear,
   ensureAdultPensions,
   getAdultPeople,
@@ -160,6 +163,52 @@ export function FireIncomeWorksheetView({
   const [draftWfInflationIndexed, setDraftWfInflationIndexed] = useState(true);
   const [draftWfNotes, setDraftWfNotes] = useState('');
   const [cppCalcPersonId, setCppCalcPersonId] = useState<string | null>(null);
+
+  // Overview Table Year Drilldown State
+  const [overviewDrilldown, setOverviewDrilldown] = useState<{
+    year: number;
+    category: 'total' | 'employment' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
+  } | null>(null);
+
+  const effectiveCurrentAge = Math.max(
+    1,
+    summary.primaryPerson && summary.primaryAge >= 1
+      ? summary.primaryAge
+      : Math.round(assumptions.currentAge)
+  );
+  const fullHorizonYears = Math.max(
+    1,
+    Math.round(assumptions.lifeExpectancyAge) - effectiveCurrentAge + 1
+  );
+  const primaryDisplayName = summary.primaryPerson?.name.trim() || 'Primary Planner';
+  const spouseDisplayName = summary.spousePerson?.name.trim() || 'Spouse / Partner';
+  const ageTooltip =
+    spouseBirthYear !== null
+      ? `${primaryDisplayName} / ${spouseDisplayName}`
+      : primaryDisplayName;
+
+  const formatAgeLabelForYear = (year: number): string => {
+    const pAge = calculateAgeFromBirthYear(primaryBirthYear, year);
+    if (spouseBirthYear !== null) {
+      const sAge = calculateAgeFromBirthYear(spouseBirthYear, year);
+      return `Ages ${pAge} / ${sAge}`;
+    }
+    return `Age ${pAge}`;
+  };
+
+  const overviewTimeline = useMemo(
+    () =>
+      buildAnnualIncomeTimeline(worksheet, currentYear, fullHorizonYears, {
+        currentAge: effectiveCurrentAge,
+        inflationRatePct: assumptions.inflationRatePct,
+      }),
+    [assumptions.inflationRatePct, currentYear, effectiveCurrentAge, fullHorizonYears, worksheet]
+  );
+
+  const activeDrilldownPoint = useMemo(() => {
+    if (!overviewDrilldown) return null;
+    return overviewTimeline.find((pt) => pt.year === overviewDrilldown.year) ?? null;
+  }, [overviewDrilldown, overviewTimeline]);
 
   const customPensions = useMemo(
     () => worksheet.customPensions ?? [],
@@ -758,14 +807,158 @@ export function FireIncomeWorksheetView({
         <div className="space-y-4">
           <IncomeTimelineChart
             worksheet={worksheet}
-            currentAge={Math.max(1, Math.round(assumptions.currentAge))}
+            currentAge={effectiveCurrentAge}
             inflationRatePct={assumptions.inflationRatePct}
-            fullHorizonYears={Math.max(
-              1,
-              Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
-            )}
+            fullHorizonYears={fullHorizonYears}
             currency={currency}
           />
+
+          {/* Annual Income Schedule Table */}
+          <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+                  Projected Annual Income by Year
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Click any amount to drill down into itemized income sources for that year
+                </p>
+              </div>
+              <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                {overviewTimeline.length} year{overviewTimeline.length === 1 ? '' : 's'} · Today&apos;s dollars
+              </span>
+            </div>
+
+            <div className="max-h-[440px] overflow-auto thin-scrollbar">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#13191D] border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <tr>
+                    <th className="py-2.5 pl-4 pr-3 font-medium">Year</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Employment</th>
+                    <th className="py-2.5 px-3 font-medium text-right">CPP</th>
+                    <th className="py-2.5 px-3 font-medium text-right">OAS</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Other Pensions</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Windfalls</th>
+                    <th className="py-2.5 pl-3 pr-4 font-semibold text-right bg-slate-100/90 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-700/80">
+                      Annual Total
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {overviewTimeline.map((pt) => (
+                    <tr
+                      key={pt.year}
+                      className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+                    >
+                      <td className="py-2 pl-4 pr-3 whitespace-nowrap">
+                        <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                          {pt.year}
+                        </span>
+                        <span
+                          title={ageTooltip}
+                          className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
+                        >
+                          {formatAgeLabelForYear(pt.year)}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'employment' })
+                          }
+                          aria-label={`View employment income for ${pt.year}`}
+                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
+                            pt.employmentTotal > 0
+                              ? 'text-slate-700 dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {fmt(pt.employmentTotal)}
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'cpp' })
+                          }
+                          aria-label={`View CPP income for ${pt.year}`}
+                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
+                            pt.cppTotal > 0
+                              ? 'text-slate-700 dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {fmt(pt.cppTotal)}
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'oas' })
+                          }
+                          aria-label={`View OAS income for ${pt.year}`}
+                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
+                            pt.oasTotal > 0
+                              ? 'text-slate-700 dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {fmt(pt.oasTotal)}
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'otherPension' })
+                          }
+                          aria-label={`View other pension income for ${pt.year}`}
+                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
+                            pt.otherPensionTotal > 0
+                              ? 'text-slate-700 dark:text-slate-200'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {fmt(pt.otherPensionTotal)}
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'windfall' })
+                          }
+                          aria-label={`View windfall income for ${pt.year}`}
+                          className={`font-mono tabular-nums hover:underline underline-offset-2 cursor-pointer ${
+                            pt.windfallTotal > 0
+                              ? 'text-blue-700 dark:text-blue-400 font-medium hover:text-blue-800 dark:hover:text-blue-300'
+                              : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                          }`}
+                        >
+                          {fmt(pt.windfallTotal)}
+                        </button>
+                      </td>
+                      <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap bg-slate-50/80 dark:bg-slate-800/35 group-hover:bg-blue-50/50 dark:group-hover:bg-blue-950/25 border-l border-slate-200/80 dark:border-slate-800 transition-colors">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOverviewDrilldown({ year: pt.year, category: 'total' })
+                          }
+                          aria-label={`View total annual income breakdown for ${pt.year}`}
+                          className="font-mono tabular-nums font-bold text-slate-950 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                        >
+                          {fmt(pt.totalIncome)}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 
@@ -2324,6 +2517,264 @@ export function FireIncomeWorksheetView({
           });
         }}
       />
+
+      {/* INCOME YEAR DRILLDOWN MODAL */}
+      {overviewDrilldown && activeDrilldownPoint && (() => {
+        const yearIdx = overviewTimeline.findIndex((pt) => pt.year === activeDrilldownPoint.year);
+        const prevYear = yearIdx > 0 ? overviewTimeline[yearIdx - 1].year : null;
+        const nextYear =
+          yearIdx >= 0 && yearIdx < overviewTimeline.length - 1
+            ? overviewTimeline[yearIdx + 1].year
+            : null;
+        const filterCat = overviewDrilldown.category;
+        const sections: Array<{
+          id: 'employment' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
+          title: string;
+          total: number;
+          manageTab: FireIncomeSubTab;
+          icon: typeof Briefcase;
+          emptyText: string;
+        }> = [
+          {
+            id: 'employment',
+            title: 'Employment',
+            total: activeDrilldownPoint.employmentTotal,
+            manageTab: 'employment',
+            icon: Briefcase,
+            emptyText: 'No employment income active in this year.',
+          },
+          {
+            id: 'cpp',
+            title: 'CPP',
+            total: activeDrilldownPoint.cppTotal,
+            manageTab: 'pensions',
+            icon: Landmark,
+            emptyText: 'No CPP income active in this year.',
+          },
+          {
+            id: 'oas',
+            title: 'OAS',
+            total: activeDrilldownPoint.oasTotal,
+            manageTab: 'pensions',
+            icon: ShieldCheck,
+            emptyText: 'No OAS income active in this year.',
+          },
+          {
+            id: 'otherPension',
+            title: 'Other Pensions',
+            total: activeDrilldownPoint.otherPensionTotal,
+            manageTab: 'pensions',
+            icon: Landmark,
+            emptyText: 'No other pension income active in this year.',
+          },
+          {
+            id: 'windfall',
+            title: 'Windfalls',
+            total: activeDrilldownPoint.windfallTotal,
+            manageTab: 'windfalls',
+            icon: Gem,
+            emptyText: 'No windfall income scheduled in this year.',
+          },
+        ];
+        const visibleSections =
+          filterCat === 'total'
+            ? sections.filter(
+                (s) =>
+                  s.total > 0 ||
+                  activeDrilldownPoint.items.some((i) => i.category === s.id)
+              )
+            : sections.filter((s) => s.id === filterCat);
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="fire-income-drilldown-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setOverviewDrilldown(null);
+            }}
+          >
+            <div className="w-full max-w-xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={prevYear === null}
+                      onClick={() =>
+                        prevYear !== null &&
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, year: prevYear } : null
+                        )
+                      }
+                      aria-label="Previous year"
+                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={nextYear === null}
+                      onClick={() =>
+                        nextYear !== null &&
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, year: nextYear } : null
+                        )
+                      }
+                      aria-label="Next year"
+                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="min-w-0">
+                    <h2
+                      id="fire-income-drilldown-title"
+                      className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                    >
+                      {activeDrilldownPoint.year} Income Details{' '}
+                      <span
+                        title={ageTooltip}
+                        className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400"
+                      >
+                        ({formatAgeLabelForYear(activeDrilldownPoint.year)})
+                      </span>
+                    </h2>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Itemized income sources breakdown in today&apos;s dollars
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverviewDrilldown(null)}
+                  aria-label="Close income details"
+                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Category focus selector */}
+              <div className="px-4 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#13191D] flex flex-wrap items-center gap-1.5 shrink-0">
+                {(
+                  [
+                    { id: 'total' as const, label: `Annual Total (${fmt(activeDrilldownPoint.totalIncome)})` },
+                    { id: 'employment' as const, label: `Employment (${fmt(activeDrilldownPoint.employmentTotal)})` },
+                    { id: 'cpp' as const, label: `CPP (${fmt(activeDrilldownPoint.cppTotal)})` },
+                    { id: 'oas' as const, label: `OAS (${fmt(activeDrilldownPoint.oasTotal)})` },
+                    { id: 'otherPension' as const, label: `Other (${fmt(activeDrilldownPoint.otherPensionTotal)})` },
+                    { id: 'windfall' as const, label: `Windfalls (${fmt(activeDrilldownPoint.windfallTotal)})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = overviewDrilldown.category === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() =>
+                        setOverviewDrilldown((prev) =>
+                          prev ? { ...prev, category: tab.id } : null
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer font-mono tabular-nums ${
+                        active
+                          ? 'bg-blue-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
+                {visibleSections.length === 0 ? (
+                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                    No income sources active in {activeDrilldownPoint.year}.
+                  </div>
+                ) : (
+                  visibleSections.map((section) => {
+                    const SectionIcon = section.icon;
+                    const sectionItems = activeDrilldownPoint.items.filter(
+                      (i) => i.category === section.id
+                    );
+                    return (
+                      <div
+                        key={section.id}
+                        className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+                      >
+                        <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                          <div className="flex items-center gap-1.5">
+                            <SectionIcon className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {section.title} ({sectionItems.length})
+                            </h3>
+                          </div>
+                          <div className="flex items-center gap-3">
+                            <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
+                              {fmt(section.total)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOverviewDrilldown(null);
+                                onSelectSubTab(section.manageTab);
+                              }}
+                              className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                            >
+                              Manage
+                            </button>
+                          </div>
+                        </div>
+                        {sectionItems.length === 0 ? (
+                          <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                            {section.emptyText}
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                            {sectionItems.map((item, idx) => (
+                              <div
+                                key={`${item.category}-${item.name}-${idx}`}
+                                className="px-3.5 py-2 flex items-center justify-between gap-3"
+                              >
+                                <span className="text-xs text-slate-700 dark:text-slate-200 truncate">
+                                  {item.name}
+                                </span>
+                                <span className="font-mono tabular-nums text-xs font-medium text-slate-900 dark:text-slate-100 shrink-0">
+                                  {fmt(item.amount)}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] flex items-center justify-between gap-3 shrink-0">
+                <div className="text-xs text-slate-500 dark:text-slate-400">
+                  Total:{' '}
+                  <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-50">
+                    {fmt(activeDrilldownPoint.totalIncome)}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setOverviewDrilldown(null)}
+                  className="min-h-[32px] px-4 py-1 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

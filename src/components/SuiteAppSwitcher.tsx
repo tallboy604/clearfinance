@@ -27,17 +27,14 @@ interface SuiteAppSwitcherProps {
 const SUITE_APPS: Array<{
   id: Exclude<SuiteApp, 'suite'>;
   name: string;
-  subtitle: string;
 }> = [
   {
     id: 'cashflow',
     name: 'ClearCashflow',
-    subtitle: 'Transactions, categories & reports',
   },
   {
     id: 'fire',
     name: 'ClearFIRE',
-    subtitle: 'Horizon projection, net worth & rebalancing',
   },
 ];
 
@@ -123,12 +120,14 @@ export function SuiteAppSwitcher({
           </>
         )}
         {isCollapsed && (
-          <span
-            aria-hidden="true"
-            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white dark:bg-[#13191D] border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-2xs"
-          >
-            <ChevronDown className="w-2.5 h-2.5 text-slate-500 dark:text-slate-400" />
-          </span>
+          <>
+            <span
+              aria-hidden="true"
+              className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-white dark:bg-[#13191D] border border-slate-200 dark:border-slate-700 flex items-center justify-center shadow-2xs"
+            >
+              <ChevronDown className="w-2.5 h-2.5 text-slate-500 dark:text-slate-400" />
+            </span>
+          </>
         )}
       </button>
 
@@ -173,9 +172,6 @@ export function SuiteAppSwitcher({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold truncate">{app.name}</p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {app.subtitle}
-                  </p>
                 </div>
                 {isCurrent && (
                   <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />

@@ -12,11 +12,7 @@ interface SuiteSplashViewProps {
   isDark: boolean;
   onSetDarkMode: (isDark: boolean) => void;
   hasCashflowStarted: boolean;
-  cashflowTxCount: number;
-  cashflowCategoryCount: number;
   hasFireStarted: boolean;
-  firePortfolioCount: number;
-  fireAccountCount: number;
   onOpenCashflow: () => void;
   onOpenFire: () => void;
   onLoadCashflowFile: () => void;
@@ -28,11 +24,7 @@ export function SuiteSplashView({
   isDark,
   onSetDarkMode,
   hasCashflowStarted,
-  cashflowTxCount,
-  cashflowCategoryCount,
   hasFireStarted,
-  firePortfolioCount,
-  fireAccountCount,
   onOpenCashflow,
   onOpenFire,
   onLoadCashflowFile,
@@ -76,7 +68,7 @@ export function SuiteSplashView({
             <button
               type="button"
               onClick={onOpenFire}
-              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 dark:bg-[#161D22] dark:hover:bg-emerald-950/40 border border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 dark:bg-[#161D22] dark:hover:bg-emerald-950/40 border border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <img
                 src={getAssetUrl('assets/clear-fire-logo.png')}
@@ -132,11 +124,6 @@ export function SuiteSplashView({
                       <h2 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50">
                         ClearCashflow
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
-                        {hasCashflowStarted && cashflowTxCount > 0
-                          ? `${cashflowTxCount.toLocaleString()} transactions · ${cashflowCategoryCount} categories`
-                          : 'Expense tracking · CSV, XLSX, OFX, QFX & HomeBank'}
-                      </p>
                     </div>
                   </div>
                 </div>
@@ -178,11 +165,6 @@ export function SuiteSplashView({
                       <h2 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50">
                         ClearFIRE
                       </h2>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
-                        {hasFireStarted
-                          ? `${firePortfolioCount} asset${firePortfolioCount === 1 ? '' : 's'} · ${fireAccountCount} account${fireAccountCount === 1 ? '' : 's'}`
-                          : 'Retirement planning · Portfolio & horizon projection'}
-                      </p>
                     </div>
                   </div>
                 </div>

@@ -476,9 +476,8 @@ export function WelcomeView({
       </main>
 
       <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <span>ClearCashflow</span>
-          <span>No server database · Stored privately in your browser and Ledger Backups (.ccf.json).</span>
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+          <span>ClearCashflow · No server database · Stored privately on your device.</span>
         </div>
       </footer>
     </div>

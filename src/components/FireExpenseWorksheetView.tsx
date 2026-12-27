@@ -238,15 +238,39 @@ export function FireExpenseWorksheetView({
 
   const summary = useMemo(() => summarizeExpenseWorksheet(worksheet), [worksheet]);
 
+  const currentYear = new Date().getFullYear();
   const resolvedProjectionInputs = useMemo(
     () => resolveProjectionInputs(fireDoc),
     [fireDoc]
   );
   const currentAnnualIncome = resolvedProjectionInputs.effectiveAssumptions.annualIncome;
+  const effectiveCurrentAge = Math.max(
+    1,
+    Math.round(resolvedProjectionInputs.effectiveAssumptions.currentAge)
+  );
+  const effectiveLifeExpectancyAge = Math.round(
+    resolvedProjectionInputs.effectiveAssumptions.lifeExpectancyAge
+  );
+  const primaryPersonName = resolvedProjectionInputs.sources.primaryName;
+  const spousePersonName = resolvedProjectionInputs.sources.spouseName;
+  const spouseBirthYear = resolvedProjectionInputs.sources.spouseBirthYear;
+
+  const formatAgeLabelForYear = (year: number): string => {
+    const primaryAgeAtYear = Math.max(0, effectiveCurrentAge + (year - currentYear));
+    if (spouseBirthYear !== null) {
+      const spouseAgeAtYear = Math.max(0, year - spouseBirthYear);
+      return `Ages ${primaryAgeAtYear} / ${spouseAgeAtYear}`;
+    }
+    return `Age ${primaryAgeAtYear}`;
+  };
+  const ageTooltip =
+    spouseBirthYear !== null
+      ? `${primaryPersonName} / ${spousePersonName ?? 'Spouse / Partner'}`
+      : primaryPersonName;
 
   const upcomingSchedule = useMemo(
-    () => buildUpcomingPeriodicSchedule(worksheet.periodicItems, new Date().getFullYear(), 15),
-    [worksheet.periodicItems]
+    () => buildUpcomingPeriodicSchedule(worksheet.periodicItems, currentYear, 15),
+    [currentYear, worksheet.periodicItems]
   );
 
   const sortedAnnualItems = useMemo(() => {
@@ -640,19 +664,15 @@ export function FireExpenseWorksheetView({
   ]);
 
   const fullHorizonYears = useMemo(
-    () =>
-      Math.max(
-        1,
-        Math.round(assumptions.lifeExpectancyAge) - Math.max(1, Math.round(assumptions.currentAge)) + 1
-      ),
-    [assumptions.currentAge, assumptions.lifeExpectancyAge]
+    () => Math.max(1, effectiveLifeExpectancyAge - effectiveCurrentAge + 1),
+    [effectiveCurrentAge, effectiveLifeExpectancyAge]
   );
 
   const overviewTimeline = useMemo(
     () =>
       buildAnnualExpenseTimeline(
         worksheet,
-        new Date().getFullYear(),
+        currentYear,
         fullHorizonYears,
         withdrawalTaxRatePct,
         {
@@ -660,7 +680,7 @@ export function FireExpenseWorksheetView({
           annualIncome: currentAnnualIncome,
         }
       ),
-    [assumptions, currentAnnualIncome, fullHorizonYears, withdrawalTaxRatePct, worksheet]
+    [assumptions, currentAnnualIncome, currentYear, fullHorizonYears, withdrawalTaxRatePct, worksheet]
   );
 
   const activeDrilldownPoint = useMemo(() => {
@@ -1001,23 +1021,27 @@ export function FireExpenseWorksheetView({
                     <th className="py-2.5 px-3 font-medium text-right">Regular</th>
                     <th className="py-2.5 px-3 font-medium text-right">Infrequent</th>
                     <th className="py-2.5 px-3 font-medium text-right">Income Tax</th>
-                    <th className="py-2.5 pl-3 pr-4 font-medium text-right">Annual Total</th>
+                    <th className="py-2.5 pl-3 pr-4 font-semibold text-right bg-slate-100/90 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-700/80">
+                      Annual Total
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {overviewTimeline.map((pt, idx) => {
-                    const ageAtYear = Math.round(assumptions.currentAge) + idx;
+                  {overviewTimeline.map((pt) => {
                     return (
                       <tr
                         key={pt.year}
-                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
+                        className="group hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors"
                       >
                         <td className="py-2 pl-4 pr-3 whitespace-nowrap">
                           <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
                             {pt.year}
                           </span>
-                          <span className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                            Age {ageAtYear}
+                          <span
+                            title={ageTooltip}
+                            className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
+                          >
+                            {formatAgeLabelForYear(pt.year)}
                           </span>
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap">
@@ -1060,14 +1084,14 @@ export function FireExpenseWorksheetView({
                             {fmt(pt.taxTotal)}
                           </button>
                         </td>
-                        <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap">
+                        <td className="py-2 pl-3 pr-4 text-right whitespace-nowrap bg-slate-50/80 dark:bg-slate-800/35 group-hover:bg-blue-50/50 dark:group-hover:bg-blue-950/25 border-l border-slate-200/80 dark:border-slate-800 transition-colors">
                           <button
                             type="button"
                             onClick={() =>
                               setOverviewDrilldown({ year: pt.year, category: 'total' })
                             }
                             aria-label={`View total annual expense breakdown for ${pt.year}`}
-                            className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
+                            className="font-mono tabular-nums font-bold text-slate-950 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer"
                           >
                             {fmt(pt.totalWithTax)}
                           </button>
@@ -2388,7 +2412,6 @@ export function FireExpenseWorksheetView({
       {/* EXPENSE YEAR DRILLDOWN MODAL */}
       {overviewDrilldown && activeDrilldownPoint && activeDrilldownTaxCalc && (() => {
         const yearIdx = overviewTimeline.findIndex((pt) => pt.year === activeDrilldownPoint.year);
-        const ageAtYear = Math.round(assumptions.currentAge) + Math.max(0, yearIdx);
         const prevYear = yearIdx > 0 ? overviewTimeline[yearIdx - 1].year : null;
         const nextYear =
           yearIdx >= 0 && yearIdx < overviewTimeline.length - 1
@@ -2457,8 +2480,11 @@ export function FireExpenseWorksheetView({
                       className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
                     >
                       {activeDrilldownPoint.year} Expense Details{' '}
-                      <span className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400">
-                        (Age {ageAtYear})
+                      <span
+                        title={ageTooltip}
+                        className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400"
+                      >
+                        ({formatAgeLabelForYear(activeDrilldownPoint.year)})
                       </span>
                     </h2>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
