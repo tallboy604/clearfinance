@@ -45,7 +45,7 @@ import {
 } from '../utils/firePortfolio';
 import { evaluateBasicArithmetic } from '../utils/mathEval';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge } from './PersonBadge';
 import { MODAL_BACKDROP } from './modalStyles';
 
 const ASSET_CLASS_ALLOCATION_PRESETS: ReadonlyArray<{
@@ -716,15 +716,15 @@ export function FirePortfolioAssetModal({
                           <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                             <span>{selectedDraftAccount.institution}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="inline-flex items-center gap-1">
-                              <PersonIcon
-                                personId={selectedDraftAccount.ownerId ?? null}
-                                people={people}
-                                className="w-2.5 h-2.5 shrink-0"
-                                showJointIcon
-                              />
-                              <span>{getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}</span>
-                            </span>
+                            <PersonBadge
+                              personId={selectedDraftAccount.ownerId ?? null}
+                              people={people}
+                              iconClassName="w-2.5 h-2.5 shrink-0"
+                              className="text-[10.5px] font-medium px-1.5 py-0.5 rounded"
+                              showJointIcon
+                            >
+                              {getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}
+                            </PersonBadge>
                             <span aria-hidden="true">·</span>
                             <span className="font-medium text-slate-600 dark:text-slate-300">
                               {getPortfolioAssetTypeLabel(mapAccountToPortfolioAssetType(selectedDraftAccount))}
@@ -816,15 +816,15 @@ export function FirePortfolioAssetModal({
                                   <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                                     <span>{acct.institution}</span>
                                     <span aria-hidden="true">·</span>
-                                    <span className="inline-flex items-center gap-1">
-                                      <PersonIcon
-                                        personId={acct.ownerId ?? null}
-                                        people={people}
-                                        className="w-2.5 h-2.5 shrink-0"
-                                        showJointIcon
-                                      />
-                                      <span>{getOwnerDisplayName(acct.ownerId ?? null, people)}</span>
-                                    </span>
+                                    <PersonBadge
+                                      personId={acct.ownerId ?? null}
+                                      people={people}
+                                      iconClassName="w-2.5 h-2.5 shrink-0"
+                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded"
+                                      showJointIcon
+                                    >
+                                      {getOwnerDisplayName(acct.ownerId ?? null, people)}
+                                    </PersonBadge>
                                     <span aria-hidden="true">·</span>
                                     <span className="font-medium text-slate-600 dark:text-slate-300">
                                       {getPortfolioAssetTypeLabel(acctType)}

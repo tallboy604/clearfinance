@@ -38,6 +38,7 @@ import {
   FireModelingInfoModals,
   ModelingInfoTopic,
 } from './FireModelingInfoModals';
+import { PersonIcon } from './PersonBadge';
 
 interface FireModelingTabProps {
   mode: 'montecarlo' | 'backtesting';
@@ -173,6 +174,9 @@ export function FireModelingTab({
       Math.round(effectiveAssumptions.targetRetirementAge - effectiveAssumptions.currentAge)
     );
     return {
+      people,
+      primaryPerson: primary ?? people[0] ?? null,
+      spousePerson: spouse ?? null,
       primaryFull,
       primaryShort,
       primaryAgeNow,
@@ -3028,13 +3032,6 @@ export function FireModelingTab({
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-rose-600 dark:text-rose-400';
 
-                    const partnerAgeSummary =
-                      c.fiYear !== null && fiPrimaryAge !== null
-                        ? fiSpouseAge !== null && householdPartners.spouseShort
-                          ? `${c.fiYear} · ${householdPartners.primaryShort} ${fiPrimaryAge}, ${householdPartners.spouseShort} ${fiSpouseAge}`
-                          : `${c.fiYear} · Age ${fiPrimaryAge}`
-                        : null;
-
                     const partnerAgeTitle =
                       c.fiYear !== null && fiPrimaryAge !== null
                         ? fiSpouseAge !== null && householdPartners.spouseFull
@@ -3083,8 +3080,32 @@ export function FireModelingTab({
                                   ? 'Now (0 yrs)'
                                   : `${yearsToFi} ${yearsToFi === 1 ? 'yr' : 'yrs'}`}
                               </div>
-                              <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                                {partnerAgeSummary}
+                              <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 inline-flex items-center gap-1">
+                                <span>{c.fiYear}</span>
+                                <span aria-hidden="true">·</span>
+                                <span className="inline-flex items-center gap-0.5">
+                                  <PersonIcon
+                                    person={householdPartners.primaryPerson}
+                                    people={householdPartners.people}
+                                    className="w-3 h-3 shrink-0"
+                                    showJointIcon={false}
+                                  />
+                                  <span>{fiPrimaryAge}</span>
+                                </span>
+                                {fiSpouseAge !== null && householdPartners.spousePerson && (
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                                      /
+                                    </span>
+                                    <PersonIcon
+                                      person={householdPartners.spousePerson}
+                                      people={householdPartners.people}
+                                      className="w-3 h-3 shrink-0"
+                                      showJointIcon={false}
+                                    />
+                                    <span>{fiSpouseAge}</span>
+                                  </span>
+                                )}
                               </div>
                             </div>
                           ) : (

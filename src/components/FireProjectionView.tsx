@@ -74,7 +74,7 @@ import {
   ProjectionModelInfoKey,
 } from './FireProjectionInfoModals';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge, PersonIcon } from './PersonBadge';
 import { evaluateBasicArithmetic } from '../utils/mathEval';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { TodoBadge } from './TodoMarker';
@@ -637,8 +637,22 @@ export function FireProjectionView({
     [currentYear, fireDoc, isReal, projection.rows]
   );
 
+  const householdPeople = useMemo(
+    () => fireDoc.incomeWorksheet?.people ?? [],
+    [fireDoc.incomeWorksheet?.people]
+  );
+
+  const primaryPerson = useMemo(
+    () => householdPeople.find((p) => p.role === 'primary') ?? householdPeople[0] ?? null,
+    [householdPeople]
+  );
+  const spousePerson = useMemo(
+    () => householdPeople.find((p) => p.role === 'spouse') ?? null,
+    [householdPeople]
+  );
+
   const currentYearPeopleAges = useMemo(() => {
-    const rawPeople = fireDoc.incomeWorksheet?.people ?? [];
+    const rawPeople = householdPeople;
     if (rawPeople.length === 0) {
       return [
         {
@@ -665,7 +679,7 @@ export function FireProjectionView({
           role: p.role,
         };
       });
-  }, [currentYear, effectiveAssumptions.currentAge, fireDoc.incomeWorksheet?.people, sources.primaryName]);
+  }, [currentYear, effectiveAssumptions.currentAge, householdPeople, sources.primaryName]);
 
   const currentYearSnapshot = useMemo(() => {
     const firstRow = projection.rows[0];
@@ -2985,17 +2999,19 @@ export function FireProjectionView({
               {currentYearPeopleAges.map((person, idx) => (
                 <span key={person.id} className="inline-flex items-center gap-1 shrink-0">
                   {idx > 0 && (
-                    <span className="text-slate-300 dark:text-slate-600 mr-1" aria-hidden="true">
+                    <span className="text-slate-300 dark:text-slate-600 mr-0.5" aria-hidden="true">
                       ·
                     </span>
                   )}
-                  <PersonIcon
+                  <PersonBadge
                     personId={person.id}
                     people={fireDoc.incomeWorksheet?.people ?? []}
-                    className="w-3 h-3 shrink-0"
+                    iconClassName="w-3 h-3 shrink-0"
+                    className="text-xs font-medium px-1.5 py-0.5 rounded-md"
                     showJointIcon={false}
-                  />
-                  <span className="font-medium">{person.name}</span>
+                  >
+                    {person.name}
+                  </PersonBadge>
                   <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     {person.age}
                   </span>
@@ -3688,24 +3704,28 @@ export function FireProjectionView({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-slate-800/80 text-xs text-slate-500 dark:text-slate-400">
             <div className="flex flex-wrap items-center gap-4">
               {barChartData.incomeSeries.length > 0 ? (
-                barChartData.incomeSeries.map((s) => (
-                  <span key={s.key} className="inline-flex items-center gap-1.5">
-                    {s.key !== '__household__' ? (
-                      <PersonIcon
-                        personId={s.key}
-                        people={fireDoc.incomeWorksheet?.people ?? []}
-                        className="w-3 h-3 shrink-0"
-                        showJointIcon={false}
-                      />
-                    ) : (
+                barChartData.incomeSeries.map((s) =>
+                  s.key !== '__household__' ? (
+                    <PersonBadge
+                      key={s.key}
+                      personId={s.key}
+                      people={fireDoc.incomeWorksheet?.people ?? []}
+                      iconClassName="w-3 h-3 shrink-0"
+                      className="text-xs font-medium px-1.5 py-0.5 rounded-md"
+                      showJointIcon={false}
+                    >
+                      {s.label} Income
+                    </PersonBadge>
+                  ) : (
+                    <span key={s.key} className="inline-flex items-center gap-1.5">
                       <span
                         className="w-2.5 h-2.5 inline-block rounded-xs"
                         style={{ backgroundColor: s.color }}
                       />
-                    )}
-                    <span>{s.label} Income</span>
-                  </span>
-                ))
+                      <span>{s.label} Income</span>
+                    </span>
+                  )
+                )
               ) : (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2.5 h-2.5 bg-emerald-600 inline-block rounded-xs" />
@@ -3841,14 +3861,41 @@ export function FireProjectionView({
                             {r.year}
                           </span>
                           <span
-                            className="text-slate-500 dark:text-slate-400"
-                            title={
+                            className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400"
+                            title={`${
+                              r.spouseAge !== null
+                                ? `${primaryPerson?.name.trim() || sources.primaryName || 'Primary'} ${r.age} / ${spousePerson?.name.trim() || sources.spouseName || 'Spouse'} ${r.spouseAge}`
+                                : `${primaryPerson?.name.trim() || sources.primaryName || 'Primary'} ${r.age}`
+                            } · ${
                               r.yearIndex === 0
                                 ? 'Current year'
                                 : `+${r.yearIndex} ${r.yearIndex === 1 ? 'year' : 'years'} from now`
-                            }
+                            }`}
                           >
-                            · {r.spouseAge !== null ? `${r.age} / ${r.spouseAge}` : r.age}
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-0.5">
+                              <PersonIcon
+                                person={primaryPerson}
+                                people={householdPeople}
+                                className="w-3 h-3 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{r.age}</span>
+                            </span>
+                            {r.spouseAge !== null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                                  /
+                                </span>
+                                <PersonIcon
+                                  person={spousePerson}
+                                  people={householdPeople}
+                                  className="w-3 h-3 shrink-0"
+                                  showJointIcon={false}
+                                />
+                                <span>{r.spouseAge}</span>
+                              </span>
+                            )}
                           </span>
                           {r.hasOverride && (
                             <span className="text-[10px] font-sans font-medium text-blue-600 dark:text-blue-400">

@@ -66,7 +66,7 @@ import {
 } from './FirePortfolioCharts';
 import { FirePortfolioHierarchyView } from './FirePortfolioHierarchyView';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge } from './PersonBadge';
 
 export type { FirePortfolioSubTab };
 
@@ -2131,16 +2131,18 @@ export function FirePortfolioView({
                                                   {sub.accountLabel}
                                                 </span>
                                                 {sub.ownerLabel && (
-                                                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
-                                                    <span>·</span>
-                                                    <PersonIcon
+                                                  <>
+                                                    <span aria-hidden="true" className="text-[10px] text-slate-400 dark:text-slate-500">·</span>
+                                                    <PersonBadge
                                                       personId={sub.ownerId}
                                                       people={people}
-                                                      className="w-2.5 h-2.5 shrink-0"
+                                                      iconClassName="w-2.5 h-2.5 shrink-0"
+                                                      className="text-[10px] font-medium px-1.5 py-0.5 rounded"
                                                       showJointIcon
-                                                    />
-                                                    <span>{sub.ownerLabel}</span>
-                                                  </span>
+                                                    >
+                                                      {sub.ownerLabel}
+                                                    </PersonBadge>
+                                                  </>
                                                 )}
                                                 {!isAcctExpanded && sub.rows.length > 0 && (
                                                   <span className="text-[10px] text-slate-400 dark:text-slate-500">
@@ -2805,6 +2807,8 @@ export function FirePortfolioView({
                                     }`
                                   : null;
 
+                              const resolvedOwnerId = linkedAcct?.ownerId ?? asset.ownerId ?? null;
+                              const resolvedOwnerLabel = getOwnerDisplayName(resolvedOwnerId, people);
                               const priorVal = draftValuationPriorSnapshot
                                 ? Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0)
                                 : null;
@@ -2825,14 +2829,26 @@ export function FirePortfolioView({
                                     <div className="font-semibold text-slate-900 dark:text-slate-100 leading-snug">
                                       {asset.name}
                                     </div>
-                                    <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">
-                                      {asset.institution}
+                                    <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5">
+                                      <span>{asset.institution}</span>
                                       <span className="sm:hidden">
-                                        {' '}
                                         · {getPortfolioAssetTypeLabel(asset.type)}
                                       </span>
+                                      {resolvedOwnerLabel && (
+                                        <span className="md:hidden inline-flex items-center">
+                                          <PersonBadge
+                                            personId={resolvedOwnerId}
+                                            people={people}
+                                            iconClassName="w-2.5 h-2.5 shrink-0"
+                                            className="text-[10px] font-medium px-1.5 py-0.5 rounded"
+                                            showJointIcon
+                                          >
+                                            {resolvedOwnerLabel}
+                                          </PersonBadge>
+                                        </span>
+                                      )}
                                       {inactiveHint && (
-                                        <span className="ml-1 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                        <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
                                           · {inactiveHint}
                                         </span>
                                       )}
@@ -2842,15 +2858,15 @@ export function FirePortfolioView({
                                     {getPortfolioAssetTypeLabel(asset.type)}
                                   </td>
                                   <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-                                    <span className="inline-flex items-center gap-1.5">
-                                      <PersonIcon
-                                        personId={asset.ownerId ?? null}
-                                        people={people}
-                                        className="w-3 h-3 shrink-0"
-                                        showJointIcon
-                                      />
-                                      <span>{getOwnerDisplayName(asset.ownerId, people)}</span>
-                                    </span>
+                                    <PersonBadge
+                                      personId={resolvedOwnerId}
+                                      people={people}
+                                      iconClassName="w-3 h-3 shrink-0"
+                                      className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
+                                      showJointIcon
+                                    >
+                                      {resolvedOwnerLabel}
+                                    </PersonBadge>
                                   </td>
                                   {draftValuationPriorSnapshot && (
                                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
@@ -3490,18 +3506,31 @@ export function FirePortfolioView({
                                                     {group.assets.length === 1 ? 'asset' : 'assets'}
                                                   </span>
                                                 </div>
-                                                {(group.inactiveHint || group.typeLabel) && (
-                                                  <div className="sm:hidden text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
-                                                    {group.typeLabel}
+                                                {(group.ownerLabel || group.inactiveHint || group.typeLabel) && (
+                                                  <div className="md:hidden flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
+                                                    {group.ownerLabel && (
+                                                      <PersonBadge
+                                                        personId={group.ownerId}
+                                                        people={people}
+                                                        iconClassName="w-2.5 h-2.5 shrink-0"
+                                                        className="text-[10px] font-medium px-1.5 py-0.5 rounded"
+                                                        showJointIcon
+                                                      >
+                                                        {group.ownerLabel}
+                                                      </PersonBadge>
+                                                    )}
+                                                    {group.typeLabel && (
+                                                      <span className="sm:hidden">{group.typeLabel}</span>
+                                                    )}
                                                     {group.inactiveHint && (
-                                                      <span className="ml-1 font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                                                      <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
                                                         · {group.inactiveHint}
                                                       </span>
                                                     )}
                                                   </div>
                                                 )}
                                                 {group.inactiveHint && (
-                                                  <div className="hidden sm:block text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
+                                                  <div className="hidden md:block text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
                                                     {group.inactiveHint}
                                                   </div>
                                                 )}
@@ -3512,15 +3541,15 @@ export function FirePortfolioView({
                                             {group.typeLabel}
                                           </td>
                                           <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-                                            <span className="inline-flex items-center gap-1.5">
-                                              <PersonIcon
-                                                personId={group.ownerId}
-                                                people={people}
-                                                className="w-3 h-3 shrink-0"
-                                                showJointIcon
-                                              />
-                                              <span>{group.ownerLabel}</span>
-                                            </span>
+                                            <PersonBadge
+                                              personId={group.ownerId}
+                                              people={people}
+                                              iconClassName="w-3 h-3 shrink-0"
+                                              className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
+                                              showJointIcon
+                                            >
+                                              {group.ownerLabel}
+                                            </PersonBadge>
                                           </td>
                                           <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
                                             <div className="pr-[22px]">

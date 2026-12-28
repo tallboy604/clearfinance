@@ -27,7 +27,7 @@ import {
   getAdultPeople,
   summarizeIncomeWorksheet,
 } from '../utils/fireIncomeWorksheet';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge } from './PersonBadge';
 import { TodoBadge } from './TodoMarker';
 import { YearInput } from './YearInput';
 
@@ -308,10 +308,14 @@ export function FirePeopleAccountsView({
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <PersonIcon person={person} people={worksheet.people} className="w-4 h-4 shrink-0" />
-                        <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+                        <PersonBadge
+                          person={person}
+                          people={worksheet.people}
+                          iconClassName="w-3.5 h-3.5 shrink-0"
+                          className="font-semibold text-xs sm:text-sm px-2 py-0.5 rounded-md"
+                        >
                           {displayName}
-                        </span>
+                        </PersonBadge>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                           {getPersonRoleLabel(person.role)}
                         </span>
@@ -418,10 +422,14 @@ export function FirePeopleAccountsView({
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <PersonIcon person={child} people={worksheet.people} className="w-4 h-4 shrink-0" />
-                          <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+                          <PersonBadge
+                            person={child}
+                            people={worksheet.people}
+                            iconClassName="w-3.5 h-3.5 shrink-0"
+                            className="font-semibold text-xs sm:text-sm px-2 py-0.5 rounded-md"
+                          >
                             {displayName}
-                          </span>
+                          </PersonBadge>
                           <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
                             Child
                           </span>
@@ -615,24 +623,24 @@ export function FirePeopleAccountsView({
                   >
                     Icon Colour
                   </label>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
-                    <PersonIcon
-                      person={{
-                        id: editingPersonId ?? 'preview',
-                        name: personNameDraft || 'Preview',
-                        role:
-                          personModalMode === 'edit' && editingPerson
-                            ? editingPerson.role
-                            : personRoleDraft,
-                        birthYear: personBirthYearDraft ?? currentYear - 35,
-                        color: personColorDraft,
-                      }}
-                      className="w-3.5 h-3.5 shrink-0"
-                    />
+                  <PersonBadge
+                    person={{
+                      id: editingPersonId ?? 'preview',
+                      name: personNameDraft || 'Preview',
+                      role:
+                        personModalMode === 'edit' && editingPerson
+                          ? editingPerson.role
+                          : personRoleDraft,
+                      birthYear: personBirthYearDraft ?? currentYear - 35,
+                      color: personColorDraft,
+                    }}
+                    iconClassName="w-3.5 h-3.5 shrink-0"
+                    className="text-[11px] font-medium px-2 py-0.5 rounded-md"
+                  >
                     <span className="truncate max-w-[140px]">
                       {personNameDraft.trim() || 'Preview'}
                     </span>
-                  </span>
+                  </PersonBadge>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {FIRE_PERSON_COLOR_PALETTE.map((swatch) => {

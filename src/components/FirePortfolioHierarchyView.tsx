@@ -52,7 +52,7 @@ import {
   getInstitutionKey,
   getOwnerDisplayName,
 } from '../utils/firePortfolio';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge } from './PersonBadge';
 
 function getAccountCategoryLabel(category: FireAccountCategory): string {
   return FIRE_ACCOUNT_CATEGORY_OPTIONS.find((opt) => opt.value === category)?.label ?? category;
@@ -1714,15 +1714,15 @@ export function FirePortfolioHierarchyView({
                                       )}
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
-                                      <span className="inline-flex items-center gap-1">
-                                        <PersonIcon
-                                          personId={account.ownerId ?? null}
-                                          people={people}
-                                          className="w-3 h-3 shrink-0"
-                                          showJointIcon
-                                        />
-                                        <span>{ownerName}</span>
-                                      </span>
+                                      <PersonBadge
+                                        personId={account.ownerId ?? null}
+                                        people={people}
+                                        iconClassName="w-3 h-3 shrink-0"
+                                        className="text-[10.5px] font-medium px-1.5 py-0.5 rounded"
+                                        showJointIcon
+                                      >
+                                        {ownerName}
+                                      </PersonBadge>
                                       <span aria-hidden="true">·</span>
                                       <span>{categoryLabel}</span>
                                       <span aria-hidden="true">·</span>

@@ -36,7 +36,7 @@ import { FireIncomeSubTab, FirePeopleAccountsSubTab } from '../utils/urlRouting'
 import { CppCalculatorModal } from './CppCalculatorModal';
 import { IncomeTimelineChart } from './IncomeTimelineChart';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge, PersonIcon } from './PersonBadge';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { YearInput } from './YearInput';
 
@@ -707,9 +707,31 @@ export function FireIncomeWorksheetView({
                         </span>
                         <span
                           title={ageTooltip}
-                          className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
+                          className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
                         >
-                          {formatAgeLabelForYear(pt.year)}
+                          <span className="inline-flex items-center gap-0.5">
+                            <PersonIcon
+                              person={summary.primaryPerson}
+                              people={worksheet.people}
+                              className="w-3 h-3 shrink-0"
+                              showJointIcon={false}
+                            />
+                            <span>{calculateAgeFromBirthYear(primaryBirthYear, pt.year)}</span>
+                          </span>
+                          {spouseBirthYear !== null && (
+                            <span className="inline-flex items-center gap-0.5">
+                              <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                                /
+                              </span>
+                              <PersonIcon
+                                person={summary.spousePerson}
+                                people={worksheet.people}
+                                className="w-3 h-3 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{calculateAgeFromBirthYear(spouseBirthYear, pt.year)}</span>
+                            </span>
+                          )}
                         </span>
                       </td>
                       <td className="py-2 px-3 text-right whitespace-nowrap">
@@ -927,14 +949,14 @@ export function FireIncomeWorksheetView({
                               <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                                 {item.label}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                <PersonIcon
-                                  person={earnerPerson}
-                                  people={worksheet.people}
-                                  className="w-3 h-3 shrink-0"
-                                />
-                                <span>{earnerName}</span>
-                              </span>
+                              <PersonBadge
+                                person={earnerPerson}
+                                people={worksheet.people}
+                                iconClassName="w-3 h-3 shrink-0"
+                                className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
+                              >
+                                {earnerName}
+                              </PersonBadge>
                               {upcomingNow && item.startYear != null && (
                                 <span className="text-[11px] text-blue-600 dark:text-blue-400">
                                   · Starts {item.startYear} ({startAgeLabel})
@@ -1119,13 +1141,15 @@ export function FireIncomeWorksheetView({
                   {/* Person Group Header */}
                   <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="w-7 h-7 rounded-lg bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shrink-0">
-                        <PersonIcon person={person} people={worksheet.people} className="w-3.5 h-3.5 shrink-0" />
-                      </span>
+                      <PersonBadge
+                        person={person}
+                        people={worksheet.people}
+                        iconClassName="w-3.5 h-3.5 shrink-0"
+                        className="font-display font-semibold text-sm px-2 py-1 rounded-lg shrink-0"
+                      >
+                        {displayName}
+                      </PersonBadge>
                       <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                        <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
-                          {displayName}
-                        </h3>
                         <span className="text-[11px] text-slate-500 dark:text-slate-400">
                           {roleLabel}
                         </span>
@@ -1475,14 +1499,14 @@ export function FireIncomeWorksheetView({
                               <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                                 {item.name}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
-                                <PersonIcon
-                                  person={person}
-                                  people={worksheet.people}
-                                  className="w-3 h-3 shrink-0"
-                                />
-                                <span>{ownerName}</span>
-                              </span>
+                              <PersonBadge
+                                person={person}
+                                people={worksheet.people}
+                                iconClassName="w-3 h-3 shrink-0"
+                                className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
+                              >
+                                {ownerName}
+                              </PersonBadge>
                               {isCurrent && (
                                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
                                   · This year
@@ -1829,17 +1853,17 @@ export function FireIncomeWorksheetView({
                     : 'Edit OAS Pension'}
                 </h2>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-1">
-                  <PersonIcon
+                  <PersonBadge
                     person={editingGovPension.person}
                     people={worksheet.people}
-                    className="w-3 h-3 shrink-0"
-                  />
-                  <span>
+                    iconClassName="w-3 h-3 shrink-0"
+                    className="font-sans text-[11px] font-medium px-1.5 py-0.5 rounded-md"
+                  >
                     {editingGovPension.person.name ||
                       (editingGovPension.person.role === 'primary'
                         ? 'Primary Planner'
                         : 'Spouse / Partner')}
-                  </span>
+                  </PersonBadge>
                   <span>
                     · Current age{' '}
                     {calculateAgeFromBirthYear(editingGovPension.person.birthYear, currentYear)} (

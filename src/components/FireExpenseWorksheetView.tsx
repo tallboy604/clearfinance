@@ -54,7 +54,7 @@ import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { ExpenseCompareActualsModal } from './ExpenseCompareActualsModal';
 import { ExpenseTimelineChart } from './ExpenseTimelineChart';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge, PersonIcon } from './PersonBadge';
 import { WorksheetPieChart, WorksheetPieSlice } from './WorksheetPieChart';
 import { YearInput } from './YearInput';
 
@@ -1002,9 +1002,31 @@ export function FireExpenseWorksheetView({
                           </span>
                           <span
                             title={ageTooltip}
-                            className="ml-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
+                            className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
                           >
-                            {formatAgeLabelForYear(pt.year)}
+                            <span className="inline-flex items-center gap-0.5">
+                              <PersonIcon
+                                person={primaryPerson}
+                                people={householdPeople}
+                                className="w-3 h-3 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{Math.max(0, effectiveCurrentAge + (pt.year - currentYear))}</span>
+                            </span>
+                            {spouseBirthYear !== null && (
+                              <span className="inline-flex items-center gap-0.5">
+                                <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+                                  /
+                                </span>
+                                <PersonIcon
+                                  person={spousePerson}
+                                  people={householdPeople}
+                                  className="w-3 h-3 shrink-0"
+                                  showJointIcon={false}
+                                />
+                                <span>{Math.max(0, pt.year - spouseBirthYear)}</span>
+                              </span>
+                            )}
                           </span>
                         </td>
                         <td className="py-2 px-3 text-right whitespace-nowrap">
@@ -1434,18 +1456,49 @@ export function FireExpenseWorksheetView({
                     <div
                       key={item.id}
                       onClick={() => openEditPeriodicModal(item)}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
+                      className="px-3.5 sm:px-4 py-3 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors cursor-pointer"
                     >
-                      <div className="flex items-start gap-3 min-w-0 flex-1">
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                            <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
-                              {item.name}
-                            </span>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+                        {/* Left / Top: Title + Mobile Actions + Metadata */}
+                        <div className="min-w-0 flex-1 space-y-1 sm:space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                              <span className="font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
+                                {item.name}
+                              </span>
+                            </div>
+
+                            {/* Mobile action buttons pinned to title row */}
+                            <div className="flex sm:hidden items-center gap-0.5 shrink-0 -mr-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditPeriodicModal(item);
+                                }}
+                                aria-label={`Edit ${item.name}`}
+                                title={`Edit ${item.name}`}
+                                className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeletePeriodicItem(item.id);
+                                }}
+                                aria-label={`Delete ${item.name}`}
+                                title={`Delete ${item.name}`}
+                                className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                          <div className="pl-[22px] sm:pl-0 flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                             {stats.isRecurring ? (
                               <>
                                 <span>
@@ -1468,52 +1521,59 @@ export function FireExpenseWorksheetView({
                             <span aria-hidden="true">·</span>
                             <span>Cost: {fmt(item.estimatedCost)}</span>
                             {item.notes && (
-                              <>
+                              <span className="hidden sm:inline-flex items-center gap-2 min-w-0">
                                 <span aria-hidden="true">·</span>
                                 <span className="font-sans truncate max-w-[220px]">
                                   {item.notes}
                                 </span>
-                              </>
+                              </span>
                             )}
                           </div>
-                        </div>
-                      </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <p className="font-mono tabular-nums font-semibold text-xs sm:text-sm text-blue-600 dark:text-blue-400">
-                            {fmt(stats.annualAmortized)}/yr
-                          </p>
-                          <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                            Lifetime: {fmt(stats.lifetimeCost)} · over {stats.amortizedYears} yrs
-                          </p>
+                          {item.notes && (
+                            <p className="sm:hidden pl-[22px] text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                              {item.notes}
+                            </p>
+                          )}
                         </div>
 
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openEditPeriodicModal(item);
-                            }}
-                            aria-label={`Edit ${item.name}`}
-                            title={`Edit ${item.name}`}
-                            className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeletePeriodicItem(item.id);
-                            }}
-                            aria-label={`Delete ${item.name}`}
-                            title={`Delete ${item.name}`}
-                            className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                        {/* Right / Bottom: Amortized & Lifetime + Desktop Actions */}
+                        <div className="pl-[22px] sm:pl-0 pt-1.5 sm:pt-0 mt-0.5 sm:mt-0 border-t border-slate-100 dark:border-slate-800/70 sm:border-t-0 flex items-baseline justify-between sm:justify-end sm:items-center gap-3 shrink-0">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 w-full sm:w-auto sm:block sm:text-right">
+                            <p className="font-mono tabular-nums font-semibold text-xs sm:text-sm text-blue-600 dark:text-blue-400">
+                              {fmt(stats.annualAmortized)}/yr
+                            </p>
+                            <p className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+                              Lifetime: {fmt(stats.lifetimeCost)} · {stats.amortizedYears} yrs
+                            </p>
+                          </div>
+
+                          <div className="hidden sm:flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openEditPeriodicModal(item);
+                              }}
+                              aria-label={`Edit ${item.name}`}
+                              title={`Edit ${item.name}`}
+                              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleDeletePeriodicItem(item.id);
+                              }}
+                              aria-label={`Delete ${item.name}`}
+                              title={`Delete ${item.name}`}
+                              className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -1521,11 +1581,11 @@ export function FireExpenseWorksheetView({
                 })}
               </div>
 
-              <div className="px-4 py-2.5 bg-slate-50/90 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+              <div className="px-3.5 sm:px-4 py-2.5 bg-slate-50/90 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
                 <span>
                   Calculated Annual Amortized Amount ({summary.activePeriodicCount} active · over {summary.lifespanYears} yrs)
                 </span>
-                <div className="flex flex-wrap items-center gap-4 font-mono tabular-nums">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-4 gap-y-0.5 font-mono tabular-nums">
                   <span className="text-slate-500 dark:text-slate-400 font-normal">
                     Lifetime Total: {fmt(summary.periodicLifetimeTotal)}
                   </span>
@@ -1538,18 +1598,30 @@ export function FireExpenseWorksheetView({
           )}
 
           {upcomingSchedule.length > 0 && (
-            <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#13191D]/60 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-              <span className="font-semibold text-slate-700 dark:text-slate-200 shrink-0">
-                Upcoming Scheduled Years:
+            <div className="px-3.5 sm:px-4 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-[#13191D]/60 space-y-2 text-xs">
+              <span className="block font-semibold text-slate-700 dark:text-slate-200">
+                Upcoming Scheduled Years
               </span>
-              {upcomingSchedule.slice(0, 6).map((slot) => (
-                <span key={slot.year} className="text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                  {slot.year}: <span className="font-semibold text-slate-900 dark:text-slate-100">{fmt(slot.total)}</span>{' '}
-                  <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
-                    ({slot.labels.join(', ')})
-                  </span>
-                </span>
-              ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-1.5">
+                {upcomingSchedule.slice(0, 6).map((slot) => (
+                  <div
+                    key={slot.year}
+                    className="flex items-baseline justify-between gap-2 min-w-0 text-slate-600 dark:text-slate-300"
+                  >
+                    <div className="min-w-0 truncate">
+                      <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-200">
+                        {slot.year}
+                      </span>{' '}
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        ({slot.labels.join(', ')})
+                      </span>
+                    </div>
+                    <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                      {fmt(slot.total)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </section>
@@ -1598,20 +1670,34 @@ export function FireExpenseWorksheetView({
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                 {activeTaxCalc.incomeSplittingEnabled ? (
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="inline-flex items-center gap-1">
-                      <PersonIcon person={primaryPerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="inline-flex items-center gap-1.5">
+                      <PersonBadge
+                        person={primaryPerson}
+                        people={householdPeople}
+                        iconClassName="w-3 h-3 shrink-0"
+                        className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                      >
+                        {primaryPersonName}
+                      </PersonBadge>
                       <span>
-                        {primaryPersonName} ({activeTaxCalc.primarySplitPct}%):{' '}
+                        ({activeTaxCalc.primarySplitPct}%):{' '}
                         {fmt(activeTaxCalc.primaryBaseReal)} × {activeTaxCalc.primaryRatePct.toFixed(1)}% ={' '}
                         {fmt(activeTaxCalc.primaryTaxReal)}
                       </span>
                     </span>
                     <span aria-hidden="true">·</span>
-                    <span className="inline-flex items-center gap-1">
-                      <PersonIcon person={spousePerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5">
+                      <PersonBadge
+                        person={spousePerson}
+                        people={householdPeople}
+                        iconClassName="w-3 h-3 shrink-0"
+                        className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                      >
+                        {spousePersonName ?? 'Spouse'}
+                      </PersonBadge>
                       <span>
-                        {spousePersonName ?? 'Spouse'} ({activeTaxCalc.spouseSplitPct}%):{' '}
+                        ({activeTaxCalc.spouseSplitPct}%):{' '}
                         {fmt(activeTaxCalc.spouseBaseReal)} × {activeTaxCalc.spouseRatePct.toFixed(1)}% ={' '}
                         {fmt(activeTaxCalc.spouseTaxReal)}
                       </span>
@@ -2138,7 +2224,7 @@ export function FireExpenseWorksheetView({
                 />
               </div>
 
-              <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-xs">
                 <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
                   {previewModalPeriodicStats.isRecurring
                     ? `${previewModalPeriodicStats.occurrencesInLifespan}× in lifespan${
@@ -2148,7 +2234,7 @@ export function FireExpenseWorksheetView({
                       }`
                     : `One-time in ${Math.round(draftPerStartYear || currentYear)}`}
                 </span>
-                <div className="flex flex-wrap items-center gap-3 font-mono tabular-nums">
+                <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-3 gap-y-0.5 font-mono tabular-nums">
                   <span className="text-[11px] text-slate-600 dark:text-slate-300">
                     Lifetime: {fmt(previewModalPeriodicStats.lifetimeCost)}
                   </span>
@@ -2572,8 +2658,14 @@ export function FireExpenseWorksheetView({
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
                           <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">
-                            <PersonIcon person={primaryPerson} people={householdPeople} className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{primaryPersonName} (%)</span>
+                            <PersonBadge
+                              person={primaryPerson}
+                              people={householdPeople}
+                              iconClassName="w-3 h-3 shrink-0"
+                              className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                            >
+                              {primaryPersonName} (%)
+                            </PersonBadge>
                           </label>
                           <NumericInput
                             min={0}
@@ -2589,8 +2681,14 @@ export function FireExpenseWorksheetView({
                         </div>
                         <div>
                           <label className="flex items-center gap-1 text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 truncate">
-                            <PersonIcon person={spousePerson} people={householdPeople} className="w-3 h-3 shrink-0" />
-                            <span className="truncate">{spousePersonName ?? 'Spouse'} (%)</span>
+                            <PersonBadge
+                              person={spousePerson}
+                              people={householdPeople}
+                              iconClassName="w-3 h-3 shrink-0"
+                              className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                            >
+                              {spousePersonName ?? 'Spouse'} (%)
+                            </PersonBadge>
                           </label>
                           <NumericInput
                             min={0}
@@ -2637,10 +2735,17 @@ export function FireExpenseWorksheetView({
                   {previewModalTaxCalc.incomeSplittingEnabled && (
                     <div className="pt-1 pb-0.5 space-y-1 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                          <PersonIcon person={primaryPerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                          <PersonBadge
+                            person={primaryPerson}
+                            people={householdPeople}
+                            iconClassName="w-3 h-3 shrink-0"
+                            className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                          >
+                            {primaryPersonName}
+                          </PersonBadge>
                           <span className="truncate">
-                            {primaryPersonName} ({previewModalTaxCalc.primarySplitPct}% · {previewModalTaxCalc.primaryRatePct.toFixed(1)}%)
+                            ({previewModalTaxCalc.primarySplitPct}% · {previewModalTaxCalc.primaryRatePct.toFixed(1)}%)
                           </span>
                         </span>
                         <span className="font-mono tabular-nums shrink-0">
@@ -2648,10 +2753,17 @@ export function FireExpenseWorksheetView({
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                          <PersonIcon person={spousePerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                          <PersonBadge
+                            person={spousePerson}
+                            people={householdPeople}
+                            iconClassName="w-3 h-3 shrink-0"
+                            className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                          >
+                            {spousePersonName ?? 'Spouse'}
+                          </PersonBadge>
                           <span className="truncate">
-                            {spousePersonName ?? 'Spouse'} ({previewModalTaxCalc.spouseSplitPct}% · {previewModalTaxCalc.spouseRatePct.toFixed(1)}%)
+                            ({previewModalTaxCalc.spouseSplitPct}% · {previewModalTaxCalc.spouseRatePct.toFixed(1)}%)
                           </span>
                         </span>
                         <span className="font-mono tabular-nums shrink-0">
@@ -3018,10 +3130,17 @@ export function FireExpenseWorksheetView({
                       {activeDrilldownTaxCalc.incomeSplittingEnabled && (
                         <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                              <PersonIcon person={primaryPerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                              <PersonBadge
+                                person={primaryPerson}
+                                people={householdPeople}
+                                iconClassName="w-3 h-3 shrink-0"
+                                className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                              >
+                                {primaryPersonName}
+                              </PersonBadge>
                               <span className="truncate">
-                                {primaryPersonName} ({activeDrilldownTaxCalc.primarySplitPct}%):{' '}
+                                ({activeDrilldownTaxCalc.primarySplitPct}%):{' '}
                                 {fmt(activeDrilldownTaxCalc.primaryBaseReal)} ×{' '}
                                 {activeDrilldownTaxCalc.primaryRatePct.toFixed(1)}%
                               </span>
@@ -3031,10 +3150,17 @@ export function FireExpenseWorksheetView({
                             </span>
                           </div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1 min-w-0 truncate">
-                              <PersonIcon person={spousePerson} people={householdPeople} className="w-3 h-3 shrink-0" />
+                            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                              <PersonBadge
+                                person={spousePerson}
+                                people={householdPeople}
+                                iconClassName="w-3 h-3 shrink-0"
+                                className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                              >
+                                {spousePersonName ?? 'Spouse'}
+                              </PersonBadge>
                               <span className="truncate">
-                                {spousePersonName ?? 'Spouse'} ({activeDrilldownTaxCalc.spouseSplitPct}%):{' '}
+                                ({activeDrilldownTaxCalc.spouseSplitPct}%):{' '}
                                 {fmt(activeDrilldownTaxCalc.spouseBaseReal)} ×{' '}
                                 {activeDrilldownTaxCalc.spouseRatePct.toFixed(1)}%
                               </span>

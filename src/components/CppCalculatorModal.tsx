@@ -28,7 +28,7 @@ import {
 import { formatCurrency } from '../utils/defaults';
 import { calculateAgeFromBirthYear } from '../utils/fireIncomeWorksheet';
 import { NumericInput } from './NumericInput';
-import { PersonIcon } from './PersonBadge';
+import { PersonBadge, PersonIcon } from './PersonBadge';
 
 interface CppCalculatorModalProps {
   open: boolean;
@@ -628,10 +628,17 @@ export function CppCalculatorModal({
                 </select>
               </div>
             ) : (
-              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums inline-flex items-center gap-1.5">
-                <PersonIcon person={activePerson} people={adults} className="w-3.5 h-3.5 shrink-0" />
+              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums inline-flex flex-wrap items-center gap-1.5">
+                <PersonBadge
+                  person={activePerson}
+                  people={adults}
+                  iconClassName="w-3.5 h-3.5 shrink-0"
+                  className="font-sans text-xs font-medium px-1.5 py-0.5 rounded-md"
+                >
+                  {displayName}
+                </PersonBadge>
                 <span>
-                  {displayName} · Born {activePerson.birthYear} (Age {currentAge} in {currentYear})
+                  · Born {activePerson.birthYear} (Age {currentAge} in {currentYear})
                 </span>
               </p>
             )}
@@ -969,8 +976,17 @@ export function CppCalculatorModal({
                             : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30 text-slate-600 dark:text-slate-300'
                         }`}
                       >
-                        <td className="px-3 py-1.5 text-left">
-                          Age {row.age} ({row.year})
+                        <td className="px-3 py-1.5 text-left" title={`${displayName} · Age ${row.age}`}>
+                          <span className="inline-flex items-center gap-1">
+                            <PersonIcon
+                              person={activePerson}
+                              people={adults}
+                              className="w-3 h-3 shrink-0"
+                              showJointIcon={false}
+                            />
+                            <span>{row.age}</span>
+                            <span className="text-slate-400 dark:text-slate-500">({row.year})</span>
+                          </span>
                         </td>
                         <td className="px-3 py-1.5 text-right">
                           {row.actuarialAdjustmentPct > 0 ? '+' : ''}
@@ -979,10 +995,34 @@ export function CppCalculatorModal({
                         <td className="px-3 py-1.5 text-right">{fmtMonthly(row.monthly)}</td>
                         <td className="px-3 py-1.5 text-right">{fmtWhole(row.annual)}</td>
                         <td className="px-3 py-1.5 text-right text-slate-500 dark:text-slate-400">
-                          {row.breakevenVs60Age !== null ? `Age ${row.breakevenVs60Age}` : '—'}
+                          {row.breakevenVs60Age !== null ? (
+                            <span className="inline-flex items-center justify-end gap-0.5" title={`${displayName} · Age ${row.breakevenVs60Age}`}>
+                              <PersonIcon
+                                person={activePerson}
+                                people={adults}
+                                className="w-2.5 h-2.5 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{row.breakevenVs60Age}</span>
+                            </span>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="px-3 py-1.5 text-right text-slate-500 dark:text-slate-400">
-                          {row.breakevenVs65Age !== null ? `Age ${row.breakevenVs65Age}` : '—'}
+                          {row.breakevenVs65Age !== null ? (
+                            <span className="inline-flex items-center justify-end gap-0.5" title={`${displayName} · Age ${row.breakevenVs65Age}`}>
+                              <PersonIcon
+                                person={activePerson}
+                                people={adults}
+                                className="w-2.5 h-2.5 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{row.breakevenVs65Age}</span>
+                            </span>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                       </tr>
                     );
@@ -1029,8 +1069,20 @@ export function CppCalculatorModal({
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                     {result.yearEvaluations.map((ev) => (
                       <tr key={ev.year} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/25">
-                        <td className="px-3 py-1 text-slate-700 dark:text-slate-200">
-                          {ev.year} · Age {ev.age}
+                        <td className="px-3 py-1 text-slate-700 dark:text-slate-200" title={`${displayName} · Age ${ev.age}`}>
+                          <span className="inline-flex items-center gap-1">
+                            <span>{ev.year}</span>
+                            <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-0.5">
+                              <PersonIcon
+                                person={activePerson}
+                                people={adults}
+                                className="w-3 h-3 shrink-0"
+                                showJointIcon={false}
+                              />
+                              <span>{ev.age}</span>
+                            </span>
+                          </span>
                         </td>
                         <td className="px-3 py-1 text-right">
                           <NumericInput

@@ -2,12 +2,45 @@ import React from 'react';
 import { FirePerson } from '../types/fire';
 import { getPersonColor, JOINT_OWNER_COLOR } from '../utils/fireDefaults';
 
-interface PersonIconProps {
+interface PersonIdentityProps {
   person?: FirePerson | null;
   personId?: string | null;
   people?: ReadonlyArray<FirePerson>;
+}
+
+interface PersonIconProps extends PersonIdentityProps {
   className?: string;
   showJointIcon?: boolean;
+}
+
+interface PersonBadgeProps extends PersonIdentityProps {
+  children: React.ReactNode;
+  iconClassName?: string;
+  className?: string;
+  showJointIcon?: boolean;
+}
+
+export function resolvePersonColor(
+  person?: FirePerson | null,
+  personId?: string | null,
+  people: ReadonlyArray<FirePerson> = []
+): string {
+  const resolved = person ?? (personId ? people.find((p) => p.id === personId) ?? null : null);
+  return resolved ? getPersonColor(resolved, people) : JOINT_OWNER_COLOR;
+}
+
+/**
+ * Subtle translucent background tinted with the person's configured color.
+ */
+export function getPersonTintStyle(
+  person?: FirePerson | null,
+  personId?: string | null,
+  people: ReadonlyArray<FirePerson> = []
+): React.CSSProperties {
+  const color = resolvePersonColor(person, personId, people);
+  return {
+    backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
+  };
 }
 
 /**
@@ -51,5 +84,35 @@ export function PersonIcon({
       <circle cx="12" cy="7" r="4" />
       <path d="M12 13c-4.42 0-8 2.24-8 5v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2c0-2.76-3.58-5-8-5z" />
     </svg>
+  );
+}
+
+/**
+ * Renders a person's solid colored icon and name together on a light tinted background
+ * matching their configured color so they stand out cleanly in both light and dark modes.
+ */
+export function PersonBadge({
+  person,
+  personId,
+  people = [],
+  children,
+  iconClassName = 'w-3 h-3 shrink-0',
+  className = 'text-[11px] font-medium px-1.5 py-0.5 rounded-md',
+  showJointIcon = true,
+}: PersonBadgeProps) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 text-slate-800 dark:text-slate-100 leading-tight max-w-full ${className}`}
+      style={getPersonTintStyle(person, personId, people)}
+    >
+      <PersonIcon
+        person={person}
+        personId={personId}
+        people={people}
+        className={iconClassName}
+        showJointIcon={showJointIcon}
+      />
+      <span className="truncate">{children}</span>
+    </span>
   );
 }
