@@ -333,7 +333,7 @@ export function DataFileModal({
                   <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                        Export transactions
+                        Export all transactions ({ledger.transactions.length.toLocaleString()})
                       </span>
                       {onOpenExportSettings && (
                         <button

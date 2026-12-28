@@ -2185,7 +2185,7 @@ export default function App() {
       <input
         ref={localFileInputRef}
         type="file"
-        accept=".ccf.json"
+        accept=".ccf.json,.json,application/json"
         className="hidden"
         onChange={(e) =>
           void handleLocalFileInputChange(e, () => {
@@ -2197,7 +2197,7 @@ export default function App() {
       <input
         ref={fireLocalFileInputRef}
         type="file"
-        accept=".cfire.json"
+        accept=".cfire.json,.json,application/json"
         className="hidden"
         onChange={(e) =>
           void handleFireLocalFileInputChange(e, () => {

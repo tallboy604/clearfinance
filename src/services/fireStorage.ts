@@ -1029,9 +1029,10 @@ export async function saveFireBrowserDoc(
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');
         const store = tx.objectStore(IDB_STORE);
-        const req = store.put(payload, IDB_KEY);
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error ?? new Error('Failed to write to IndexedDB'));
+        store.put(payload, IDB_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Failed to write to IndexedDB'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
       });
       try {
         window.localStorage.removeItem(LOCAL_STORAGE_FALLBACK_KEY);
@@ -1060,9 +1061,10 @@ export async function clearFireBrowserDoc(): Promise<void> {
         await new Promise<void>((resolve, reject) => {
           const tx = db.transaction(IDB_STORE, 'readwrite');
           const store = tx.objectStore(IDB_STORE);
-          const req = store.clear();
-          req.onsuccess = () => resolve();
-          req.onerror = () => reject(req.error ?? new Error('Failed to clear IndexedDB'));
+          store.clear();
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB'));
+          tx.onabort = () => reject(tx.error ?? new Error('IndexedDB clear aborted'));
         });
       } finally {
         db.close();
@@ -1161,26 +1163,11 @@ export async function openFireDocWithNativePicker(
     handles = await pickerWin.showOpenFilePicker({
       multiple: false,
       excludeAcceptAllOption: false,
-      types: getFirePickerTypes(FIRE_FILE_EXTENSION),
+      types: getFirePickerTypes('.json'),
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return null;
-    if (err instanceof TypeError) {
-      try {
-        handles = await pickerWin.showOpenFilePicker({
-          multiple: false,
-          excludeAcceptAllOption: false,
-          types: getFirePickerTypes('.json'),
-        });
-      } catch (fallbackErr) {
-        if (fallbackErr instanceof DOMException && fallbackErr.name === 'AbortError') {
-          return null;
-        }
-        throw fallbackErr;
-      }
-    } else {
-      throw err;
-    }
+    throw err;
   }
   const handle = handles[0];
   if (!handle) return null;
@@ -1298,4 +1285,4 @@ export async function saveFireDocToLocalFile(
   };
 }
 
-export { canUseNativeOpenPicker };
+export { canUseNativeOpenPicker } from './localFile';

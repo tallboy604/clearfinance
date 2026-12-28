@@ -184,6 +184,7 @@ export function TransactionsView({
   const [isFilterExpanded, setIsFilterExpanded] = useState(hasActiveAdvancedFilters);
 
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [exportScope, setExportScope] = useState<'filtered' | 'all'>('filtered');
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
   const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(null);
@@ -677,11 +678,15 @@ export function TransactionsView({
     setSelectedIds(new Set(filteredTransactions.map((t) => t.id)));
   };
 
+  const exportTargetTransactions =
+    exportScope === 'all' ? transactions : filteredTransactions;
+
   const handleExportFormat = (format: TransactionExportFormat) => {
+    const target = exportScope === 'all' ? transactions : filteredTransactions;
     setExportMenuOpen(false);
-    if (filteredTransactions.length === 0) return;
+    if (target.length === 0) return;
     exportTransactions(
-      filteredTransactions,
+      target,
       {
         categories,
         tags,
@@ -853,8 +858,13 @@ export function TransactionsView({
           <div ref={exportMenuRef} className="relative">
             <button
               type="button"
-              disabled={filteredTransactions.length === 0}
-              onClick={() => setExportMenuOpen((prev) => !prev)}
+              disabled={transactions.length === 0}
+              onClick={() =>
+                setExportMenuOpen((prev) => {
+                  if (!prev) setExportScope('filtered');
+                  return !prev;
+                })
+              }
               aria-haspopup="menu"
               aria-expanded={exportMenuOpen}
               className="min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-50 hover:shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap disabled:opacity-40 cursor-pointer"
@@ -867,13 +877,56 @@ export function TransactionsView({
               <div
                 role="menu"
                 aria-label="Export transactions"
-                className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-48 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1 z-30"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-60 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg py-1.5 z-30"
               >
+                <div className="px-2.5 pt-1 pb-2 border-b border-slate-100 dark:border-slate-800 space-y-1.5">
+                  <div
+                    role="radiogroup"
+                    aria-label="Transactions to export"
+                    className="grid grid-cols-2 gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-lg border border-slate-200/70 dark:border-slate-800"
+                  >
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={exportScope === 'filtered'}
+                      onClick={() => setExportScope('filtered')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        exportScope === 'filtered'
+                          ? 'bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-2xs font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      Filtered ({filteredTransactions.length.toLocaleString()})
+                    </button>
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={exportScope === 'all'}
+                      onClick={() => setExportScope('all')}
+                      className={`px-2 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        exportScope === 'all'
+                          ? 'bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-2xs font-semibold'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      }`}
+                    >
+                      All ({transactions.length.toLocaleString()})
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 dark:text-slate-400 px-0.5">
+                    {exportTargetTransactions.length === 0
+                      ? 'No filtered transactions — switch to All to export.'
+                      : `Exporting ${exportTargetTransactions.length.toLocaleString()} ${
+                          exportScope === 'all' ? 'total' : 'filtered'
+                        } transaction${exportTargetTransactions.length === 1 ? '' : 's'}`}
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={exportTargetTransactions.length === 0}
                   onClick={() => handleExportFormat('csv')}
-                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
                   <span>Export CSV (.csv)</span>
@@ -881,8 +934,9 @@ export function TransactionsView({
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={exportTargetTransactions.length === 0}
                   onClick={() => handleExportFormat('xlsx')}
-                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                   <span>Export Excel (.xlsx)</span>
@@ -890,8 +944,9 @@ export function TransactionsView({
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={exportTargetTransactions.length === 0}
                   onClick={() => handleExportFormat('ofx')}
-                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Landmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
                   <span>Export OFX (.ofx)</span>
@@ -899,8 +954,9 @@ export function TransactionsView({
                 <button
                   type="button"
                   role="menuitem"
+                  disabled={exportTargetTransactions.length === 0}
                   onClick={() => handleExportFormat('qfx')}
-                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2 transition-colors cursor-pointer"
+                  className="w-full px-3 py-2 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none flex items-center gap-2 transition-colors cursor-pointer"
                 >
                   <Landmark className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
                   <span>Export QFX (.qfx)</span>

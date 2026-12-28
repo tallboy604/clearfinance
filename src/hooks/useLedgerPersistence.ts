@@ -64,6 +64,7 @@ export function useLedgerPersistence({
   const ledgerRef = useRef<LedgerDocument>(ledger);
   const savedLocalLedgerRef = useRef<LedgerDocument | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingOnLoadedRef = useRef<(() => void) | undefined>(undefined);
   const undoStackRef = useRef<UndoEntry[]>(undoStack);
   const unsavedChangesLogRef = useRef<UnsavedChangeEntry[]>(unsavedChangesLog);
   const localFileNameRef = useRef<string | null>(localFileName);
@@ -445,16 +446,22 @@ export function useLedgerPersistence({
     (err: unknown, fallback: string) => {
       const msg = err instanceof Error ? err.message : fallback;
       if (showWelcomeRef.current) setWelcomeNotice(msg);
-      else {
-        setStorageError(msg);
-        showToast(msg);
-      }
+      else setStorageError(msg);
+      showToast(msg);
     },
     [showToast]
   );
 
+  const triggerFallbackFileInput = useCallback(() => {
+    const input = localFileInputRef.current;
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }, []);
+
   const requestLoadFromFile = useCallback(
     async (onLoaded?: () => void) => {
+      pendingOnLoadedRef.current = onLoaded;
       if (canUseNativeOpenPicker()) {
         setIsFileBusy(true);
         setWelcomeNotice(null);
@@ -464,19 +471,25 @@ export function useLedgerPersistence({
             setFileProgress({ title: 'Loading Ledger Backup', ...update })
           );
           if (result) {
-            await applyLoadedLocalFile(result, onLoaded);
+            const cb = pendingOnLoadedRef.current;
+            pendingOnLoadedRef.current = undefined;
+            await applyLoadedLocalFile(result, cb);
+          } else {
+            pendingOnLoadedRef.current = undefined;
           }
         } catch (err) {
           if (err instanceof DOMException && err.name === 'AbortError') {
+            pendingOnLoadedRef.current = undefined;
             return;
           }
           if (
             err instanceof DOMException &&
             (err.name === 'SecurityError' || err.name === 'NotAllowedError')
           ) {
-            localFileInputRef.current?.click();
+            triggerFallbackFileInput();
             return;
           }
+          pendingOnLoadedRef.current = undefined;
           reportFileError(err, 'Unable to load the selected file.');
         } finally {
           setIsFileBusy(false);
@@ -485,16 +498,23 @@ export function useLedgerPersistence({
         return;
       }
 
-      localFileInputRef.current?.click();
+      triggerFallbackFileInput();
     },
-    [applyLoadedLocalFile, reportFileError]
+    [applyLoadedLocalFile, reportFileError, triggerFallbackFileInput]
   );
 
   const handleLocalFileInputChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>, onLoaded?: () => void) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
+      const inputEl = e.currentTarget;
+      const file = inputEl.files?.[0];
+      if (!file) {
+        inputEl.value = '';
+        pendingOnLoadedRef.current = undefined;
+        return;
+      }
+
+      const resolvedOnLoaded = onLoaded ?? pendingOnLoadedRef.current;
+      pendingOnLoadedRef.current = undefined;
 
       setIsFileBusy(true);
       setWelcomeNotice(null);
@@ -514,11 +534,12 @@ export function useLedgerPersistence({
             fileName: file.name,
             fileHandle: null,
           },
-          onLoaded
+          resolvedOnLoaded
         );
       } catch (err) {
         reportFileError(err, 'Unable to read the selected file.');
       } finally {
+        inputEl.value = '';
         setIsFileBusy(false);
         setFileProgress(null);
       }

@@ -59,6 +59,7 @@ export function useFirePersistence({
   const docRef = useRef<FireDocument>(fireDoc);
   const savedLocalDocRef = useRef<FireDocument | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingOnLoadedRef = useRef<(() => void) | undefined>(undefined);
   const undoStackRef = useRef<FireUndoEntry[]>(undoStack);
   const unsavedChangesLogRef = useRef<UnsavedChangeEntry[]>(unsavedChangesLog);
   const localFileNameRef = useRef<string | null>(localFileName);
@@ -397,8 +398,16 @@ export function useFirePersistence({
     [persistNowToBrowser, showToast]
   );
 
+  const triggerFallbackFileInput = useCallback(() => {
+    const input = localFileInputRef.current;
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }, []);
+
   const requestLoadFromFile = useCallback(
     async (onLoaded?: () => void) => {
+      pendingOnLoadedRef.current = onLoaded;
       if (canUseNativeOpenPicker()) {
         setIsFileBusy(true);
         setStorageError(null);
@@ -406,16 +415,26 @@ export function useFirePersistence({
           const result = await openFireDocWithNativePicker((update) =>
             setFileProgress({ title: 'Loading ClearFIRE Plan', ...update })
           );
-          if (result) await applyLoadedLocalFile(result, onLoaded);
+          if (result) {
+            const cb = pendingOnLoadedRef.current;
+            pendingOnLoadedRef.current = undefined;
+            await applyLoadedLocalFile(result, cb);
+          } else {
+            pendingOnLoadedRef.current = undefined;
+          }
         } catch (err) {
-          if (err instanceof DOMException && err.name === 'AbortError') return;
+          if (err instanceof DOMException && err.name === 'AbortError') {
+            pendingOnLoadedRef.current = undefined;
+            return;
+          }
           if (
             err instanceof DOMException &&
             (err.name === 'SecurityError' || err.name === 'NotAllowedError')
           ) {
-            localFileInputRef.current?.click();
+            triggerFallbackFileInput();
             return;
           }
+          pendingOnLoadedRef.current = undefined;
           const msg = err instanceof Error ? err.message : 'Unable to load the selected file.';
           setStorageError(msg);
           showToast(msg);
@@ -425,16 +444,22 @@ export function useFirePersistence({
         }
         return;
       }
-      localFileInputRef.current?.click();
+      triggerFallbackFileInput();
     },
-    [applyLoadedLocalFile, showToast]
+    [applyLoadedLocalFile, showToast, triggerFallbackFileInput]
   );
 
   const handleLocalFileInputChange = useCallback(
     async (e: React.ChangeEvent<HTMLInputElement>, onLoaded?: () => void) => {
-      const file = e.target.files?.[0];
-      e.target.value = '';
-      if (!file) return;
+      const inputEl = e.currentTarget;
+      const file = inputEl.files?.[0];
+      if (!file) {
+        inputEl.value = '';
+        pendingOnLoadedRef.current = undefined;
+        return;
+      }
+      const resolvedOnLoaded = onLoaded ?? pendingOnLoadedRef.current;
+      pendingOnLoadedRef.current = undefined;
       setIsFileBusy(true);
       setStorageError(null);
       setFileProgress({
@@ -446,12 +471,16 @@ export function useFirePersistence({
         const parsed = await parseFireDocFromFile(file, (update) =>
           setFileProgress({ title: 'Loading ClearFIRE Plan', ...update })
         );
-        await applyLoadedLocalFile({ doc: parsed, fileName: file.name, fileHandle: null }, onLoaded);
+        await applyLoadedLocalFile(
+          { doc: parsed, fileName: file.name, fileHandle: null },
+          resolvedOnLoaded
+        );
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Unable to read the selected file.';
         setStorageError(msg);
         showToast(msg);
       } finally {
+        inputEl.value = '';
         setIsFileBusy(false);
         setFileProgress(null);
       }

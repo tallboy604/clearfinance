@@ -365,6 +365,7 @@ export function isTopLevelWindow(): boolean {
 export function canUseNativeOpenPicker(): boolean {
   return (
     typeof window !== 'undefined' &&
+    isTopLevelWindow() &&
     typeof (window as PickerWindow).showOpenFilePicker === 'function'
   );
 }
@@ -372,6 +373,7 @@ export function canUseNativeOpenPicker(): boolean {
 export function canUseNativeSavePicker(): boolean {
   return (
     typeof window !== 'undefined' &&
+    isTopLevelWindow() &&
     typeof (window as PickerWindow).showSaveFilePicker === 'function'
   );
 }
@@ -438,28 +440,13 @@ export async function openLedgerWithNativePicker(
     handles = await pickerWin.showOpenFilePicker({
       multiple: false,
       excludeAcceptAllOption: false,
-      types: getLedgerPickerTypes(LEDGER_FILE_EXTENSION),
+      types: getLedgerPickerTypes('.json'),
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       return null;
     }
-    if (err instanceof TypeError) {
-      try {
-        handles = await pickerWin.showOpenFilePicker({
-          multiple: false,
-          excludeAcceptAllOption: false,
-          types: getLedgerPickerTypes('.json'),
-        });
-      } catch (fallbackErr) {
-        if (fallbackErr instanceof DOMException && fallbackErr.name === 'AbortError') {
-          return null;
-        }
-        throw fallbackErr;
-      }
-    } else {
-      throw err;
-    }
+    throw err;
   }
 
   const handle = handles[0];

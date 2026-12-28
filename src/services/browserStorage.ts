@@ -92,9 +92,10 @@ async function writeToIndexedDb(state: StoredBrowserState): Promise<void> {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       const store = tx.objectStore(IDB_STORE);
-      const req = store.put(state, IDB_KEY);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error ?? new Error('Failed to write to IndexedDB'));
+      store.put(state, IDB_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Failed to write to IndexedDB'));
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
     });
   } finally {
     db.close();
@@ -109,9 +110,10 @@ async function clearIndexedDb(): Promise<void> {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(IDB_STORE, 'readwrite');
         const store = tx.objectStore(IDB_STORE);
-        const req = store.clear();
-        req.onsuccess = () => resolve();
-        req.onerror = () => reject(req.error ?? new Error('Failed to clear IndexedDB'));
+        store.clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB'));
+        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB clear aborted'));
       });
     } finally {
       db.close();
