@@ -3,6 +3,12 @@ import { AlertTriangle, ArrowRight, Check, Sparkles, X } from 'lucide-react';
 import { CategorizationRule, Category, Transaction } from '../types/finance';
 import { getRuleKeywords } from '../utils/categorizer';
 import { buildCategoryDisplayNameMap, formatCurrency } from '../utils/defaults';
+import { useEscapeKey } from '../hooks/useEscapeKey';
+import {
+  MODAL_BACKDROP,
+  MODAL_HEADER,
+  MODAL_PANEL_BASE,
+} from './modalStyles';
 
 interface SingleRuleApplyModalProps {
   open: boolean;
@@ -57,16 +63,7 @@ export function SingleRuleApplyModal({
     setFeedbackBanner(null);
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open || !transaction || rulesList.length === 0) return null;
 
@@ -83,7 +80,7 @@ export function SingleRuleApplyModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      className={MODAL_BACKDROP}
       role="dialog"
       aria-modal="true"
       aria-labelledby="single-rule-apply-title"
@@ -91,9 +88,9 @@ export function SingleRuleApplyModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+      <div className={`${MODAL_PANEL_BASE} max-w-xl`}>
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
             <span
               className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${

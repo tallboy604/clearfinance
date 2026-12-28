@@ -15,6 +15,7 @@ import {
   FirePensionPlan,
   FirePerson,
 } from '../types/fire';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import {
   calculateStatutoryCpp,
   compareCppStartAges,
@@ -144,22 +145,15 @@ export function CppCalculatorModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialPersonId]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showAcronyms) {
-          setShowAcronyms(false);
-        } else if (showInfo) {
-          setShowInfo(false);
-        } else {
-          onClose();
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [open, onClose, showInfo, showAcronyms]);
+  useEscapeKey(open, () => {
+    if (showAcronyms) {
+      setShowAcronyms(false);
+    } else if (showInfo) {
+      setShowInfo(false);
+    } else {
+      onClose();
+    }
+  });
 
   const handlePersonChange = (personId: string) => {
     setSelectedPersonId(personId);

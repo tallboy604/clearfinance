@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Database, Download, FolderTree, Palette, Plus, RotateCcw, Sparkles, Tags, Wallet } from 'lucide-react';
+import { Database, Download, FolderTree, Info, Palette, Plus, RotateCcw, Sparkles, Tags, Wallet } from 'lucide-react';
 import {
   AccountType,
   CategorizationRule,
@@ -10,6 +10,8 @@ import {
   Transaction,
   TransactionExportSettings,
 } from '../types/finance';
+import { SettingsSubTab } from '../utils/urlRouting';
+import { AboutChangelogPanel } from './AboutChangelogPanel';
 import { AccountsSettingsPanel } from './AccountsSettingsPanel';
 import { CategoriesSettingsPanel } from './CategoriesSettingsPanel';
 import { DisplaySettingsPanel } from './DisplaySettingsPanel';
@@ -19,7 +21,7 @@ import { StorageSettingsPanel } from './StorageSettingsPanel';
 import { SubpageTabs } from './SubpageTabs';
 import { TagsSettingsPanel } from './TagsSettingsPanel';
 
-export type SettingsSubTab = 'categories' | 'tags' | 'rules' | 'accounts' | 'display' | 'export' | 'storage';
+export type { SettingsSubTab };
 
 const SETTINGS_TABS: Array<{
   id: SettingsSubTab;
@@ -71,6 +73,12 @@ const SETTINGS_TABS: Array<{
     label: 'Storage',
     description: 'Manage automatic browser storage on this device',
     icon: Database,
+  },
+  {
+    id: 'about',
+    label: 'About',
+    description: 'Release notes and changelog for ClearCashflow',
+    icon: Info,
   },
 ];
 
@@ -432,6 +440,8 @@ export function SettingsView({
           onRequestClearBrowserStorage={onRequestClearBrowserStorage}
         />
       )}
+
+      {currentSubTab === 'about' && <AboutChangelogPanel app="cashflow" />}
     </div>
   );
 }

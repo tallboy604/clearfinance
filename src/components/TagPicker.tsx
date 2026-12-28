@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check, Plus, Tag as TagIcon, X } from 'lucide-react';
+import { useClickOutside } from '../hooks/useClickOutside';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { Tag } from '../types/finance';
 import { compareTagsByName, findTagByName, getTagColor, normalizeTagName } from '../utils/tags';
 
@@ -27,25 +29,8 @@ export function TagPicker({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
+  useClickOutside(containerRef, isOpen, () => setIsOpen(false));
+  useEscapeKey(isOpen, () => setIsOpen(false));
 
   const sortedTags = useMemo(() => [...tags].sort(compareTagsByName), [tags]);
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);

@@ -15,7 +15,7 @@ export type FirePortfolioSubTab = 'overview' | 'assets' | 'valuations';
 export type FireIncomeSubTab = 'overview' | 'employment' | 'pensions' | 'windfalls';
 export type FireExpenseSubTab = 'overview' | 'regular' | 'infrequent' | 'tax';
 export type FirePeopleAccountsSubTab = 'people' | 'accounts';
-export type FireSettingsSubTab = 'display' | 'storage';
+export type FireSettingsSubTab = 'display' | 'storage' | 'about';
 
 export type ReportSubTab =
   | 'overview'
@@ -30,7 +30,8 @@ export type SettingsSubTab =
   | 'accounts'
   | 'display'
   | 'export'
-  | 'storage';
+  | 'storage'
+  | 'about';
 
 export type TxSortField = 'date' | 'description' | 'category' | 'amount' | 'account';
 
@@ -72,7 +73,7 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
 
 const REDIRECT_ROUTE_PARAM = '__route';
 
@@ -320,7 +321,7 @@ export function parseUrlState(loc?: Location, basePath?: string): AppUrlState {
         fireTab = 'portfolio';
       } else {
         fireTab = 'settings';
-        if (['display', 'storage'].includes(tertiary)) {
+        if (['display', 'storage', 'about'].includes(tertiary)) {
           fireSettingsSubTab = tertiary as FireSettingsSubTab;
         }
       }
@@ -344,7 +345,7 @@ export function parseUrlState(loc?: Location, basePath?: string): AppUrlState {
     activeTab = 'transactions';
   } else if (primary === 'settings') {
     activeTab = 'settings';
-    if (['categories', 'tags', 'rules', 'accounts', 'display', 'export', 'storage'].includes(secondary)) {
+    if (['categories', 'tags', 'rules', 'accounts', 'display', 'export', 'storage', 'about'].includes(secondary)) {
       settingsSubTab = secondary as SettingsSubTab;
     }
   } else {
@@ -716,3 +717,159 @@ export function updateBrowserUrl(targetUrl: string, replace = false): void {
     }
   }
 }
+
+export interface DocumentTitleParams {
+  suiteApp: SuiteApp;
+  activeTab: NavTab;
+  reportSubTab: ReportSubTab;
+  settingsSubTab: SettingsSubTab;
+  hasDrillDown: boolean;
+  fireTab: FireNavTab;
+  fireProjectionSubTab: FireProjectionSubTab;
+  firePortfolioSubTab: FirePortfolioSubTab;
+  fireIncomeSubTab: FireIncomeSubTab;
+  fireExpenseSubTab: FireExpenseSubTab;
+  firePeopleAccountsSubTab: FirePeopleAccountsSubTab;
+  fireSettingsSubTab: FireSettingsSubTab;
+}
+
+const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
+  projection: {
+    basic: 'Basic Schedule',
+    montecarlo: 'Monte Carlo',
+    backtesting: 'Back Testing',
+    overview: 'Overview',
+  },
+  portfolio: {
+    assets: 'Assets',
+    valuations: 'Valuations',
+    overview: 'Overview',
+  },
+  income: {
+    employment: 'Employment',
+    pensions: 'Pensions',
+    windfalls: 'Windfalls',
+    overview: 'Overview',
+  },
+  expenses: {
+    regular: 'Regular Annual',
+    infrequent: 'Infrequent',
+    tax: 'Income Tax',
+    overview: 'Overview',
+  },
+  'people-accounts': {
+    accounts: 'Accounts',
+    people: 'People',
+  },
+  settings: {
+    storage: 'Storage',
+    about: 'About',
+    display: 'Display',
+  },
+};
+
+const FIRE_TAB_LABELS: Record<FireNavTab, string> = {
+  projection: 'Life Horizon',
+  portfolio: 'Portfolio',
+  income: 'Income',
+  expenses: 'Expenses',
+  'people-accounts': 'People & Accounts',
+  settings: 'Settings',
+};
+
+const CASHFLOW_SETTINGS_LABELS: Record<SettingsSubTab, string> = {
+  categories: 'Categories',
+  tags: 'Tags',
+  rules: 'Rules',
+  accounts: 'Accounts',
+  export: 'Export',
+  storage: 'Storage',
+  about: 'About',
+  display: 'Display',
+};
+
+const CASHFLOW_REPORT_LABELS: Record<ReportSubTab, string> = {
+  'category-month': 'By Category',
+  'tag-month': 'By Tag',
+  'account-month': 'By Account',
+  comparison: 'Year Comparison',
+  overview: 'Overview',
+};
+
+/**
+ * Formats the browser document title for analytics and tab clarity across the suite.
+ */
+export function buildAppDocumentTitle(params: DocumentTitleParams): string {
+  if (params.suiteApp === 'suite') {
+    return 'ClearFinance — Personal Cashflow & Financial Independence Suite';
+  }
+
+  if (params.suiteApp === 'fire') {
+    const subKey =
+      params.fireTab === 'projection'
+        ? params.fireProjectionSubTab
+        : params.fireTab === 'portfolio'
+        ? params.firePortfolioSubTab
+        : params.fireTab === 'income'
+        ? params.fireIncomeSubTab
+        : params.fireTab === 'expenses'
+        ? params.fireExpenseSubTab
+        : params.fireTab === 'people-accounts'
+        ? params.firePeopleAccountsSubTab
+        : params.fireSettingsSubTab;
+    const subLabel =
+      FIRE_SUBTAB_TITLES[params.fireTab]?.[subKey] ??
+      FIRE_SUBTAB_TITLES[params.fireTab]?.overview ??
+      'Overview';
+    return `${FIRE_TAB_LABELS[params.fireTab]} · ${subLabel} — ClearFIRE | ClearFinance`;
+  }
+
+  let cashflowSectionTitle: string;
+  if (params.activeTab === 'transactions') {
+    cashflowSectionTitle = 'Transactions';
+  } else if (params.activeTab === 'settings') {
+    cashflowSectionTitle = `Settings · ${CASHFLOW_SETTINGS_LABELS[params.settingsSubTab] ?? 'Display'}`;
+  } else {
+    const reportLabel = CASHFLOW_REPORT_LABELS[params.reportSubTab] ?? 'Overview';
+    cashflowSectionTitle = params.hasDrillDown
+      ? `Reports · ${reportLabel} (Drill-Down)`
+      : `Reports · ${reportLabel}`;
+  }
+
+  return `${cashflowSectionTitle} — ClearCashflow | ClearFinance`;
+}
+
+/**
+ * Computes the coarse navigation key used to decide between pushState and replaceState.
+ */
+export function buildMajorNavKey(
+  params: Omit<DocumentTitleParams, 'hasDrillDown'> & {
+    hasDrillDown: boolean;
+    periodKey: string;
+  }
+): string {
+  if (params.suiteApp === 'suite') {
+    return 'suite';
+  }
+  if (params.suiteApp === 'fire') {
+    const subTab =
+      params.fireTab === 'projection'
+        ? params.fireProjectionSubTab
+        : params.fireTab === 'portfolio'
+        ? params.firePortfolioSubTab
+        : params.fireTab === 'settings'
+        ? params.fireSettingsSubTab
+        : params.fireTab === 'income'
+        ? params.fireIncomeSubTab
+        : params.fireTab === 'expenses'
+        ? params.fireExpenseSubTab
+        : params.fireTab === 'people-accounts'
+        ? params.firePeopleAccountsSubTab
+        : '';
+    return `fire:${params.fireTab}:${subTab}`;
+  }
+  const activeSub =
+    params.activeTab === 'report' ? params.reportSubTab : params.settingsSubTab;
+  return `cashflow:${params.activeTab}:${activeSub}:${params.periodKey}:${params.hasDrillDown}`;
+}
+

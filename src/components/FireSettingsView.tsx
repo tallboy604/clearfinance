@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { ClipboardCheck, Database, Palette, Trash2 } from 'lucide-react';
+import { ClipboardCheck, Database, Info, Palette, Trash2 } from 'lucide-react';
 import { formatApproximateBytes } from '../services/browserStorage';
 import { ChecklistButtonPosition, FireAssumptions, FireDocument } from '../types/fire';
 import { FireSettingsSubTab } from '../utils/urlRouting';
+import { AboutChangelogPanel } from './AboutChangelogPanel';
 import { SubpageTabs } from './SubpageTabs';
 
 const FIRE_SETTINGS_TABS: Array<{
@@ -23,6 +24,12 @@ const FIRE_SETTINGS_TABS: Array<{
     label: 'Storage',
     description: 'Manage automatic browser storage for ClearFIRE on this device',
     icon: Database,
+  },
+  {
+    id: 'about',
+    label: 'About',
+    description: 'Release notes and changelog for ClearFIRE',
+    icon: Info,
   },
 ];
 
@@ -302,6 +309,9 @@ export function FireSettingsView({
           </div>
         </div>
       )}
+
+      {/* About Tab */}
+      {subTab === 'about' && <AboutChangelogPanel app="fire" />}
     </div>
   );
 }

@@ -10,33 +10,24 @@ import { normalizeTagName, TAG_COLOR_PALETTE } from '../utils/tags';
 import { normalizeExportSettings } from '../utils/transactionExport';
 import { SLICE_BUDGET_MS, yieldToMain } from '../utils/importers';
 import type { TaskProgressCallback } from '../components/TaskProgressOverlay';
+import {
+  canUseNativeOpenPicker,
+  canUseNativeSavePicker,
+  isTopLevelWindow,
+  LocalFileHandle,
+  openJsonDocumentWithNativePicker,
+  readFileTextWithProgress,
+  SavedLocalFileResult,
+  saveJsonDocumentToLocalFile,
+} from './localFileTransport';
 
-export function readFileTextWithProgress(
-  file: File,
-  onProgress?: TaskProgressCallback,
-  startPct = 5,
-  endPct = 35
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    onProgress?.({ phase: `Reading ${file.name}…`, percent: startPct });
-    reader.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        const ratio = Math.min(1, event.loaded / event.total);
-        const pct = Math.round(startPct + ratio * (endPct - startPct));
-        onProgress?.({ phase: `Reading ${file.name}…`, percent: pct });
-      }
-    };
-    reader.onload = () => {
-      onProgress?.({ phase: `Reading ${file.name}…`, percent: endPct });
-      resolve(typeof reader.result === 'string' ? reader.result : '');
-    };
-    reader.onerror = () => {
-      reject(reader.error ?? new Error(`Unable to read "${file.name}".`));
-    };
-    reader.readAsText(file);
-  });
-}
+export {
+  canUseNativeOpenPicker,
+  canUseNativeSavePicker,
+  isTopLevelWindow,
+  readFileTextWithProgress,
+};
+export type { LocalFileHandle, SavedLocalFileResult };
 
 export const DEFAULT_LEDGER_FILENAME = 'my-cashflow.ccf.json';
 export const LEDGER_FILE_EXTENSION = '.ccf.json';
@@ -286,58 +277,10 @@ export async function normalizeLedgerDocumentAsync(
   return finalizeNormalizedLedger(obj, fallback, normalizedTags, normalizedTransactions);
 }
 
-export interface LocalFileHandle {
-  kind: 'file';
-  name: string;
-  getFile: () => Promise<File>;
-  createWritable: () => Promise<{
-    write: (data: string | Blob) => Promise<void>;
-    close: () => Promise<void>;
-  }>;
-  queryPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
-  requestPermission?: (desc?: { mode?: 'read' | 'readwrite' }) => Promise<'granted' | 'denied' | 'prompt'>;
-}
-
-interface PickerFileType {
-  description?: string;
-  accept: Record<string, string[]>;
-}
-
-interface PickerWindow extends Window {
-  showOpenFilePicker?: (options?: {
-    multiple?: boolean;
-    excludeAcceptAllOption?: boolean;
-    types?: PickerFileType[];
-  }) => Promise<LocalFileHandle[]>;
-  showSaveFilePicker?: (options?: {
-    suggestedName?: string;
-    excludeAcceptAllOption?: boolean;
-    types?: PickerFileType[];
-  }) => Promise<LocalFileHandle>;
-}
-
 export interface LoadedLocalFileResult {
   ledger: LedgerDocument;
   fileName: string;
   fileHandle: LocalFileHandle | null;
-}
-
-export interface SavedLocalFileResult {
-  fileName: string;
-  fileHandle: LocalFileHandle | null;
-  method: 'handle' | 'download';
-  savedAt: string;
-}
-
-function getLedgerPickerTypes(extension: '.ccf.json' | '.json'): PickerFileType[] {
-  return [
-    {
-      description: `${LEDGER_FILE_DESCRIPTION} (${LEDGER_FILE_EXTENSION})`,
-      accept: {
-        'application/json': [extension],
-      },
-    },
-  ];
 }
 
 export function ensureCcfFileName(fileName?: string | null): string {
@@ -351,31 +294,6 @@ export function ensureCcfFileName(fileName?: string | null): string {
     return `${trimmed.slice(0, -5)}${LEDGER_FILE_EXTENSION}`;
   }
   return `${trimmed}${LEDGER_FILE_EXTENSION}`;
-}
-
-export function isTopLevelWindow(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    return window.self === window.top;
-  } catch {
-    return false;
-  }
-}
-
-export function canUseNativeOpenPicker(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    isTopLevelWindow() &&
-    typeof (window as PickerWindow).showOpenFilePicker === 'function'
-  );
-}
-
-export function canUseNativeSavePicker(): boolean {
-  return (
-    typeof window !== 'undefined' &&
-    isTopLevelWindow() &&
-    typeof (window as PickerWindow).showSaveFilePicker === 'function'
-  );
 }
 
 export function serializeLedgerForFile(ledger: LedgerDocument): string {
@@ -430,53 +348,18 @@ export async function parseLedgerFromFile(
 export async function openLedgerWithNativePicker(
   onProgress?: TaskProgressCallback
 ): Promise<LoadedLocalFileResult | null> {
-  const pickerWin = window as PickerWindow;
-  if (!pickerWin.showOpenFilePicker) {
-    throw new Error('Native file picker is not supported in this browser.');
-  }
-
-  let handles: LocalFileHandle[];
-  try {
-    handles = await pickerWin.showOpenFilePicker({
-      multiple: false,
-      excludeAcceptAllOption: false,
-      types: getLedgerPickerTypes('.json'),
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      return null;
-    }
-    throw err;
-  }
-
-  const handle = handles[0];
-  if (!handle) return null;
-
-  onProgress?.({ phase: `Opening ${handle.name}…`, percent: 3 });
-  const file = await handle.getFile();
-  const ledger = await parseLedgerFromFile(file, onProgress);
-
+  const loaded = await openJsonDocumentWithNativePicker({
+    description: LEDGER_FILE_DESCRIPTION,
+    extensionLabel: LEDGER_FILE_EXTENSION,
+    parseFile: parseLedgerFromFile,
+    onProgress,
+  });
+  if (!loaded) return null;
   return {
-    ledger,
-    fileName: handle.name || file.name,
-    fileHandle: handle,
+    ledger: loaded.data,
+    fileName: loaded.fileName,
+    fileHandle: loaded.fileHandle,
   };
-}
-
-async function ensureWritePermission(handle: LocalFileHandle): Promise<boolean> {
-  try {
-    if (handle.queryPermission) {
-      const current = await handle.queryPermission({ mode: 'readwrite' });
-      if (current === 'granted') return true;
-    }
-    if (handle.requestPermission) {
-      const requested = await handle.requestPermission({ mode: 'readwrite' });
-      return requested === 'granted';
-    }
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export function triggerDownloadLedgerFile(
@@ -506,87 +389,16 @@ export async function saveLedgerToLocalFile(
     onProgress?: TaskProgressCallback;
   } = {}
 ): Promise<SavedLocalFileResult | null> {
-  const suggestedName = ensureCcfFileName(options.suggestedName);
-  const { onProgress } = options;
-
-  // 1. Direct browser download if explicitly requested
-  if (options.forceDownload) {
-    onProgress?.({ phase: 'Serializing ledger…', percent: 25 });
-    await yieldToMain();
-    const content = serializeLedgerForFile(ledger);
-    onProgress?.({ phase: 'Preparing download…', percent: 85 });
-    await yieldToMain();
-    const res = triggerDownloadLedgerFile(content, suggestedName);
-    onProgress?.({ phase: 'Complete', percent: 100 });
-    return res;
-  }
-
-  // 2. Write directly to an existing FileSystemFileHandle if available and not Save As
-  if (options.fileHandle && !options.forceSaveAs) {
-    const allowed = await ensureWritePermission(options.fileHandle);
-    if (allowed) {
-      onProgress?.({ phase: 'Serializing ledger…', percent: 25 });
-      await yieldToMain();
-      const content = serializeLedgerForFile(ledger);
-      onProgress?.({ phase: `Writing ${options.fileHandle.name}…`, percent: 65 });
-      const writable = await options.fileHandle.createWritable();
-      await writable.write(content);
-      onProgress?.({ phase: 'Finalizing backup…', percent: 95 });
-      await writable.close();
-      return {
-        fileName: options.fileHandle.name,
-        fileHandle: options.fileHandle,
-        method: 'handle',
-        savedAt: new Date().toISOString(),
-      };
-    }
-  }
-
-  // 3. Open native OS "Save As" / file location picker dialog when supported
-  //    Wait to show progress until after the OS picker resolves so the dialog isn't obscured.
-  if (canUseNativeSavePicker()) {
-    const pickerWin = window as PickerWindow;
-    try {
-      const handle = await pickerWin.showSaveFilePicker!({
-        suggestedName,
-        excludeAcceptAllOption: false,
-        types: getLedgerPickerTypes('.json'),
-      });
-      onProgress?.({ phase: 'Serializing ledger…', percent: 25 });
-      await yieldToMain();
-      const content = serializeLedgerForFile(ledger);
-      onProgress?.({ phase: `Writing ${handle.name || suggestedName}…`, percent: 65 });
-      const writable = await handle.createWritable();
-      await writable.write(content);
-      onProgress?.({ phase: 'Finalizing backup…', percent: 95 });
-      await writable.close();
-      return {
-        fileName: handle.name || suggestedName,
-        fileHandle: handle,
-        method: 'handle',
-        savedAt: new Date().toISOString(),
-      };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        // User deliberately clicked Cancel in the native file picker
-        return null;
-      }
-      if (options.forcePicker) {
-        throw new Error(
-          err instanceof Error
-            ? `Device save dialog error: ${err.message}`
-            : 'Could not open device save dialog. Your browser or embedded environment may restrict file system access.'
-        );
-      }
-      // If not forced, fall back to browser download
-    }
-  }
-
-  // 4. Fallback: browser download
-  onProgress?.({ phase: 'Serializing ledger…', percent: 25 });
-  await yieldToMain();
-  const content = serializeLedgerForFile(ledger);
-  onProgress?.({ phase: 'Preparing download…', percent: 85 });
-  await yieldToMain();
-  return triggerDownloadLedgerFile(content, suggestedName);
+  return saveJsonDocumentToLocalFile({
+    serialize: () => serializeLedgerForFile(ledger),
+    ensureFileName: ensureCcfFileName,
+    description: LEDGER_FILE_DESCRIPTION,
+    extensionLabel: LEDGER_FILE_EXTENSION,
+    serializePhaseLabel: 'Serializing ledger…',
+    finalizePhaseLabel: 'Finalizing backup…',
+    options: {
+      ...options,
+      checkWritePermission: true,
+    },
+  });
 }

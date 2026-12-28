@@ -15,6 +15,7 @@ import {
 } from '../utils/categorizer';
 import { compareCategoryNames } from '../utils/categories';
 import { buildCategoryDisplayNameMap, formatCurrency } from '../utils/defaults';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface AutoCategorizeConfirmModalProps {
   open: boolean;
@@ -128,16 +129,7 @@ export function AutoCategorizeConfirmModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   useEffect(() => {
     setPage(1);

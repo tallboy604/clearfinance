@@ -3,6 +3,7 @@ import {
   normalizeUnsavedChangesLog,
   UnsavedChangeEntry,
 } from '../utils/saveChangeSummary';
+import { createIndexedDbKeyValueStore } from './indexedDbStore';
 import { normalizeLedgerDocument } from './localFile';
 
 const IDB_NAME = 'clear_cashflow_db';
@@ -53,109 +54,17 @@ function parseStoredState(raw: unknown): StoredBrowserState | null {
   };
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB is unavailable'));
-      return;
-    }
-    const req = window.indexedDB.open(IDB_NAME, IDB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
-  });
-}
-
-async function readFromIndexedDb(): Promise<StoredBrowserState | null> {
-  const db = await openDatabase();
-  try {
-    return await new Promise<StoredBrowserState | null>((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.get(IDB_KEY);
-      req.onsuccess = () => resolve(parseStoredState(req.result));
-      req.onerror = () => reject(req.error ?? new Error('Failed to read from IndexedDB'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-async function writeToIndexedDb(state: StoredBrowserState): Promise<void> {
-  const db = await openDatabase();
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, 'readwrite');
-      const store = tx.objectStore(IDB_STORE);
-      store.put(state, IDB_KEY);
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('Failed to write to IndexedDB'));
-      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-async function clearIndexedDb(): Promise<void> {
-  if (typeof window === 'undefined' || !('indexedDB' in window)) return;
-  try {
-    const db = await openDatabase();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        const store = tx.objectStore(IDB_STORE);
-        store.clear();
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB'));
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB clear aborted'));
-      });
-    } finally {
-      db.close();
-    }
-  } catch {
-    // Fallback: attempt deleting the database directly
-    try {
-      window.indexedDB.deleteDatabase(IDB_NAME);
-    } catch {
-      // ignore
-    }
-  }
-}
-
-function readFromLocalStorageFallback(): StoredBrowserState | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const rawText = window.localStorage.getItem(LOCAL_STORAGE_FALLBACK_KEY);
-    if (!rawText) return null;
-    return parseStoredState(JSON.parse(rawText));
-  } catch {
-    return null;
-  }
-}
-
-function writeToLocalStorageFallback(state: StoredBrowserState): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(LOCAL_STORAGE_FALLBACK_KEY, JSON.stringify(state));
-  } catch {
-    // Ignore quota errors if ledger exceeds localStorage ~5MB limit
-  }
-}
+const ledgerBrowserStore = createIndexedDbKeyValueStore<StoredBrowserState>({
+  dbName: IDB_NAME,
+  dbVersion: IDB_VERSION,
+  storeName: IDB_STORE,
+  key: IDB_KEY,
+  localStorageKey: LOCAL_STORAGE_FALLBACK_KEY,
+  parse: parseStoredState,
+});
 
 export async function loadBrowserLedger(): Promise<StoredBrowserState | null> {
-  try {
-    const idbData = await readFromIndexedDb();
-    if (idbData) return idbData;
-  } catch {
-    // Fall back to localStorage below
-  }
-  return readFromLocalStorageFallback();
+  return ledgerBrowserStore.load();
 }
 
 export async function saveBrowserLedger(
@@ -165,31 +74,15 @@ export async function saveBrowserLedger(
     ...state,
     browserSavedAt: state.browserSavedAt ?? new Date().toISOString(),
   };
-
-  try {
-    await writeToIndexedDb(payload);
-    // Clean up any older localStorage fallback copy once IndexedDB succeeds
-    try {
-      window.localStorage.removeItem(LOCAL_STORAGE_FALLBACK_KEY);
-    } catch {
-      // ignore
-    }
-    return payload;
-  } catch {
-    writeToLocalStorageFallback(payload);
-    return payload;
-  }
+  return ledgerBrowserStore.save(payload);
 }
 
 export async function clearBrowserLedger(options?: { preserveTheme?: boolean }): Promise<void> {
-  await clearIndexedDb();
-  if (typeof window !== 'undefined') {
+  await ledgerBrowserStore.clear();
+  if (typeof window !== 'undefined' && !options?.preserveTheme) {
     try {
-      window.localStorage.removeItem(LOCAL_STORAGE_FALLBACK_KEY);
-      if (!options?.preserveTheme) {
-        window.localStorage.removeItem(THEME_STORAGE_KEY);
-        window.localStorage.removeItem('meridian_google_client_id');
-      }
+      window.localStorage.removeItem(THEME_STORAGE_KEY);
+      window.localStorage.removeItem('meridian_google_client_id');
     } catch {
       // ignore
     }

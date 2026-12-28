@@ -1,10 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, CheckCircle2, CopyCheck, Pencil, Trash2, X } from 'lucide-react';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { AccountType, Category, Transaction } from '../types/finance';
 import { DuplicateGroup, getGroupPairKeys } from '../utils/duplicates';
 import { formatCurrency } from '../utils/defaults';
 import { AccountTypeIcon } from './AccountTypeIcon';
 import { CategorySelect } from './CategorySelect';
+import {
+  MODAL_BACKDROP,
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_AMBER,
+  MODAL_PANEL_BASE,
+  MODAL_PRIMARY_BTN,
+  MODAL_TITLE,
+} from './modalStyles';
+
+type DuplicateSortOrder = 'amount-desc' | 'amount-asc' | 'date-desc' | 'date-asc';
 
 interface DuplicateCheckModalProps {
   open: boolean;
@@ -294,7 +308,7 @@ export function DuplicateCheckModal({
   onEditTransaction,
 }: DuplicateCheckModalProps) {
   const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(null);
-  const [sortOrder, setSortOrder] = useState<'amount-desc' | 'amount-asc' | 'date-desc' | 'date-asc'>('amount-desc');
+  const [sortOrder, setSortOrder] = useState<DuplicateSortOrder>('amount-desc');
 
   useEffect(() => {
     if (!open) {
@@ -302,14 +316,7 @@ export function DuplicateCheckModal({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   const sortedGroups = useMemo(() => {
     const list = [...groups];
@@ -335,7 +342,7 @@ export function DuplicateCheckModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      className={MODAL_BACKDROP}
       onClick={onClose}
     >
       <div
@@ -343,18 +350,18 @@ export function DuplicateCheckModal({
         aria-modal="true"
         aria-labelledby="duplicate-check-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden"
+        className={`${MODAL_PANEL_BASE} max-w-2xl`}
       >
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <span className={MODAL_ICON_AMBER}>
               <CopyCheck className="w-4 h-4" />
             </span>
             <div className="min-w-0">
               <h2
                 id="duplicate-check-modal-title"
-                className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                className={MODAL_TITLE}
               >
                 Duplicate Check
               </h2>
@@ -370,7 +377,7 @@ export function DuplicateCheckModal({
             type="button"
             onClick={onClose}
             aria-label="Close duplicate check"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_CLOSE_BTN}
           >
             <X className="w-4 h-4" />
           </button>
@@ -392,7 +399,7 @@ export function DuplicateCheckModal({
               <select
                 id="duplicate-sort-order"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value as any)}
+                onChange={(e) => setSortOrder(e.target.value as DuplicateSortOrder)}
                 className="min-h-[30px] bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/30 cursor-pointer"
               >
                 <option value="amount-desc">Biggest amount first</option>
@@ -405,7 +412,7 @@ export function DuplicateCheckModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 space-y-3 bg-slate-50/50 dark:bg-[#11161A]">
+        <div className={`${MODAL_BODY} space-y-3`}>
           {groups.length === 0 ? (
             <div className="py-12 text-center space-y-2">
               <CheckCircle2 className="w-9 h-9 text-emerald-500 mx-auto" />
@@ -480,14 +487,14 @@ export function DuplicateCheckModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+        <div className={MODAL_FOOTER}>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             View or edit categories, notes, or open full transaction details from any row.
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="ml-auto min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shrink-0"
+            className={`ml-auto ${MODAL_PRIMARY_BTN}`}
           >
             Done
           </button>

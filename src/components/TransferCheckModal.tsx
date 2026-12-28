@@ -12,6 +12,12 @@ import { compareCategoriesByName, groupCategoriesByFlow } from '../utils/categor
 import { formatCurrency } from '../utils/defaults';
 import { TransferPair } from '../utils/transfers';
 import { AccountTypeIcon } from './AccountTypeIcon';
+import {
+  MODAL_BACKDROP,
+  MODAL_HEADER,
+  MODAL_PANEL_BASE,
+} from './modalStyles';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface TransferCheckModalProps {
   open: boolean;
@@ -170,14 +176,7 @@ export function TransferCheckModal({
     }
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   if (!open) return null;
 
@@ -216,7 +215,7 @@ export function TransferCheckModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      className={MODAL_BACKDROP}
       onClick={onClose}
     >
       <div
@@ -224,10 +223,10 @@ export function TransferCheckModal({
         aria-modal="true"
         aria-labelledby="transfer-check-modal-title"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden"
+        className={`${MODAL_PANEL_BASE} max-w-2xl`}
       >
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-950/50 border border-sky-200/80 dark:border-sky-900/60 text-sky-700 dark:text-sky-400 flex items-center justify-center shrink-0">
               <ArrowLeftRight className="w-4 h-4" />

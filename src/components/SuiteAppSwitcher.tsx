@@ -1,5 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { Check, ChevronDown, Home } from 'lucide-react';
+import { useClickOutside } from '../hooks/useClickOutside';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 import { getAssetUrl, SuiteApp } from '../utils/urlRouting';
 
 export type { SuiteApp };
@@ -47,23 +49,8 @@ export function SuiteAppSwitcher({
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  useClickOutside(containerRef, open, () => setOpen(false));
+  useEscapeKey(open, () => setOpen(false));
 
   const activeName = activeApp === 'fire' ? 'ClearFIRE' : 'ClearCashflow';
   const isCollapsed = variant === 'sidebar-collapsed';

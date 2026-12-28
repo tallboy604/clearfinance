@@ -8,6 +8,7 @@ import { buildAnnualExpensesFromCashflow } from '../utils/fireExpenseWorksheet';
 import { getAssetUrl } from '../utils/urlRouting';
 import { normalizeCategorySortKey } from '../utils/categories';
 import { NumericInput } from './NumericInput';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ExpenseCompareActualsModalProps {
   open: boolean;
@@ -69,14 +70,7 @@ export function ExpenseCompareActualsModal({
     setShowAddCustom(false);
   }, [open, initialWindow, worksheet.annualItems]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  useEscapeKey(open, onClose);
 
   const activePeriod: ReportPeriod =
     selectedWindow === 'latest12' && latest12Period ? latest12Period : prev12Period;

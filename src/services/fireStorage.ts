@@ -25,13 +25,15 @@ import {
   normalizeUnsavedChangesLog,
   UnsavedChangeEntry,
 } from '../utils/saveChangeSummary';
+import { createIndexedDbKeyValueStore } from './indexedDbStore';
 import {
   canUseNativeOpenPicker,
-  canUseNativeSavePicker,
   LocalFileHandle,
+  openJsonDocumentWithNativePicker,
   readFileTextWithProgress,
-} from './localFile';
-import { downloadBlobFile } from '../utils/download';
+  SavedLocalFileResult,
+  saveJsonDocumentToLocalFile,
+} from './localFileTransport';
 import { generateId } from '../utils/defaults';
 import { yieldToMain } from '../utils/importers';
 import type { TaskProgressCallback } from '../components/TaskProgressOverlay';
@@ -78,12 +80,7 @@ export interface LoadedFireLocalFileResult {
   fileHandle: LocalFileHandle | null;
 }
 
-export interface SavedFireLocalFileResult {
-  fileName: string;
-  fileHandle: LocalFileHandle | null;
-  method: 'handle' | 'download';
-  savedAt: string;
-}
+export type SavedFireLocalFileResult = SavedLocalFileResult;
 
 const VALID_PORTFOLIO_TYPES: ReadonlySet<FirePortfolioAssetType> = new Set([
   'cash_savings',
@@ -969,50 +966,17 @@ function parseStoredState(raw: unknown): StoredFireBrowserState | null {
   };
 }
 
-function openDatabase(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) {
-      reject(new Error('IndexedDB is unavailable'));
-      return;
-    }
-    const req = window.indexedDB.open(IDB_NAME, IDB_VERSION);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(IDB_STORE)) {
-        db.createObjectStore(IDB_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
-  });
-}
+const fireBrowserStore = createIndexedDbKeyValueStore<StoredFireBrowserState>({
+  dbName: IDB_NAME,
+  dbVersion: IDB_VERSION,
+  storeName: IDB_STORE,
+  key: IDB_KEY,
+  localStorageKey: LOCAL_STORAGE_FALLBACK_KEY,
+  parse: parseStoredState,
+});
 
 export async function loadFireBrowserDoc(): Promise<StoredFireBrowserState | null> {
-  try {
-    const db = await openDatabase();
-    try {
-      const idbData = await new Promise<StoredFireBrowserState | null>((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, 'readonly');
-        const store = tx.objectStore(IDB_STORE);
-        const req = store.get(IDB_KEY);
-        req.onsuccess = () => resolve(parseStoredState(req.result));
-        req.onerror = () => reject(req.error ?? new Error('Failed to read from IndexedDB'));
-      });
-      if (idbData) return idbData;
-    } finally {
-      db.close();
-    }
-  } catch {
-    // fallback
-  }
-
-  try {
-    const rawText = window.localStorage.getItem(LOCAL_STORAGE_FALLBACK_KEY);
-    if (!rawText) return null;
-    return parseStoredState(JSON.parse(rawText));
-  } catch {
-    return null;
-  }
+  return fireBrowserStore.load();
 }
 
 export async function saveFireBrowserDoc(
@@ -1022,66 +986,11 @@ export async function saveFireBrowserDoc(
     ...state,
     browserSavedAt: state.browserSavedAt ?? new Date().toISOString(),
   };
-
-  try {
-    const db = await openDatabase();
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(IDB_STORE, 'readwrite');
-        const store = tx.objectStore(IDB_STORE);
-        store.put(payload, IDB_KEY);
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('Failed to write to IndexedDB'));
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
-      });
-      try {
-        window.localStorage.removeItem(LOCAL_STORAGE_FALLBACK_KEY);
-      } catch {
-        // ignore
-      }
-      return payload;
-    } finally {
-      db.close();
-    }
-  } catch {
-    try {
-      window.localStorage.setItem(LOCAL_STORAGE_FALLBACK_KEY, JSON.stringify(payload));
-    } catch {
-      // ignore
-    }
-    return payload;
-  }
+  return fireBrowserStore.save(payload);
 }
 
 export async function clearFireBrowserDoc(): Promise<void> {
-  if (typeof window !== 'undefined' && 'indexedDB' in window) {
-    try {
-      const db = await openDatabase();
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(IDB_STORE, 'readwrite');
-          const store = tx.objectStore(IDB_STORE);
-          store.clear();
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB'));
-          tx.onabort = () => reject(tx.error ?? new Error('IndexedDB clear aborted'));
-        });
-      } finally {
-        db.close();
-      }
-    } catch {
-      try {
-        window.indexedDB.deleteDatabase(IDB_NAME);
-      } catch {
-        // ignore
-      }
-    }
-  }
-  try {
-    window.localStorage.removeItem(LOCAL_STORAGE_FALLBACK_KEY);
-  } catch {
-    // ignore
-  }
+  return fireBrowserStore.clear();
 }
 
 export function ensureFireFileName(fileName?: string | null): string {
@@ -1129,55 +1038,20 @@ export async function parseFireDocFromFile(
   return normalizeFireDocument(raw);
 }
 
-interface PickerWindow extends Window {
-  showOpenFilePicker?: (options?: {
-    multiple?: boolean;
-    excludeAcceptAllOption?: boolean;
-    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
-  }) => Promise<LocalFileHandle[]>;
-  showSaveFilePicker?: (options?: {
-    suggestedName?: string;
-    excludeAcceptAllOption?: boolean;
-    types?: Array<{ description?: string; accept: Record<string, string[]> }>;
-  }) => Promise<LocalFileHandle>;
-}
-
-function getFirePickerTypes(extension: typeof FIRE_FILE_EXTENSION | '.json') {
-  return [
-    {
-      description: `${FIRE_FILE_DESCRIPTION} (${FIRE_FILE_EXTENSION})`,
-      accept: { 'application/json': [extension] },
-    },
-  ];
-}
-
 export async function openFireDocWithNativePicker(
   onProgress?: TaskProgressCallback
 ): Promise<LoadedFireLocalFileResult | null> {
-  const pickerWin = window as PickerWindow;
-  if (!pickerWin.showOpenFilePicker) {
-    throw new Error('Native file picker is not supported in this browser.');
-  }
-  let handles: LocalFileHandle[];
-  try {
-    handles = await pickerWin.showOpenFilePicker({
-      multiple: false,
-      excludeAcceptAllOption: false,
-      types: getFirePickerTypes('.json'),
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') return null;
-    throw err;
-  }
-  const handle = handles[0];
-  if (!handle) return null;
-  onProgress?.({ phase: `Opening ${handle.name}…`, percent: 3 });
-  const file = await handle.getFile();
-  const doc = await parseFireDocFromFile(file, onProgress);
+  const loaded = await openJsonDocumentWithNativePicker({
+    description: FIRE_FILE_DESCRIPTION,
+    extensionLabel: FIRE_FILE_EXTENSION,
+    parseFile: parseFireDocFromFile,
+    onProgress,
+  });
+  if (!loaded) return null;
   return {
-    doc,
-    fileName: handle.name || file.name,
-    fileHandle: handle,
+    doc: loaded.data,
+    fileName: loaded.fileName,
+    fileHandle: loaded.fileHandle,
   };
 }
 
@@ -1192,97 +1066,18 @@ export async function saveFireDocToLocalFile(
     onProgress?: TaskProgressCallback;
   } = {}
 ): Promise<SavedFireLocalFileResult | null> {
-  const suggestedName = ensureFireFileName(options.suggestedName);
-  const { onProgress } = options;
-
-  const serialize = () =>
-    JSON.stringify({ ...doc, updatedAt: new Date().toISOString() }, null, 2);
-
-  if (options.forceDownload) {
-    onProgress?.({ phase: 'Serializing plan…', percent: 25 });
-    await yieldToMain();
-    const content = serialize();
-    onProgress?.({ phase: 'Preparing download…', percent: 85 });
-    await yieldToMain();
-    downloadBlobFile(content, suggestedName, 'application/json;charset=utf-8');
-    return {
-      fileName: suggestedName,
-      fileHandle: null,
-      method: 'download',
-      savedAt: new Date().toISOString(),
-    };
-  }
-
-  if (options.fileHandle && !options.forceSaveAs) {
-    try {
-      onProgress?.({ phase: 'Serializing plan…', percent: 25 });
-      await yieldToMain();
-      const content = serialize();
-      onProgress?.({ phase: `Writing ${options.fileHandle.name}…`, percent: 65 });
-      const writable = await options.fileHandle.createWritable();
-      await writable.write(content);
-      onProgress?.({ phase: 'Finalizing backup…', percent: 95 });
-      await writable.close();
-      return {
-        fileName: options.fileHandle.name,
-        fileHandle: options.fileHandle,
-        method: 'handle',
-        savedAt: new Date().toISOString(),
-      };
-    } catch {
-      // fall through
-    }
-  }
-
-  if (canUseNativeSavePicker()) {
-    const pickerWin = window as PickerWindow;
-    try {
-      const handle = await pickerWin.showSaveFilePicker!({
-        suggestedName,
-        excludeAcceptAllOption: false,
-        types: [
-          {
-            description: `${FIRE_FILE_DESCRIPTION} (${FIRE_FILE_EXTENSION})`,
-            accept: { 'application/json': ['.json'] },
-          },
-        ],
-      });
-      onProgress?.({ phase: 'Serializing plan…', percent: 25 });
-      await yieldToMain();
-      const content = serialize();
-      onProgress?.({ phase: `Writing ${handle.name || suggestedName}…`, percent: 65 });
-      const writable = await handle.createWritable();
-      await writable.write(content);
-      onProgress?.({ phase: 'Finalizing backup…', percent: 95 });
-      await writable.close();
-      return {
-        fileName: handle.name || suggestedName,
-        fileHandle: handle,
-        method: 'handle',
-        savedAt: new Date().toISOString(),
-      };
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') return null;
-      if (options.forcePicker) {
-        throw new Error(
-          err instanceof Error ? `Device save dialog error: ${err.message}` : 'Could not open device save dialog.'
-        );
-      }
-    }
-  }
-
-  onProgress?.({ phase: 'Serializing plan…', percent: 25 });
-  await yieldToMain();
-  const content = serialize();
-  onProgress?.({ phase: 'Preparing download…', percent: 85 });
-  await yieldToMain();
-  downloadBlobFile(content, suggestedName, 'application/json;charset=utf-8');
-  return {
-    fileName: suggestedName,
-    fileHandle: null,
-    method: 'download',
-    savedAt: new Date().toISOString(),
-  };
+  return saveJsonDocumentToLocalFile({
+    serialize: () => JSON.stringify({ ...doc, updatedAt: new Date().toISOString() }, null, 2),
+    ensureFileName: ensureFireFileName,
+    description: FIRE_FILE_DESCRIPTION,
+    extensionLabel: FIRE_FILE_EXTENSION,
+    serializePhaseLabel: 'Serializing plan…',
+    finalizePhaseLabel: 'Finalizing backup…',
+    options: {
+      ...options,
+      checkWritePermission: false,
+    },
+  });
 }
 
-export { canUseNativeOpenPicker } from './localFile';
+export { canUseNativeOpenPicker };

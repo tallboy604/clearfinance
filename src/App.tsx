@@ -30,6 +30,8 @@ import { useLedgerPersistence } from './hooks/useLedgerPersistence';
 import { usePrivacyMode } from './hooks/usePrivacyMode';
 import { useToast } from './hooks/useToast';
 import {
+  buildAppDocumentTitle,
+  buildMajorNavKey,
   buildUrl,
   FireExpenseSubTab,
   FireIncomeSubTab,
@@ -1988,100 +1990,20 @@ export default function App() {
 
   // Synchronize document title & browser URL (canonical URL rewriting)
   useEffect(() => {
-    if (suiteApp === 'suite') {
-      document.title = 'ClearFinance — Personal Cashflow & Financial Independence Suite';
-      return;
-    }
-
-    if (suiteApp === 'fire') {
-      const fireSectionTitle = (() => {
-        if (fireTab === 'projection') {
-          const subLabel =
-            fireProjectionSubTab === 'basic'
-              ? 'Basic Schedule'
-              : fireProjectionSubTab === 'montecarlo'
-              ? 'Monte Carlo'
-              : fireProjectionSubTab === 'backtesting'
-              ? 'Back Testing'
-              : 'Overview';
-          return `Life Horizon · ${subLabel}`;
-        }
-        if (fireTab === 'portfolio') {
-          const subLabel =
-            firePortfolioSubTab === 'assets'
-              ? 'Assets'
-              : firePortfolioSubTab === 'valuations'
-              ? 'Valuations'
-              : 'Overview';
-          return `Portfolio · ${subLabel}`;
-        }
-        if (fireTab === 'income') {
-          const subLabel =
-            fireIncomeSubTab === 'employment'
-              ? 'Employment'
-              : fireIncomeSubTab === 'pensions'
-              ? 'Pensions'
-              : fireIncomeSubTab === 'windfalls'
-              ? 'Windfalls'
-              : 'Overview';
-          return `Income · ${subLabel}`;
-        }
-        if (fireTab === 'expenses') {
-          const subLabel =
-            fireExpenseSubTab === 'regular'
-              ? 'Regular Annual'
-              : fireExpenseSubTab === 'infrequent'
-              ? 'Infrequent'
-              : fireExpenseSubTab === 'tax'
-              ? 'Income Tax'
-              : 'Overview';
-          return `Expenses · ${subLabel}`;
-        }
-        if (fireTab === 'people-accounts') {
-          const subLabel = firePeopleAccountsSubTab === 'accounts' ? 'Accounts' : 'People';
-          return `People & Accounts · ${subLabel}`;
-        }
-        const subLabel = fireSettingsSubTab === 'storage' ? 'Storage' : 'Display';
-        return `Settings · ${subLabel}`;
-      })();
-
-      document.title = `${fireSectionTitle} — ClearFIRE | ClearFinance`;
-      return;
-    }
-
-    const cashflowSectionTitle = (() => {
-      if (activeTab === 'transactions') return 'Transactions';
-      if (activeTab === 'settings') {
-        const subLabel =
-          settingsSubTab === 'categories'
-            ? 'Categories'
-            : settingsSubTab === 'tags'
-            ? 'Tags'
-            : settingsSubTab === 'rules'
-            ? 'Rules'
-            : settingsSubTab === 'accounts'
-            ? 'Accounts'
-            : settingsSubTab === 'export'
-            ? 'Export'
-            : settingsSubTab === 'storage'
-            ? 'Storage'
-            : 'Display';
-        return `Settings · ${subLabel}`;
-      }
-      const reportLabel =
-        reportSubTab === 'category-month'
-          ? 'By Category'
-          : reportSubTab === 'tag-month'
-          ? 'By Tag'
-          : reportSubTab === 'account-month'
-          ? 'By Account'
-          : reportSubTab === 'comparison'
-          ? 'Year Comparison'
-          : 'Overview';
-      return drillDown ? `Reports · ${reportLabel} (Drill-Down)` : `Reports · ${reportLabel}`;
-    })();
-
-    document.title = `${cashflowSectionTitle} — ClearCashflow | ClearFinance`;
+    document.title = buildAppDocumentTitle({
+      suiteApp,
+      activeTab,
+      reportSubTab,
+      settingsSubTab,
+      hasDrillDown: Boolean(drillDown),
+      fireTab,
+      fireProjectionSubTab,
+      firePortfolioSubTab,
+      fireIncomeSubTab,
+      fireExpenseSubTab,
+      firePeopleAccountsSubTab,
+      fireSettingsSubTab,
+    });
   }, [
     suiteApp,
     activeTab,
@@ -2123,26 +2045,21 @@ export default function App() {
       reportSubTab === 'comparison'
         ? String(currentYear)
         : `${reportPeriod.startYm}x${reportPeriod.monthCount}`;
-    const majorNavKey =
-      suiteApp === 'suite'
-        ? 'suite'
-        : suiteApp === 'fire'
-        ? `fire:${fireTab}:${
-            fireTab === 'projection'
-              ? fireProjectionSubTab
-              : fireTab === 'portfolio'
-              ? firePortfolioSubTab
-              : fireTab === 'settings'
-              ? fireSettingsSubTab
-              : fireTab === 'income'
-              ? fireIncomeSubTab
-              : fireTab === 'expenses'
-              ? fireExpenseSubTab
-              : fireTab === 'people-accounts'
-              ? firePeopleAccountsSubTab
-              : ''
-          }`
-        : `cashflow:${activeTab}:${activeTab === 'report' ? reportSubTab : settingsSubTab}:${periodKey}:${Boolean(drillDown)}`;
+    const majorNavKey = buildMajorNavKey({
+      suiteApp,
+      activeTab,
+      reportSubTab,
+      settingsSubTab,
+      fireTab,
+      fireProjectionSubTab,
+      firePortfolioSubTab,
+      fireIncomeSubTab,
+      fireExpenseSubTab,
+      firePeopleAccountsSubTab,
+      fireSettingsSubTab,
+      periodKey,
+      hasDrillDown: Boolean(drillDown),
+    });
 
     if (isPopStateNavRef.current) {
       isPopStateNavRef.current = false;
@@ -2150,11 +2067,11 @@ export default function App() {
       return;
     }
 
-    const isMajorChange = lastMajorNavKeyRef.current !== '' && lastMajorNavKeyRef.current !== majorNavKey;
+    const isMajorChange =
+      lastMajorNavKeyRef.current !== '' && lastMajorNavKeyRef.current !== majorNavKey;
     lastMajorNavKeyRef.current = majorNavKey;
 
-    const shouldReplace = !isMajorChange;
-    updateBrowserUrl(url, shouldReplace);
+    updateBrowserUrl(url, !isMajorChange);
   }, [
     suiteApp,
     activeTab,
