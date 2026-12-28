@@ -20,6 +20,7 @@ interface IncomeTimelineChartProps {
   inflationRatePct: number;
   fullHorizonYears: number;
   currency: string;
+  onSelectYear?: (year: number) => void;
 }
 
 export function IncomeTimelineChart({
@@ -28,6 +29,7 @@ export function IncomeTimelineChart({
   inflationRatePct,
   fullHorizonYears,
   currency,
+  onSelectYear,
 }: IncomeTimelineChartProps) {
   const [horizonChoice, setHorizonChoice] = useState<HorizonChoice>('full');
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
@@ -178,7 +180,12 @@ export function IncomeTimelineChart({
         <div className="p-4 space-y-3">
           {/* Concise Summary Strip */}
           <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
+            <div
+              onClick={() => onSelectYear?.(stats.starting.year)}
+              className={`rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0 ${
+                onSelectYear ? 'cursor-pointer hover:border-blue-300 dark:hover:border-blue-700 transition-colors' : ''
+              }`}
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                 Starting Year
               </p>
@@ -193,7 +200,12 @@ export function IncomeTimelineChart({
               </p>
             </div>
 
-            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
+            <div
+              onClick={() => onSelectYear?.(stats.peak.year)}
+              className={`rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0 ${
+                onSelectYear ? 'cursor-pointer hover:border-blue-300 dark:hover:border-blue-700 transition-colors' : ''
+              }`}
+            >
               <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
                 Peak Year
               </p>
@@ -294,9 +306,13 @@ export function IncomeTimelineChart({
                     key={pt.year}
                     className="cursor-pointer"
                     onMouseEnter={() => setHoveredYear(pt.year)}
-                    onClick={() =>
-                      setPinnedYear((prev) => (prev === pt.year ? null : pt.year))
-                    }
+                    onClick={() => {
+                      if (onSelectYear) {
+                        onSelectYear(pt.year);
+                      } else {
+                        setPinnedYear((prev) => (prev === pt.year ? null : pt.year));
+                      }
+                    }}
                     style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity 120ms ease' }}
                   >
                     {/* Hover column highlight */}

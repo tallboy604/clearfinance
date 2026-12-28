@@ -267,6 +267,8 @@ export function buildWindfallLifeEventsFromWorksheet(
 }
 
 export interface IncomeTimelineItem {
+  id?: string;
+  personId?: string;
   name: string;
   category: 'employment' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
   amount: number;
@@ -331,6 +333,8 @@ export function buildAnnualIncomeTimeline(
       if (realAmount <= 0) continue;
       employmentTotal += realAmount;
       items.push({
+        id: item.id,
+        personId: item.personId ?? undefined,
         name: item.label.trim() || 'Employment',
         category: 'employment',
         amount: realAmount,
@@ -348,6 +352,7 @@ export function buildAnnualIncomeTimeline(
         const amt = Math.max(0, plan.cppAnnualAmount);
         cppTotal += amt;
         items.push({
+          personId: person.id,
           name: `${displayName} CPP`,
           category: 'cpp',
           amount: amt,
@@ -358,6 +363,7 @@ export function buildAnnualIncomeTimeline(
         const amt = Math.max(0, plan.oasAnnualAmount);
         oasTotal += amt;
         items.push({
+          personId: person.id,
           name: `${displayName} OAS`,
           category: 'oas',
           amount: amt,
@@ -380,6 +386,8 @@ export function buildAnnualIncomeTimeline(
         person.name.trim() || (person.role === 'primary' ? 'Primary Planner' : 'Spouse');
       otherPensionTotal += realAmount;
       items.push({
+        id: cp.id,
+        personId: person.id,
         name: `${displayName} ${cp.name.trim() || 'Pension'}`.trim(),
         category: 'otherPension',
         amount: realAmount,
@@ -396,6 +404,8 @@ export function buildAnnualIncomeTimeline(
       const personPrefix = person?.name.trim() ? `${person.name.trim()} ` : '';
       windfallTotal += realAmount;
       items.push({
+        id: wf.id,
+        personId: wf.personId ?? undefined,
         name: `${personPrefix}${wf.name.trim() || 'Windfall'}`.trim(),
         category: 'windfall',
         amount: realAmount,

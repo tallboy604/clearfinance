@@ -3254,8 +3254,8 @@ export function FireProjectionView({
                     isReal ? activeRow.endingPortfolioReal : activeRow.endingPortfolioNominal
                   )} · FI Target: ${fmt(
                     isReal ? activeRow.fiTargetReal : activeRow.fiTargetNominal
-                  )} (${activeRow.fiProgressPct.toFixed(0)}%)`
-                : 'Hover any year to inspect portfolio, cashflow, and FI milestone'}
+                  )} (${activeRow.fiProgressPct.toFixed(0)}%) · Click to inspect`
+                : 'Hover or click any year to inspect portfolio, cashflow, and FI milestone'}
             </p>
           </div>
 
@@ -3429,9 +3429,11 @@ export function FireProjectionView({
                   </g>
                 )}
 
-                {/* Invisible Hover Hit Targets */}
+                {/* Invisible Hover / Click Hit Targets */}
                 {projection.rows.map((r, i) => {
                   const colW = chartData.innerW / Math.max(1, projection.rows.length);
+                  const rowIncome = isReal ? r.incomeReal : r.incomeNominal;
+                  const rowExpenses = isReal ? r.expensesReal : r.expensesNominal;
                   return (
                     <rect
                       key={r.year}
@@ -3440,7 +3442,14 @@ export function FireProjectionView({
                       width={Math.max(6, colW)}
                       height={chartData.innerH}
                       fill="transparent"
+                      className="cursor-pointer"
                       onMouseEnter={() => setHoveredIdx(i)}
+                      onClick={() =>
+                        setDrillDownTarget({
+                          year: r.year,
+                          metric: rowIncome >= rowExpenses ? 'income' : 'expenses',
+                        })
+                      }
                     />
                   );
                 })}
@@ -3503,7 +3512,7 @@ export function FireProjectionView({
                     } · Expenses: ${fmt(barChartData.points[hoveredIdx].expenses)} · Max Withdrawal (${
                       effectiveAssumptions.safeWithdrawalRatePct
                     }%): ${fmt(barChartData.points[hoveredIdx].maxWithdrawal)}`
-                  : `Hover any year to compare income by person, expenses, and ${effectiveAssumptions.safeWithdrawalRatePct}% SWR capacity (${
+                  : `Hover or click any year to compare income by person, expenses, and ${effectiveAssumptions.safeWithdrawalRatePct}% SWR capacity (${
                       isReal ? "today's dollars" : 'nominal dollars'
                     })`}
               </p>
@@ -3673,7 +3682,7 @@ export function FireProjectionView({
                 );
               })}
 
-              {/* Invisible Hover Hit Targets */}
+              {/* Invisible Hover / Click Hit Targets */}
               {barChartData.points.map((pt, i) => (
                 <rect
                   key={pt.row.year}
@@ -3682,7 +3691,14 @@ export function FireProjectionView({
                   width={Math.max(4, barChartData.groupSlotW)}
                   height={barChartData.innerH}
                   fill="transparent"
+                  className="cursor-pointer"
                   onMouseEnter={() => setHoveredIdx(i)}
+                  onClick={() =>
+                    setDrillDownTarget({
+                      year: pt.row.year,
+                      metric: pt.income >= pt.expenses ? 'income' : 'expenses',
+                    })
+                  }
                 >
                   <title>
                     {`${formatYearOffsetLabel(pt.row.yearIndex)} (${pt.row.year}): Income ${fmt(
@@ -3693,7 +3709,7 @@ export function FireProjectionView({
                         : ''
                     }, Expenses ${fmt(pt.expenses)}, Max Withdrawal (${
                       effectiveAssumptions.safeWithdrawalRatePct
-                    }% SWR) ${fmt(pt.maxWithdrawal)}`}
+                    }% SWR) ${fmt(pt.maxWithdrawal)} · Click to inspect`}
                   </title>
                 </rect>
               ))}

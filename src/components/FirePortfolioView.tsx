@@ -51,6 +51,8 @@ import {
   sortValuationsAsc,
   summarizePortfolio,
   syncPortfolioWithValuations,
+  UNALLOCATED_ASSET_CLASS_ID,
+  UNSPECIFIED_GEOGRAPHY_ID,
 } from '../utils/firePortfolio';
 import { evaluateBasicArithmetic } from '../utils/mathEval';
 import { FirePeopleAccountsSubTab, FirePortfolioSubTab } from '../utils/urlRouting';
@@ -65,6 +67,10 @@ import {
   PortfolioBreakdownPieCard,
 } from './FirePortfolioCharts';
 import { FirePortfolioHierarchyView } from './FirePortfolioHierarchyView';
+import {
+  FirePortfolioOverviewPanel,
+  PortfolioOverviewDrilldown,
+} from './FirePortfolioOverviewPanel';
 import { NumericInput } from './NumericInput';
 import { PersonBadge } from './PersonBadge';
 
@@ -143,6 +149,7 @@ export function FirePortfolioView({
 
   // Add / Edit Asset Modal State
   const [assetModalRequest, setAssetModalRequest] = useState<PortfolioAssetModalRequest>(null);
+  const [overviewDrilldown, setOverviewDrilldown] = useState<PortfolioOverviewDrilldown | null>(null);
 
   // On-Page Valuation Snapshot Viewer / Editor State
   const [selectedValuationId, setSelectedValuationId] = useState<string | null>(null);
@@ -1578,6 +1585,13 @@ export function FirePortfolioView({
             granularity={chartGranularity}
             currency={currency}
             mode={effectiveOverviewDimension}
+            onSelectPoint={(pt) =>
+              setOverviewDrilldown({
+                kind: 'point',
+                pointId: pt.id,
+                dimension: effectiveOverviewDimension,
+              })
+            }
           />
 
           {/* Breakdown Pie Charts */}
@@ -1594,6 +1608,13 @@ export function FirePortfolioView({
               }))}
               currency={currency}
               emptyText="Assign asset classes in Assets to see your mix."
+              onSelectItem={(item) =>
+                setOverviewDrilldown({
+                  kind: 'assetClass',
+                  key: item.key,
+                  label: item.label,
+                })
+              }
               headerRight={
                 <button
                   type="button"
@@ -1621,6 +1642,13 @@ export function FirePortfolioView({
               }
               currency={currency}
               emptyText="Optional: assign regional splits per asset."
+              onSelectItem={(item) =>
+                setOverviewDrilldown({
+                  kind: 'geography',
+                  key: item.key,
+                  label: item.label,
+                })
+              }
               headerRight={
                 <button
                   type="button"
@@ -1644,6 +1672,13 @@ export function FirePortfolioView({
               }))}
               currency={currency}
               palette="accountType"
+              onSelectItem={(item) =>
+                setOverviewDrilldown({
+                  kind: 'accountType',
+                  key: item.key,
+                  label: item.label,
+                })
+              }
             />
 
             <PortfolioBreakdownPieCard
@@ -1658,6 +1693,13 @@ export function FirePortfolioView({
               }))}
               currency={currency}
               palette="institution"
+              onSelectItem={(item) =>
+                setOverviewDrilldown({
+                  kind: 'institution',
+                  key: item.key,
+                  label: item.label,
+                })
+              }
             />
 
             <PortfolioBreakdownPieCard
@@ -1680,6 +1722,13 @@ export function FirePortfolioView({
               currency={currency}
               palette="owner"
               emptyText="Assign owners to accounts to see ownership breakdown."
+              onSelectItem={(item) =>
+                setOverviewDrilldown({
+                  kind: 'owner',
+                  key: item.key,
+                  label: item.label,
+                })
+              }
               headerRight={
                 <button
                   type="button"
@@ -1714,7 +1763,7 @@ export function FirePortfolioView({
                         : 'Annual Assets & Asset Class Split'}
                     </h3>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Values in whole {currency} (symbols omitted for compact reading).{' '}
+                      Values in whole {currency}. Click any balance or split cell to inspect.{' '}
                       {isGeoTable
                         ? "Geography allocations apply current regional ratios to each year's balance."
                         : "Asset class allocations apply current ratios to each year's balance."}
@@ -1980,7 +2029,8 @@ export function FirePortfolioView({
                                 amount: number,
                                 pct: number,
                                 isUnalloc: boolean,
-                                emphasis: 'fi' | 'acct' | 'asset'
+                                emphasis: 'fi' | 'acct' | 'asset',
+                                onSelect?: () => void
                               ) => {
                                 const isZero = isUnalloc
                                   ? amount <= 0.5
@@ -1993,11 +2043,24 @@ export function FirePortfolioView({
                                     : isUnalloc
                                     ? 'text-slate-500 dark:text-slate-400'
                                     : 'text-slate-900 dark:text-slate-100 font-medium';
+                                const clickable = !isZero && Boolean(onSelect);
+                                const handleClick = clickable
+                                  ? (e: React.MouseEvent) => {
+                                      e.stopPropagation();
+                                      onSelect?.();
+                                    }
+                                  : undefined;
+                                const hoverCls = clickable
+                                  ? 'cursor-pointer hover:bg-blue-50/70 dark:hover:bg-blue-950/35 transition-colors'
+                                  : '';
 
                                 if (splitDisplayMode === 'both') {
                                   return (
                                     <React.Fragment key={keyPrefix}>
-                                      <td className="pl-2.5 pr-1.5 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80">
+                                      <td
+                                        onClick={handleClick}
+                                        className={`pl-2.5 pr-1.5 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80 ${hoverCls}`}
+                                      >
                                         {isZero ? (
                                           <span className="text-slate-400 dark:text-slate-500 font-normal">
                                             —
@@ -2006,7 +2069,10 @@ export function FirePortfolioView({
                                           <span className={amtClass}>{fmtNum(amount)}</span>
                                         )}
                                       </td>
-                                      <td className="pl-1.5 pr-2.5 py-1 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400">
+                                      <td
+                                        onClick={handleClick}
+                                        className={`pl-1.5 pr-2.5 py-1 text-right whitespace-nowrap text-[10px] font-normal text-slate-500 dark:text-slate-400 ${hoverCls}`}
+                                      >
                                         {isZero ? '' : `${pct.toFixed(1)}%`}
                                       </td>
                                     </React.Fragment>
@@ -2016,7 +2082,8 @@ export function FirePortfolioView({
                                 return (
                                   <td
                                     key={keyPrefix}
-                                    className="px-3 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80"
+                                    onClick={handleClick}
+                                    className={`px-3 py-1 text-right whitespace-nowrap border-l border-slate-200/70 dark:border-slate-800/80 ${hoverCls}`}
                                   >
                                     {isZero ? (
                                       <span className="text-slate-400 dark:text-slate-500 font-normal">
@@ -2032,6 +2099,10 @@ export function FirePortfolioView({
                               };
 
                               const isFiCollapsed = collapsedOverviewFis.has(fiGroup.institution);
+                              const activeDim = isGeoTable ? 'geography' : 'assetClass';
+                              const remColId = isGeoTable
+                                ? UNSPECIFIED_GEOGRAPHY_ID
+                                : UNALLOCATED_ASSET_CLASS_ID;
 
                               return (
                                 <React.Fragment key={fiGroup.institution}>
@@ -2067,7 +2138,19 @@ export function FirePortfolioView({
                                         )}
                                       </div>
                                     </td>
-                                    <td className="bg-blue-100/55 dark:bg-blue-950/45 px-3 py-1 text-right whitespace-nowrap font-semibold text-slate-950 dark:text-white border-r border-blue-200/90 dark:border-blue-800/70">
+                                    <td
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setOverviewDrilldown({
+                                          kind: 'institution',
+                                          key: fiGroup.institution,
+                                          label: fiGroup.institution,
+                                          point: selectedAnnualPoint,
+                                        });
+                                      }}
+                                      title={`Inspect ${fiGroup.institution} in ${selectedAnnualPoint.year}`}
+                                      className="bg-blue-100/55 dark:bg-blue-950/45 hover:bg-blue-200/70 dark:hover:bg-blue-900/55 px-3 py-1 text-right whitespace-nowrap font-semibold text-slate-950 dark:text-white border-r border-blue-200/90 dark:border-blue-800/70 cursor-pointer transition-colors"
+                                    >
                                       {fiGroup.total > 0 ? fmtNum(fiGroup.total) : '—'}
                                     </td>
                                     {tableColumns.map((col) => {
@@ -2079,7 +2162,17 @@ export function FirePortfolioView({
                                         entry.amount,
                                         entry.pct,
                                         false,
-                                        'fi'
+                                        'fi',
+                                        () =>
+                                          setOverviewDrilldown({
+                                            kind: 'institution',
+                                            key: fiGroup.institution,
+                                            label: fiGroup.institution,
+                                            point: selectedAnnualPoint,
+                                            dimension: activeDim,
+                                            colId: col.id,
+                                            colLabel: col.name,
+                                          })
                                       );
                                     })}
                                     {tableHasRemainder &&
@@ -2092,7 +2185,17 @@ export function FirePortfolioView({
                                           ? fiGroup.unspecifiedGeoPct
                                           : fiGroup.unallocatedPct,
                                         true,
-                                        'fi'
+                                        'fi',
+                                        () =>
+                                          setOverviewDrilldown({
+                                            kind: 'institution',
+                                            key: fiGroup.institution,
+                                            label: fiGroup.institution,
+                                            point: selectedAnnualPoint,
+                                            dimension: activeDim,
+                                            colId: remColId,
+                                            colLabel: remainderLabel,
+                                          })
                                       )}
                                   </tr>
 
@@ -2102,6 +2205,20 @@ export function FirePortfolioView({
                                       const acctCompositeKey = `${fiGroup.institution}::${sub.key}`;
                                       const isAcctExpanded =
                                         expandedOverviewAccounts.has(acctCompositeKey);
+                                      const openAccountPanel = (colId?: string, colLabel?: string) =>
+                                        setOverviewDrilldown({
+                                          kind: 'account',
+                                          institution: fiGroup.institution,
+                                          accountKey: sub.key,
+                                          accountLabel: sub.accountLabel,
+                                          ownerId: sub.ownerId,
+                                          ownerLabel: sub.ownerLabel,
+                                          assetIds: sub.rows.map((r) => r.asset.id),
+                                          point: selectedAnnualPoint,
+                                          dimension: activeDim,
+                                          colId,
+                                          colLabel,
+                                        });
 
                                       return (
                                         <React.Fragment key={acctCompositeKey}>
@@ -2151,7 +2268,14 @@ export function FirePortfolioView({
                                                 )}
                                               </div>
                                             </td>
-                                            <td className="bg-blue-50/75 dark:bg-blue-950/35 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70">
+                                            <td
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                openAccountPanel();
+                                              }}
+                                              title={`Inspect ${sub.accountLabel} in ${selectedAnnualPoint.year}`}
+                                              className="bg-blue-50/75 dark:bg-blue-950/35 hover:bg-blue-100/80 dark:hover:bg-blue-900/50 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70 cursor-pointer transition-colors"
+                                            >
                                               {sub.total > 0 ? fmtNum(sub.total) : '—'}
                                             </td>
                                             {tableColumns.map((col) => {
@@ -2166,7 +2290,8 @@ export function FirePortfolioView({
                                                 entry.amount,
                                                 entry.pct,
                                                 false,
-                                                'acct'
+                                                'acct',
+                                                () => openAccountPanel(col.id, col.name)
                                               );
                                             })}
                                             {tableHasRemainder &&
@@ -2179,57 +2304,81 @@ export function FirePortfolioView({
                                                   ? sub.unspecifiedGeoPct
                                                   : sub.unallocatedPct,
                                                 true,
-                                                'acct'
+                                                'acct',
+                                                () => openAccountPanel(remColId, remainderLabel)
                                               )}
                                           </tr>
 
                                           {/* Individual Asset Rows */}
                                           {isAcctExpanded &&
-                                            sub.rows.map((row) => (
-                                              <tr
-                                                key={row.asset.id}
-                                                className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/35"
-                                              >
-                                                <td className="sticky left-0 z-10 bg-white dark:bg-[#161D22] group-hover:bg-slate-50 dark:group-hover:bg-[#1B2329] pl-9 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
-                                                  <span className="text-slate-700 dark:text-slate-300">
-                                                    {row.asset.name}
-                                                  </span>
-                                                </td>
+                                            sub.rows.map((row) => {
+                                              const openAssetPanel = (
+                                                colId?: string,
+                                                colLabel?: string
+                                              ) =>
+                                                setOverviewDrilldown({
+                                                  kind: 'asset',
+                                                  assetId: row.asset.id,
+                                                  point: selectedAnnualPoint,
+                                                  dimension: activeDim,
+                                                  colId,
+                                                  colLabel,
+                                                });
+                                              return (
+                                                <tr
+                                                  key={row.asset.id}
+                                                  className="group hover:bg-slate-50/80 dark:hover:bg-slate-800/35"
+                                                >
+                                                  <td
+                                                    onClick={() => openAssetPanel()}
+                                                    className="sticky left-0 z-10 bg-white dark:bg-[#161D22] group-hover:bg-slate-50 dark:group-hover:bg-[#1B2329] pl-9 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans cursor-pointer"
+                                                  >
+                                                    <span className="text-slate-700 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                                                      {row.asset.name}
+                                                    </span>
+                                                  </td>
 
-                                                <td className="bg-blue-50/55 dark:bg-blue-950/25 group-hover:bg-blue-100/60 dark:group-hover:bg-blue-950/45 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70 transition-colors">
-                                                  {row.value > 0 ? fmtNum(row.value) : '—'}
-                                                </td>
+                                                  <td
+                                                    onClick={() => openAssetPanel()}
+                                                    className="bg-blue-50/55 dark:bg-blue-950/25 group-hover:bg-blue-100/60 dark:group-hover:bg-blue-950/45 px-3 py-1 text-right whitespace-nowrap font-medium text-slate-900 dark:text-slate-100 border-r border-blue-200/90 dark:border-blue-800/70 transition-colors cursor-pointer"
+                                                  >
+                                                    {row.value > 0 ? fmtNum(row.value) : '—'}
+                                                  </td>
 
-                                                {tableColumns.map((col) => {
-                                                  const entry = (isGeoTable
-                                                    ? row.byGeo[col.id]
-                                                    : row.byClass[col.id]) ?? {
-                                                    amount: 0,
-                                                    pct: 0,
-                                                  };
-                                                  return renderSplitCells(
-                                                    `${row.asset.id}-${col.id}`,
-                                                    entry.amount,
-                                                    entry.pct,
-                                                    false,
-                                                    'asset'
-                                                  );
-                                                })}
+                                                  {tableColumns.map((col) => {
+                                                    const entry = (isGeoTable
+                                                      ? row.byGeo[col.id]
+                                                      : row.byClass[col.id]) ?? {
+                                                      amount: 0,
+                                                      pct: 0,
+                                                    };
+                                                    return renderSplitCells(
+                                                      `${row.asset.id}-${col.id}`,
+                                                      entry.amount,
+                                                      entry.pct,
+                                                      false,
+                                                      'asset',
+                                                      () => openAssetPanel(col.id, col.name)
+                                                    );
+                                                  })}
 
-                                                {tableHasRemainder &&
-                                                  renderSplitCells(
-                                                    `${row.asset.id}-unalloc`,
-                                                    isGeoTable
-                                                      ? row.unspecifiedGeoAmount
-                                                      : row.unallocatedAmount,
-                                                    isGeoTable
-                                                      ? row.unspecifiedGeoPct
-                                                      : row.unallocatedPct,
-                                                    true,
-                                                    'asset'
-                                                  )}
-                                              </tr>
-                                            ))}
+                                                  {tableHasRemainder &&
+                                                    renderSplitCells(
+                                                      `${row.asset.id}-unalloc`,
+                                                      isGeoTable
+                                                        ? row.unspecifiedGeoAmount
+                                                        : row.unallocatedAmount,
+                                                      isGeoTable
+                                                        ? row.unspecifiedGeoPct
+                                                        : row.unallocatedPct,
+                                                      true,
+                                                      'asset',
+                                                      () =>
+                                                        openAssetPanel(remColId, remainderLabel)
+                                                    )}
+                                                </tr>
+                                              );
+                                            })}
                                         </React.Fragment>
                                       );
                                     })}
@@ -2241,14 +2390,32 @@ export function FirePortfolioView({
 
                         <tfoot>
                           <tr className="bg-blue-50/80 dark:bg-blue-950/40 border-t-2 border-blue-200 dark:border-blue-800/80 font-mono tabular-nums font-semibold">
-                            <td className="sticky left-0 z-10 bg-[#EFF6FF] dark:bg-[#132030] px-3 py-2 text-left whitespace-nowrap border-r border-blue-200 dark:border-blue-800/80 font-sans font-bold text-slate-950 dark:text-white">
+                            <td
+                              onClick={() =>
+                                setOverviewDrilldown({
+                                  kind: 'point',
+                                  pointId: selectedAnnualPoint.id,
+                                  dimension: isGeoTable ? 'geography' : 'assetClass',
+                                })
+                              }
+                              className="sticky left-0 z-10 bg-[#EFF6FF] dark:bg-[#132030] hover:bg-blue-100/90 dark:hover:bg-blue-900/50 px-3 py-2 text-left whitespace-nowrap border-r border-blue-200 dark:border-blue-800/80 font-sans font-bold text-slate-950 dark:text-white cursor-pointer transition-colors"
+                            >
                               <span>Total ({selectedAnnualPoint.year})</span>
                               <span className="ml-1.5 text-[10px] font-normal text-slate-500 dark:text-slate-400">
                                 {selectedAnnualPoint.date}
                               </span>
                             </td>
 
-                            <td className="bg-blue-100/90 dark:bg-blue-900/50 px-3 py-2 text-right whitespace-nowrap font-bold text-blue-950 dark:text-white border-r border-blue-200 dark:border-blue-800/80">
+                            <td
+                              onClick={() =>
+                                setOverviewDrilldown({
+                                  kind: 'point',
+                                  pointId: selectedAnnualPoint.id,
+                                  dimension: isGeoTable ? 'geography' : 'assetClass',
+                                })
+                              }
+                              className="bg-blue-100/90 dark:bg-blue-900/50 hover:bg-blue-200/80 dark:hover:bg-blue-900/70 px-3 py-2 text-right whitespace-nowrap font-bold text-blue-950 dark:text-white border-r border-blue-200 dark:border-blue-800/80 cursor-pointer transition-colors"
+                            >
                               {fmtNum(selectedAnnualPoint.totalBalance)}
                             </td>
 
@@ -2260,10 +2427,26 @@ export function FirePortfolioView({
                                 pct: 0,
                               };
                               const isZero = entry.amount <= 0.5 && entry.pct <= 0.05;
+                              const openColPanel = isZero
+                                ? undefined
+                                : () =>
+                                    setOverviewDrilldown({
+                                      kind: 'point',
+                                      pointId: selectedAnnualPoint.id,
+                                      dimension: isGeoTable ? 'geography' : 'assetClass',
+                                      colId: col.id,
+                                      colLabel: col.name,
+                                    });
+                              const colHoverCls = openColPanel
+                                ? 'cursor-pointer hover:bg-blue-100/80 dark:hover:bg-blue-900/50 transition-colors'
+                                : '';
                               if (splitDisplayMode === 'both') {
                                 return (
                                   <React.Fragment key={`total-${col.id}`}>
-                                    <td className="pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50">
+                                    <td
+                                      onClick={openColPanel}
+                                      className={`pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50 ${colHoverCls}`}
+                                    >
                                       {isZero ? (
                                         <span className="text-slate-400 dark:text-slate-500 font-normal">
                                           —
@@ -2272,7 +2455,10 @@ export function FirePortfolioView({
                                         fmtNum(entry.amount)
                                       )}
                                     </td>
-                                    <td className="pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                    <td
+                                      onClick={openColPanel}
+                                      className={`pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300 ${colHoverCls}`}
+                                    >
                                       {isZero ? '' : `${entry.pct.toFixed(1)}%`}
                                     </td>
                                   </React.Fragment>
@@ -2281,7 +2467,8 @@ export function FirePortfolioView({
                               return (
                                 <td
                                   key={`total-${col.id}`}
-                                  className="px-3 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50"
+                                  onClick={openColPanel}
+                                  className={`px-3 py-2 text-right whitespace-nowrap text-slate-950 dark:text-white border-l border-blue-200/60 dark:border-blue-900/50 ${colHoverCls}`}
                                 >
                                   {isZero ? (
                                     <span className="text-slate-400 dark:text-slate-500 font-normal">
@@ -2304,20 +2491,46 @@ export function FirePortfolioView({
                                 const remPct = isGeoTable
                                   ? selectedAnnualPoint.unspecifiedGeoPct
                                   : selectedAnnualPoint.unallocatedPct;
+                                const remColId = isGeoTable
+                                  ? UNSPECIFIED_GEOGRAPHY_ID
+                                  : UNALLOCATED_ASSET_CLASS_ID;
+                                const openRemPanel =
+                                  remAmt <= 0.5
+                                    ? undefined
+                                    : () =>
+                                        setOverviewDrilldown({
+                                          kind: 'point',
+                                          pointId: selectedAnnualPoint.id,
+                                          dimension: isGeoTable ? 'geography' : 'assetClass',
+                                          colId: remColId,
+                                          colLabel: remainderLabel,
+                                        });
+                                const remHoverCls = openRemPanel
+                                  ? 'cursor-pointer hover:bg-blue-100/80 dark:hover:bg-blue-900/50 transition-colors'
+                                  : '';
                                 if (splitDisplayMode === 'both') {
                                   return (
                                     <>
-                                      <td className="pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50">
+                                      <td
+                                        onClick={openRemPanel}
+                                        className={`pl-2.5 pr-1.5 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50 ${remHoverCls}`}
+                                      >
                                         {remAmt <= 0.5 ? '—' : fmtNum(remAmt)}
                                       </td>
-                                      <td className="pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                                      <td
+                                        onClick={openRemPanel}
+                                        className={`pl-1.5 pr-2.5 py-2 text-right whitespace-nowrap text-[10px] font-medium text-slate-600 dark:text-slate-300 ${remHoverCls}`}
+                                      >
                                         {remAmt <= 0.5 ? '' : `${remPct.toFixed(1)}%`}
                                       </td>
                                     </>
                                   );
                                 }
                                 return (
-                                  <td className="px-3 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50">
+                                  <td
+                                    onClick={openRemPanel}
+                                    className={`px-3 py-2 text-right whitespace-nowrap text-slate-700 dark:text-slate-200 border-l border-blue-200/60 dark:border-blue-900/50 ${remHoverCls}`}
+                                  >
                                     {remAmt <= 0.5 ? (
                                       '—'
                                     ) : splitDisplayMode === 'pct' ? (
@@ -3861,6 +4074,27 @@ export function FirePortfolioView({
         onGoToAssetsTab={() => setActiveSubTab('assets')}
         onUpdatePortfolio={onUpdatePortfolio}
         onDeleteAsset={handleDeleteAsset}
+      />
+
+      <FirePortfolioOverviewPanel
+        drilldown={overviewDrilldown}
+        activeSeries={activeSeries}
+        assets={portfolio.assets}
+        accounts={accounts}
+        people={people}
+        institutionActiveRanges={institutionActiveRanges}
+        asOfDate={summary.asOfDate}
+        currency={currency}
+        dimension={effectiveOverviewDimension}
+        onClose={() => setOverviewDrilldown(null)}
+        onChangePoint={(pt) =>
+          setOverviewDrilldown({
+            kind: 'point',
+            pointId: pt.id,
+            dimension: effectiveOverviewDimension,
+          })
+        }
+        onEditAsset={(asset) => openEditAssetModal(asset)}
       />
 
       <ConfirmDialog

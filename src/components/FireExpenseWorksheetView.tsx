@@ -53,6 +53,7 @@ import { FireExpenseSubTab, getAssetUrl } from '../utils/urlRouting';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { ExpenseCompareActualsModal } from './ExpenseCompareActualsModal';
 import { ExpenseTimelineChart } from './ExpenseTimelineChart';
+import { FireSidePanel } from './FireSidePanel';
 import { NumericInput } from './NumericInput';
 import { PersonBadge, PersonIcon } from './PersonBadge';
 import { WorksheetPieChart, WorksheetPieSlice } from './WorksheetPieChart';
@@ -157,10 +158,11 @@ export function FireExpenseWorksheetView({
   );
   const [selectedProvince, setSelectedProvince] = useState<CanadianProvinceCode>('ON');
 
-  // Overview Table Year Drilldown State
+  // Overview Table / Chart Side-Panel Drilldown State
   const [overviewDrilldown, setOverviewDrilldown] = useState<{
     year: number;
     category: 'total' | 'regular' | 'infrequent' | 'tax';
+    focusSliceId?: string;
   } | null>(null);
 
   // Compare to Actuals Modal State
@@ -750,22 +752,27 @@ export function FireExpenseWorksheetView({
 
   const handleSelectExpensePieSlice = (slice: WorksheetPieSlice) => {
     if (slice.id.startsWith('ann:')) {
-      const targetId = slice.id.slice(4);
-      onSelectSubTab('regular');
-      const found = worksheet.annualItems.find((item) => item.id === targetId);
-      if (found) openEditAnnualModal(found);
+      setOverviewDrilldown({
+        year: currentYear,
+        category: 'regular',
+        focusSliceId: slice.id,
+      });
       return;
     }
     if (slice.id.startsWith('per:')) {
-      const targetId = slice.id.slice(4);
-      onSelectSubTab('infrequent');
-      const found = worksheet.periodicItems.find((item) => item.id === targetId);
-      if (found) openEditPeriodicModal(found);
+      setOverviewDrilldown({
+        year: currentYear,
+        category: 'infrequent',
+        focusSliceId: slice.id,
+      });
       return;
     }
     if (slice.id === 'tax:drag') {
-      onSelectSubTab('tax');
-      openTaxModal();
+      setOverviewDrilldown({
+        year: currentYear,
+        category: 'tax',
+        focusSliceId: slice.id,
+      });
     }
   };
 
@@ -915,8 +922,8 @@ export function FireExpenseWorksheetView({
             title="Annual Expense Breakdown"
             subtitle={
               showAmortizedInfrequent
-                ? 'Each slice represents one active regular expense, amortized infrequent item, or estimated income tax — click a slice to edit'
-                : 'Each slice represents one active regular expense or estimated income tax — click a slice to edit'
+                ? 'Each slice represents one active regular expense, amortized infrequent item, or estimated income tax — click a slice to inspect'
+                : 'Each slice represents one active regular expense or estimated income tax — click a slice to inspect'
             }
             slices={expensePieSlices}
             currency={currency}
@@ -951,6 +958,7 @@ export function FireExpenseWorksheetView({
             annualIncome={currentAnnualIncome}
             currency={currency}
             fullHorizonYears={fullHorizonYears}
+            onSelectYear={(year) => setOverviewDrilldown({ year, category: 'total' })}
           />
 
           {/* Annual Expenses Schedule Table */}
@@ -2804,7 +2812,7 @@ export function FireExpenseWorksheetView({
         </div>
       )}
 
-      {/* EXPENSE YEAR DRILLDOWN MODAL */}
+      {/* EXPENSE OVERVIEW DRILLDOWN SIDE PANEL (ClearCashflow style, read-only with edit icons) */}
       {overviewDrilldown && activeDrilldownPoint && activeDrilldownTaxCalc && (() => {
         const yearIdx = overviewTimeline.findIndex((pt) => pt.year === activeDrilldownPoint.year);
         const prevYear = yearIdx > 0 ? overviewTimeline[yearIdx - 1].year : null;
@@ -2812,6 +2820,21 @@ export function FireExpenseWorksheetView({
           yearIdx >= 0 && yearIdx < overviewTimeline.length - 1
             ? overviewTimeline[yearIdx + 1].year
             : null;
+        const focusSliceId = overviewDrilldown.focusSliceId;
+        const focusedAnnualItem =
+          focusSliceId?.startsWith('ann:')
+            ? worksheet.annualItems.find((item) => item.id === focusSliceId.slice(4)) ?? null
+            : null;
+        const focusedPeriodicItem =
+          focusSliceId?.startsWith('per:')
+            ? worksheet.periodicItems.find((item) => item.id === focusSliceId.slice(4)) ?? null
+            : null;
+        const focusedPeriodicStats = focusedPeriodicItem
+          ? computePeriodicLifetimeStats(focusedPeriodicItem, {
+              currentYear,
+              lifespanYears: fullHorizonYears,
+            })
+          : null;
         const regularItemsSorted = [...worksheet.annualItems]
           .filter((item) => item.projectedAnnualAmount > 0)
           .sort(
@@ -2827,356 +2850,108 @@ export function FireExpenseWorksheetView({
           overviewDrilldown.category === 'total' || overviewDrilldown.category === 'tax';
 
         return (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="fire-expense-drilldown-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setOverviewDrilldown(null);
-            }}
-          >
-            <div className="w-full max-w-xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={prevYear === null}
-                      onClick={() =>
-                        prevYear !== null &&
-                        setOverviewDrilldown((prev) =>
-                          prev ? { ...prev, year: prevYear } : null
-                        )
-                      }
-                      aria-label="Previous year"
-                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={nextYear === null}
-                      onClick={() =>
-                        nextYear !== null &&
-                        setOverviewDrilldown((prev) =>
-                          prev ? { ...prev, year: nextYear } : null
-                        )
-                      }
-                      aria-label="Next year"
-                      className="w-6 h-6 rounded flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-800 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-                    >
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                  <div className="min-w-0">
-                    <h2
-                      id="fire-expense-drilldown-title"
-                      className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-                    >
-                      {activeDrilldownPoint.year} Expense Details{' '}
-                      <span
-                        title={ageTooltip}
-                        className="font-mono text-xs font-medium text-slate-500 dark:text-slate-400"
+          <FireSidePanel
+            open={true}
+            titleId="fire-expense-drilldown-title"
+            title={
+              <>
+                {focusedAnnualItem
+                  ? focusedAnnualItem.name
+                  : focusedPeriodicItem
+                  ? focusedPeriodicItem.name
+                  : focusSliceId === 'tax:drag'
+                  ? 'Estimated Income Tax'
+                  : `${activeDrilldownPoint.year} Expense Details`}
+                {!focusedAnnualItem && !focusedPeriodicItem && focusSliceId !== 'tax:drag' && (
+                  <span
+                    title={ageTooltip}
+                    className="ml-1.5 font-mono text-xs font-medium text-slate-500 dark:text-slate-400"
+                  >
+                    ({formatAgeLabelForYear(activeDrilldownPoint.year)})
+                  </span>
+                )}
+              </>
+            }
+            subtitle={
+              focusedAnnualItem
+                ? 'Regular annual expense · Read-only breakdown'
+                : focusedPeriodicItem
+                ? 'Infrequent amortized expense · Read-only breakdown'
+                : focusSliceId === 'tax:drag'
+                ? 'Annual income tax estimate · Read-only breakdown'
+                : "Itemized expenses and income tax breakdown in today's dollars"
+            }
+            onClose={() => setOverviewDrilldown(null)}
+            closeLabel="Close expense details"
+            stepControls={
+              focusSliceId
+                ? undefined
+                : {
+                    canPrev: prevYear !== null,
+                    canNext: nextYear !== null,
+                    onPrev: () =>
+                      prevYear !== null &&
+                      setOverviewDrilldown((prev) =>
+                        prev ? { ...prev, year: prevYear } : null
+                      ),
+                    onNext: () =>
+                      nextYear !== null &&
+                      setOverviewDrilldown((prev) =>
+                        prev ? { ...prev, year: nextYear } : null
+                      ),
+                    prevLabel: 'Previous year',
+                    nextLabel: 'Next year',
+                  }
+            }
+            summaryStrip={
+              <div className="flex flex-wrap items-center gap-1.5">
+                {focusSliceId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setOverviewDrilldown((prev) =>
+                        prev ? { year: prev.year, category: 'total' } : null
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors cursor-pointer"
+                  >
+                    ← View full {activeDrilldownPoint.year}
+                  </button>
+                )}
+                {!focusSliceId &&
+                  (
+                    [
+                      { id: 'total' as const, label: `Annual Total (${fmt(activeDrilldownPoint.totalWithTax)})` },
+                      { id: 'regular' as const, label: `Regular (${fmt(activeDrilldownPoint.regularTotal)})` },
+                      { id: 'infrequent' as const, label: `Infrequent (${fmt(activeDrilldownPoint.infrequentTotal)})` },
+                      { id: 'tax' as const, label: `Income Tax (${fmt(activeDrilldownPoint.taxTotal)})` },
+                    ] as const
+                  ).map((tab) => {
+                    const active = overviewDrilldown.category === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() =>
+                          setOverviewDrilldown((prev) =>
+                            prev ? { ...prev, category: tab.id, focusSliceId: undefined } : null
+                          )
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer font-mono tabular-nums ${
+                          active
+                            ? 'bg-blue-600 text-white shadow-xs'
+                            : 'bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        }`}
                       >
-                        ({formatAgeLabelForYear(activeDrilldownPoint.year)})
-                      </span>
-                    </h2>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Itemized expenses and income tax breakdown in today&apos;s dollars
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setOverviewDrilldown(null)}
-                  aria-label="Close expense details"
-                  className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                        {tab.label}
+                      </button>
+                    );
+                  })}
               </div>
-
-              {/* Category focus selector */}
-              <div className="px-4 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#13191D] flex flex-wrap items-center gap-1.5 shrink-0">
-                {(
-                  [
-                    { id: 'total' as const, label: `Annual Total (${fmt(activeDrilldownPoint.totalWithTax)})` },
-                    { id: 'regular' as const, label: `Regular (${fmt(activeDrilldownPoint.regularTotal)})` },
-                    { id: 'infrequent' as const, label: `Infrequent (${fmt(activeDrilldownPoint.infrequentTotal)})` },
-                    { id: 'tax' as const, label: `Income Tax (${fmt(activeDrilldownPoint.taxTotal)})` },
-                  ] as const
-                ).map((tab) => {
-                  const active = overviewDrilldown.category === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() =>
-                        setOverviewDrilldown((prev) =>
-                          prev ? { ...prev, category: tab.id } : null
-                        )
-                      }
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors cursor-pointer font-mono tabular-nums ${
-                        active
-                          ? 'bg-blue-600 text-white shadow-xs'
-                          : 'bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
-                {showRegular && (
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
-                      <div className="flex items-center gap-1.5">
-                        <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
-                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          Regular Annual Expenses ({regularItemsSorted.length})
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {fmt(activeDrilldownPoint.regularTotal)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverviewDrilldown(null);
-                            onSelectSubTab('regular');
-                          }}
-                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                        >
-                          Manage
-                        </button>
-                      </div>
-                    </div>
-                    {regularItemsSorted.length === 0 ? (
-                      <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                        No regular annual expenses with a projected amount greater than $0.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {regularItemsSorted.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setOverviewDrilldown(null);
-                              openEditAnnualModal(item);
-                            }}
-                            className="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
-                                {item.name}
-                              </div>
-                              {item.notes && (
-                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                                  {item.notes}
-                                </div>
-                              )}
-                            </div>
-                            <span className="font-mono tabular-nums text-xs font-semibold text-slate-800 dark:text-slate-200 shrink-0">
-                              {fmt(item.projectedAnnualAmount)}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {showInfrequent && (
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
-                      <div className="flex items-center gap-1.5">
-                        <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          Infrequent Expenses Occurring in {activeDrilldownPoint.year} ({activeDrilldownPoint.infrequentItems.length})
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400">
-                          {fmt(activeDrilldownPoint.infrequentTotal)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverviewDrilldown(null);
-                            onSelectSubTab('infrequent');
-                          }}
-                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                        >
-                          Manage
-                        </button>
-                      </div>
-                    </div>
-                    {activeDrilldownPoint.infrequentItems.length === 0 ? (
-                      <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
-                        No infrequent expenses scheduled to occur in {activeDrilldownPoint.year}.
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {activeDrilldownPoint.infrequentItems.map((inf) => {
-                          const fullItem = worksheet.periodicItems.find((p) => p.id === inf.id);
-                          return (
-                            <button
-                              key={inf.id}
-                              type="button"
-                              onClick={() => {
-                                if (!fullItem) return;
-                                setOverviewDrilldown(null);
-                                openEditPeriodicModal(fullItem);
-                              }}
-                              className="w-full px-3.5 py-2 flex items-center justify-between gap-3 text-left hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors cursor-pointer"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
-                                  {inf.name}
-                                </div>
-                                {fullItem && (
-                                  <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                                    {resolvePeriodicIsRecurring(fullItem)
-                                      ? `Every ${fullItem.frequencyYears} yr${fullItem.frequencyYears === 1 ? '' : 's'} · Starts ${fullItem.startingYear}`
-                                      : `One-time · ${fullItem.startingYear}`}
-                                    {fullItem.notes ? ` · ${fullItem.notes}` : ''}
-                                  </div>
-                                )}
-                              </div>
-                              <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400 shrink-0">
-                                {fmt(inf.amount)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {showTax && (
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
-                      <div className="flex items-center gap-1.5">
-                        <Percent className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-                        <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          Income Tax Calculation ({activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%)
-                        </h3>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
-                          {fmt(activeDrilldownPoint.taxTotal)}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setOverviewDrilldown(null);
-                            openTaxModal();
-                          }}
-                          className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                        >
-                          Edit Tax
-                        </button>
-                      </div>
-                    </div>
-                    <div className="p-3.5 space-y-1.5 text-xs">
-                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
-                        <span>Apply Tax To</span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200 text-right">
-                          {getTaxBaseModeLabel(activeDrilldownTaxCalc.mode)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
-                        <span>Annual Income</span>
-                        <span className="font-mono tabular-nums">{fmt(currentAnnualIncome)}</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
-                        <span>Pre-tax Expenses ({activeDrilldownPoint.year})</span>
-                        <span className="font-mono tabular-nums">{fmt(activeDrilldownPoint.preTaxTotal)}</span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
-                        <span>Taxable Base ({getTaxBaseModeShortLabel(activeDrilldownTaxCalc.mode)})</span>
-                        <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
-                          {fmt(activeDrilldownTaxCalc.taxableBaseReal)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
-                        <span>
-                          {activeDrilldownTaxCalc.incomeSplittingEnabled
-                            ? 'Blended Effective Tax Rate'
-                            : activeDrilldownTaxCalc.isBracketed
-                            ? 'Matched Bracket Avg Rate'
-                            : 'Single Average Tax Rate'}
-                        </span>
-                        <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
-                          {activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%
-                          {!activeDrilldownTaxCalc.incomeSplittingEnabled &&
-                            activeDrilldownTaxCalc.matchedBracket && (
-                              <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
-                                (
-                                {activeDrilldownTaxCalc.matchedBracket.upToAmount !== null
-                                  ? `≤ ${fmt(activeDrilldownTaxCalc.matchedBracket.upToAmount)}`
-                                  : 'Top bracket'}
-                                )
-                              </span>
-                            )}
-                        </span>
-                      </div>
-                      {activeDrilldownTaxCalc.incomeSplittingEnabled && (
-                        <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                              <PersonBadge
-                                person={primaryPerson}
-                                people={householdPeople}
-                                iconClassName="w-3 h-3 shrink-0"
-                                className="text-[11px] font-medium px-1.5 py-0.5 rounded"
-                              >
-                                {primaryPersonName}
-                              </PersonBadge>
-                              <span className="truncate">
-                                ({activeDrilldownTaxCalc.primarySplitPct}%):{' '}
-                                {fmt(activeDrilldownTaxCalc.primaryBaseReal)} ×{' '}
-                                {activeDrilldownTaxCalc.primaryRatePct.toFixed(1)}%
-                              </span>
-                            </span>
-                            <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
-                              {fmt(activeDrilldownTaxCalc.primaryTaxReal)}
-                            </span>
-                          </div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                              <PersonBadge
-                                person={spousePerson}
-                                people={householdPeople}
-                                iconClassName="w-3 h-3 shrink-0"
-                                className="text-[11px] font-medium px-1.5 py-0.5 rounded"
-                              >
-                                {spousePersonName ?? 'Spouse'}
-                              </PersonBadge>
-                              <span className="truncate">
-                                ({activeDrilldownTaxCalc.spouseSplitPct}%):{' '}
-                                {fmt(activeDrilldownTaxCalc.spouseBaseReal)} ×{' '}
-                                {activeDrilldownTaxCalc.spouseRatePct.toFixed(1)}%
-                              </span>
-                            </span>
-                            <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
-                              {fmt(activeDrilldownTaxCalc.spouseTaxReal)}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#161D22] shrink-0 text-xs">
+            }
+            bodyClassName="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4"
+            footer={
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono tabular-nums text-slate-600 dark:text-slate-300">
                   <span>Pre-tax: {fmt(activeDrilldownPoint.preTaxTotal)}</span>
                   <span aria-hidden="true">+</span>
@@ -3194,8 +2969,394 @@ export function FireExpenseWorksheetView({
                   Close
                 </button>
               </div>
-            </div>
-          </div>
+            }
+          >
+            {/* Focused single regular expense card */}
+            {focusedAnnualItem && (
+              <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      Regular Annual Expense
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOverviewDrilldown(null);
+                      openEditAnnualModal(focusedAnnualItem);
+                    }}
+                    aria-label={`Edit ${focusedAnnualItem.name}`}
+                    title={`Edit ${focusedAnnualItem.name}`}
+                    className="min-w-[28px] min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+                <div className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Projected Annual Amount</span>
+                    <span className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-50">
+                      {fmt(focusedAnnualItem.projectedAnnualAmount)}/yr
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Previous 12 Months</span>
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                      {fmt(focusedAnnualItem.historical12mAmount)}
+                    </span>
+                  </div>
+                  {piePreTaxTotal + pieTaxAmount > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-slate-500 dark:text-slate-400">Share of Annual Total</span>
+                      <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                        {((focusedAnnualItem.projectedAnnualAmount / (piePreTaxTotal + pieTaxAmount)) * 100).toFixed(1)}%
+                      </span>
+                    </div>
+                  )}
+                  {focusedAnnualItem.notes && (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                        Notes
+                      </p>
+                      <p>{focusedAnnualItem.notes}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Focused single infrequent expense card */}
+            {focusedPeriodicItem && focusedPeriodicStats && (
+              <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      Infrequent Expense
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOverviewDrilldown(null);
+                      openEditPeriodicModal(focusedPeriodicItem);
+                    }}
+                    aria-label={`Edit ${focusedPeriodicItem.name}`}
+                    title={`Edit ${focusedPeriodicItem.name}`}
+                    className="min-w-[28px] min-h-[28px] px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-300 dark:hover:border-blue-700 inline-flex items-center gap-1 text-[11px] font-medium transition-colors cursor-pointer shrink-0"
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+                <div className="p-3.5 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Amortized Annual Reserve</span>
+                    <span className="font-mono tabular-nums font-bold text-blue-600 dark:text-blue-400">
+                      {fmt(focusedPeriodicStats.annualAmortized)}/yr
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Lifetime Cost</span>
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                      {fmt(focusedPeriodicStats.lifetimeCost)} (over {focusedPeriodicStats.amortizedYears} yrs)
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Single Occurrence Cost</span>
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                      {fmt(focusedPeriodicItem.estimatedCost)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Schedule</span>
+                    <span className="font-mono tabular-nums text-slate-700 dark:text-slate-200 text-right">
+                      {focusedPeriodicStats.isRecurring
+                        ? `Every ${focusedPeriodicItem.frequencyYears} yr${focusedPeriodicItem.frequencyYears === 1 ? '' : 's'} · Starts ${focusedPeriodicItem.startingYear} (${focusedPeriodicStats.occurrencesInLifespan}×)`
+                        : `One-time · ${focusedPeriodicItem.startingYear}`}
+                    </span>
+                  </div>
+                  {focusedPeriodicItem.notes && (
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 text-slate-600 dark:text-slate-300">
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-0.5">
+                        Notes
+                      </p>
+                      <p>{focusedPeriodicItem.notes}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {!focusedAnnualItem && !focusedPeriodicItem && showRegular && focusSliceId !== 'tax:drag' && (
+              <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="flex items-center gap-1.5">
+                    <Receipt className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Regular Annual Expenses ({regularItemsSorted.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {fmt(activeDrilldownPoint.regularTotal)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverviewDrilldown(null);
+                        onSelectSubTab('regular');
+                      }}
+                      className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                </div>
+                {regularItemsSorted.length === 0 ? (
+                  <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                    No regular annual expenses with a projected amount greater than $0.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {regularItemsSorted.map((item) => (
+                      <div
+                        key={item.id}
+                        className="px-3.5 py-2 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                            {item.name}
+                          </div>
+                          {item.notes && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              {item.notes}
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono tabular-nums text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            {fmt(item.projectedAnnualAmount)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setOverviewDrilldown(null);
+                              openEditAnnualModal(item);
+                            }}
+                            aria-label={`Edit ${item.name}`}
+                            title={`Edit ${item.name}`}
+                            className="w-7 h-7 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!focusedAnnualItem && !focusedPeriodicItem && showInfrequent && focusSliceId !== 'tax:drag' && (
+              <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Infrequent Expenses Occurring in {activeDrilldownPoint.year} ({activeDrilldownPoint.infrequentItems.length})
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400">
+                      {fmt(activeDrilldownPoint.infrequentTotal)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverviewDrilldown(null);
+                        onSelectSubTab('infrequent');
+                      }}
+                      className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                    >
+                      Manage
+                    </button>
+                  </div>
+                </div>
+                {activeDrilldownPoint.infrequentItems.length === 0 ? (
+                  <div className="px-3.5 py-4 text-xs text-slate-500 dark:text-slate-400 text-center">
+                    No infrequent expenses scheduled to occur in {activeDrilldownPoint.year}.
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {activeDrilldownPoint.infrequentItems.map((inf) => {
+                      const fullItem = worksheet.periodicItems.find((p) => p.id === inf.id);
+                      return (
+                        <div
+                          key={inf.id}
+                          className="px-3.5 py-2 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+                              {inf.name}
+                            </div>
+                            {fullItem && (
+                              <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                                {resolvePeriodicIsRecurring(fullItem)
+                                  ? `Every ${fullItem.frequencyYears} yr${fullItem.frequencyYears === 1 ? '' : 's'} · Starts ${fullItem.startingYear}`
+                                  : `One-time · ${fullItem.startingYear}`}
+                                {fullItem.notes ? ` · ${fullItem.notes}` : ''}
+                              </div>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="font-mono tabular-nums text-xs font-semibold text-blue-700 dark:text-blue-400">
+                              {fmt(inf.amount)}
+                            </span>
+                            {fullItem && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOverviewDrilldown(null);
+                                  openEditPeriodicModal(fullItem);
+                                }}
+                                aria-label={`Edit ${fullItem.name}`}
+                                title={`Edit ${fullItem.name}`}
+                                className="w-7 h-7 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!focusedAnnualItem && !focusedPeriodicItem && showTax && (
+              <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+                <div className="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/50">
+                  <div className="flex items-center gap-1.5">
+                    <Percent className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                    <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Income Tax Calculation ({activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%)
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      {fmt(activeDrilldownPoint.taxTotal)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOverviewDrilldown(null);
+                        openTaxModal();
+                      }}
+                      aria-label="Edit income tax settings"
+                      title="Edit tax settings"
+                      className="w-7 h-7 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="p-3.5 space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                    <span>Apply Tax To</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 text-right">
+                      {getTaxBaseModeLabel(activeDrilldownTaxCalc.mode)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                    <span>Annual Income</span>
+                    <span className="font-mono tabular-nums">{fmt(currentAnnualIncome)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-500 dark:text-slate-400">
+                    <span>Pre-tax Expenses ({activeDrilldownPoint.year})</span>
+                    <span className="font-mono tabular-nums">{fmt(activeDrilldownPoint.preTaxTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                    <span>Taxable Base ({getTaxBaseModeShortLabel(activeDrilldownTaxCalc.mode)})</span>
+                    <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                      {fmt(activeDrilldownTaxCalc.taxableBaseReal)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-slate-600 dark:text-slate-300">
+                    <span>
+                      {activeDrilldownTaxCalc.incomeSplittingEnabled
+                        ? 'Blended Effective Tax Rate'
+                        : activeDrilldownTaxCalc.isBracketed
+                        ? 'Matched Bracket Avg Rate'
+                        : 'Single Average Tax Rate'}
+                    </span>
+                    <span className="font-mono tabular-nums font-semibold text-blue-600 dark:text-blue-400">
+                      {activeDrilldownTaxCalc.effectiveRatePct.toFixed(1)}%
+                      {!activeDrilldownTaxCalc.incomeSplittingEnabled &&
+                        activeDrilldownTaxCalc.matchedBracket && (
+                          <span className="ml-1.5 font-normal text-slate-500 dark:text-slate-400">
+                            (
+                            {activeDrilldownTaxCalc.matchedBracket.upToAmount !== null
+                              ? `≤ ${fmt(activeDrilldownTaxCalc.matchedBracket.upToAmount)}`
+                              : 'Top bracket'}
+                            )
+                          </span>
+                        )}
+                    </span>
+                  </div>
+                  {activeDrilldownTaxCalc.incomeSplittingEnabled && (
+                    <div className="pt-1.5 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                          <PersonBadge
+                            person={primaryPerson}
+                            people={householdPeople}
+                            iconClassName="w-3 h-3 shrink-0"
+                            className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                          >
+                            {primaryPersonName}
+                          </PersonBadge>
+                          <span className="truncate">
+                            ({activeDrilldownTaxCalc.primarySplitPct}%):{' '}
+                            {fmt(activeDrilldownTaxCalc.primaryBaseReal)} ×{' '}
+                            {activeDrilldownTaxCalc.primaryRatePct.toFixed(1)}%
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
+                          {fmt(activeDrilldownTaxCalc.primaryTaxReal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                          <PersonBadge
+                            person={spousePerson}
+                            people={householdPeople}
+                            iconClassName="w-3 h-3 shrink-0"
+                            className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                          >
+                            {spousePersonName ?? 'Spouse'}
+                          </PersonBadge>
+                          <span className="truncate">
+                            ({activeDrilldownTaxCalc.spouseSplitPct}%):{' '}
+                            {fmt(activeDrilldownTaxCalc.spouseBaseReal)} ×{' '}
+                            {activeDrilldownTaxCalc.spouseRatePct.toFixed(1)}%
+                          </span>
+                        </span>
+                        <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-200 shrink-0">
+                          {fmt(activeDrilldownTaxCalc.spouseTaxReal)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </FireSidePanel>
         );
       })()}
       <ExpenseCompareActualsModal

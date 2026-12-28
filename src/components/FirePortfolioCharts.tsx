@@ -37,6 +37,7 @@ interface AssetClassRatioChartProps {
   granularity: 'annual' | 'all';
   currency: string;
   mode?: 'assetClass' | 'geography';
+  onSelectPoint?: (point: PortfolioValuationPoint, index: number) => void;
 }
 
 export function AssetClassRatioChart({
@@ -45,6 +46,7 @@ export function AssetClassRatioChart({
   granularity,
   currency,
   mode = 'assetClass',
+  onSelectPoint,
 }: AssetClassRatioChartProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
   const fmt = (n: number) => formatCurrency(n, currency, { wholeDollars: true });
@@ -173,6 +175,7 @@ export function AssetClassRatioChart({
               {mode === 'geography'
                 ? 'How portfolio exposure shifts across regions (%)'
                 : 'How portfolio ratios shift across asset classes (%)'}
+              {onSelectPoint ? ' · Click a date to inspect' : ''}
             </p>
           </div>
         </div>
@@ -388,7 +391,13 @@ export function AssetClassRatioChart({
                     fill="transparent"
                     className="cursor-pointer"
                     onMouseEnter={() => setHoveredIdx(idx)}
-                    onClick={() => setHoveredIdx((prev) => (prev === idx ? null : idx))}
+                    onClick={() => {
+                      if (onSelectPoint) {
+                        onSelectPoint(pt, idx);
+                      } else {
+                        setHoveredIdx((prev) => (prev === idx ? null : idx));
+                      }
+                    }}
                   />
                 </g>
               );
@@ -540,6 +549,7 @@ interface PortfolioBreakdownPieCardProps {
   headerRight?: React.ReactNode;
   palette?: 'accountType' | 'institution' | 'owner';
   className?: string;
+  onSelectItem?: (item: PortfolioBreakdownPieItem) => void;
 }
 
 export function PortfolioBreakdownPieCard({
@@ -550,6 +560,7 @@ export function PortfolioBreakdownPieCard({
   headerRight,
   palette = 'accountType',
   className = '',
+  onSelectItem,
 }: PortfolioBreakdownPieCardProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
@@ -630,10 +641,11 @@ export function PortfolioBreakdownPieCard({
                   return (
                     <g
                       key={slice.key}
-                      className="transition-opacity duration-150"
+                      className={`transition-opacity duration-150 ${onSelectItem ? 'cursor-pointer' : ''}`}
                       style={{ opacity: isDimmed ? 0.45 : 1 }}
                       onMouseEnter={() => setHoveredKey(slice.key)}
                       onMouseLeave={() => setHoveredKey(null)}
+                      onClick={() => onSelectItem?.(slice)}
                     >
                       <circle
                         cx={60}
@@ -644,7 +656,7 @@ export function PortfolioBreakdownPieCard({
                         strokeWidth={isHovered ? 24 : 21}
                       />
                       <title>
-                        {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
+                        {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)${onSelectItem ? ' · Click to inspect' : ''}`}
                       </title>
                     </g>
                   );
@@ -664,13 +676,14 @@ export function PortfolioBreakdownPieCard({
                     fill={slice.resolvedColor}
                     stroke="currentColor"
                     strokeWidth={1.25}
-                    className="text-white dark:text-[#161D22] transition-all duration-150"
+                    className={`text-white dark:text-[#161D22] transition-all duration-150 ${onSelectItem ? 'cursor-pointer' : ''}`}
                     style={{ opacity: isDimmed ? 0.4 : 1 }}
                     onMouseEnter={() => setHoveredKey(slice.key)}
                     onMouseLeave={() => setHoveredKey(null)}
+                    onClick={() => onSelectItem?.(slice)}
                   >
                     <title>
-                      {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
+                      {`${slice.label}: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)${onSelectItem ? ' · Click to inspect' : ''}`}
                     </title>
                   </path>
                 );
@@ -695,16 +708,19 @@ export function PortfolioBreakdownPieCard({
             {slices.map((slice) => {
               const isHovered = hoveredKey === slice.key;
               return (
-                <div
+                <button
                   key={slice.key}
+                  type="button"
                   onMouseEnter={() => setHoveredKey(slice.key)}
                   onMouseLeave={() => setHoveredKey(null)}
+                  onClick={onSelectItem ? () => onSelectItem(slice) : undefined}
+                  disabled={!onSelectItem}
                   title={`${slice.label}${
                     slice.count !== undefined ? ` (${slice.count})` : ''
-                  }: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)`}
-                  className={`flex items-center gap-2 px-1.5 py-0.5 rounded-md text-[11px] transition-colors ${
-                    isHovered ? 'bg-slate-100 dark:bg-slate-800/80' : ''
-                  }`}
+                  }: ${fmt(slice.total)} (${slice.pct.toFixed(1)}%)${onSelectItem ? ' · Click to inspect' : ''}`}
+                  className={`w-full flex items-center gap-2 px-1.5 py-0.5 rounded-md text-[11px] text-left transition-colors ${
+                    onSelectItem ? 'cursor-pointer' : 'cursor-default'
+                  } ${isHovered ? 'bg-slate-100 dark:bg-slate-800/80' : ''}`}
                 >
                   <span className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-slate-700 dark:text-slate-200 font-medium">
                     <span
@@ -729,7 +745,7 @@ export function PortfolioBreakdownPieCard({
                     <span className="sm:inline lg:hidden hidden">{slice.pct.toFixed(1)}%</span>
                     <span className="sm:hidden lg:inline">{Math.round(slice.pct)}%</span>
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
