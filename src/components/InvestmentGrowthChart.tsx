@@ -97,8 +97,8 @@ export function InvestmentGrowthChart({
   const baseY = pad.top + plotH;
 
   const slotW = points.length > 0 ? plotW / points.length : plotW;
-  const barW = Math.min(36, Math.max(4, slotW * 0.72));
-  const barRadius = barW < 7 ? 1.5 : 3;
+  const barW = Math.min(18, Math.max(3, slotW * 0.54));
+  const barRadius = barW < 6 ? 1 : 2;
   const labelStep =
     points.length > 45
       ? 5
@@ -232,6 +232,7 @@ export function InvestmentGrowthChart({
                       y1={y}
                       y2={y}
                       stroke="currentColor"
+                      strokeWidth={t === 0 ? 0.75 : 0.6}
                       strokeDasharray={t === 0 ? undefined : '3 3'}
                       className={
                         t === 0
@@ -241,9 +242,9 @@ export function InvestmentGrowthChart({
                     />
                     <text
                       x={pad.left - 8}
-                      y={y + 4}
+                      y={y + 3}
                       textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono"
+                      className="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono"
                     >
                       {formatCompactAxis(val, currency)}
                     </text>
@@ -313,9 +314,9 @@ export function InvestmentGrowthChart({
                     {showLabel && (
                       <text
                         x={cx}
-                        y={baseY + 18}
+                        y={baseY + 15}
                         textAnchor="middle"
-                        className={`text-[10px] font-mono ${
+                        className={`text-[9px] font-mono ${
                           isActive
                             ? 'fill-slate-900 dark:fill-slate-50 font-bold'
                             : 'fill-slate-500 dark:fill-slate-400'

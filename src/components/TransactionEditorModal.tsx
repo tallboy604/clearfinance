@@ -26,6 +26,7 @@ import {
   suggestKeywordFromDescription,
 } from '../utils/categorizer';
 import { CategorySelect } from './CategorySelect';
+import { NumericInput } from './NumericInput';
 import { TagPicker } from './TagPicker';
 
 interface TransactionEditorModalProps {
@@ -268,15 +269,18 @@ export function TransactionEditorModal({
               <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                 Amount
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
+              <NumericInput
+                step={0.01}
+                min={0.01}
                 required
+                allowEmpty
                 placeholder="0.00"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                ariaLabel="Transaction amount"
+                value={amountInput.trim() === '' ? null : Number(amountInput)}
+                onChange={(val) => setAmountInput(String(val))}
+                onEmpty={() => setAmountInput('')}
+                className="w-full"
+                inputClassName="min-h-[38px] bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm"
               />
             </div>
           </div>

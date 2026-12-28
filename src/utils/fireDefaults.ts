@@ -9,6 +9,7 @@ import {
   FireGeographyDefinition,
   FireGeographyId,
   FireIncomeWorksheet,
+  FirePerson,
   FirePortfolio,
   FirePortfolioAssetType,
   FireStandardAssetClassId,
@@ -224,6 +225,51 @@ export const ASSET_CLASS_COLOR_PALETTE: ReadonlyArray<{ hex: string; label: stri
 export const UNALLOCATED_ASSET_CLASS_COLOR = '#94A3B8';
 export const UNSPECIFIED_GEOGRAPHY_COLOR = '#94A3B8';
 
+export const FIRE_PERSON_COLOR_PALETTE: ReadonlyArray<{ hex: string; label: string }> = [
+  { hex: '#2563EB', label: 'Blue' },
+  { hex: '#059669', label: 'Emerald' },
+  { hex: '#7C3AED', label: 'Violet' },
+  { hex: '#D97706', label: 'Amber' },
+  { hex: '#0891B2', label: 'Cyan' },
+  { hex: '#E11D48', label: 'Rose' },
+  { hex: '#0D9488', label: 'Teal' },
+  { hex: '#4F46E5', label: 'Indigo' },
+];
+
+export const JOINT_OWNER_COLOR = '#64748B';
+
+export function isValidHexColor(val: unknown): val is string {
+  return typeof val === 'string' && /^#[0-9A-Fa-f]{6}$/.test(val.trim());
+}
+
+export function getDefaultPersonColor(role: FirePerson['role'], indexFallback = 0): string {
+  if (role === 'primary') return '#2563EB';
+  if (role === 'spouse') return '#059669';
+  const childPalette = ['#7C3AED', '#D97706', '#0891B2', '#E11D48', '#0D9488', '#4F46E5'];
+  return childPalette[Math.abs(indexFallback) % childPalette.length];
+}
+
+export function getPersonColor(
+  personOrId: FirePerson | string | null | undefined,
+  people: ReadonlyArray<FirePerson> = []
+): string {
+  if (!personOrId) return JOINT_OWNER_COLOR;
+  const person =
+    typeof personOrId === 'string'
+      ? people.find((p) => p.id === personOrId)
+      : personOrId;
+  if (!person) return JOINT_OWNER_COLOR;
+  if (isValidHexColor(person.color)) {
+    return person.color.trim();
+  }
+  const idx = people.findIndex((p) => p.id === person.id);
+  const childIdx =
+    person.role === 'child'
+      ? Math.max(0, people.filter((p) => p.role === 'child').findIndex((p) => p.id === person.id))
+      : Math.max(0, idx);
+  return getDefaultPersonColor(person.role, childIdx);
+}
+
 export function createEmptyPortfolio(asOfDate = getTodayIsoDate()): FirePortfolio {
   return {
     asOfDate,
@@ -253,6 +299,7 @@ export function createEmptyIncomeWorksheet(
         name: 'Primary Planner',
         role: 'primary',
         birthYear,
+        color: getDefaultPersonColor('primary'),
       },
     ],
     employmentItems: [],

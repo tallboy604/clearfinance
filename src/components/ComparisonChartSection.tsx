@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
 import { CategoryComparisonRow, ComparisonAmountMode } from '../utils/categoryComparison';
 import { formatCompactAxis, getCurrencySymbol, niceCeiling } from '../utils/chartHelpers';
 import { formatCurrency } from '../utils/defaults';
+import { NumericInput } from './NumericInput';
 
 interface ComparisonChartSectionProps {
   flowFilter: 'expense' | 'income' | 'all';
@@ -93,47 +94,50 @@ export function ComparisonChartSection({
         <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           {immediatePrior !== null && (
             <>
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                 <span>Min diff:</span>
                 <span className="relative inline-flex items-center">
-                  <span className="absolute left-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                  <span className="absolute left-2 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                     {currencySymbol}
                   </span>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step={25}
-                    inputMode="numeric"
-                    aria-label={`${heading} minimum ${isAnnual ? 'annual' : 'monthly'} diff threshold`}
-                    value={thresholdInput}
-                    onChange={(e) => onThresholdInputChange(e.target.value)}
-                    onBlur={onThresholdBlur}
-                    className="w-20 min-h-[28px] pl-5 pr-2 py-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    allowEmpty
+                    ariaLabel={`${heading} minimum ${isAnnual ? 'annual' : 'monthly'} diff threshold`}
+                    value={thresholdInput.trim() === '' ? null : Number(thresholdInput)}
+                    onChange={(val) => onThresholdInputChange(String(val))}
+                    onEmpty={() => onThresholdInputChange('')}
+                    onBlurCallback={onThresholdBlur}
+                    className="w-20"
+                    inputClassName="min-h-[28px] pl-5 pr-2 py-0.5 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700"
                   />
                 </span>
                 <span className="font-mono text-[11px]">{unitSuffix}</span>
-              </label>
+              </div>
 
               {onPctThresholdInputChange && (
-                <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <span>Min diff %:</span>
                   <span className="relative inline-flex items-center">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step={5}
-                      inputMode="decimal"
-                      aria-label={`${heading} minimum percent diff threshold`}
-                      value={pctThresholdInput}
-                      onChange={(e) => onPctThresholdInputChange(e.target.value)}
-                      onBlur={onPctThresholdBlur}
-                      className="w-16 min-h-[28px] pl-2 pr-5 py-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      allowEmpty
+                      noPrivacy
+                      ariaLabel={`${heading} minimum percent diff threshold`}
+                      value={pctThresholdInput.trim() === '' ? null : Number(pctThresholdInput)}
+                      onChange={(val) => onPctThresholdInputChange(String(val))}
+                      onEmpty={() => onPctThresholdInputChange('')}
+                      onBlurCallback={onThresholdBlur}
+                      className="w-16"
+                      inputClassName="min-h-[28px] pl-2 pr-5 py-0.5 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700"
                     />
-                    <span className="absolute right-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                       %
                     </span>
                   </span>
-                </label>
+                </div>
               )}
             </>
           )}

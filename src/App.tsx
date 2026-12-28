@@ -65,6 +65,7 @@ import {
   createEmptyIncomeWorksheet,
 } from './utils/fireDefaults';
 import { summarizeExpenseWorksheet } from './utils/fireExpenseWorksheet';
+import { calculateAgeFromBirthYear } from './utils/fireIncomeWorksheet';
 import {
   buildFireChecklistSummary,
   buildFirePageTodos,
@@ -643,8 +644,26 @@ export default function App() {
         const nextWorksheet = updater(current);
         const hasExpenseRows =
           nextWorksheet.annualItems.length > 0 || nextWorksheet.periodicItems.length > 0;
+        const currentYear = new Date().getFullYear();
+        const people = prev.incomeWorksheet?.people ?? [];
+        const primaryPerson = people.find((p) => p.role === 'primary') ?? people[0] ?? null;
+        const primaryAge = primaryPerson
+          ? calculateAgeFromBirthYear(primaryPerson.birthYear, currentYear)
+          : prev.assumptions.currentAge;
+        const lifespanYears = Math.max(
+          1,
+          Math.round(prev.assumptions.lifeExpectancyAge) - Math.round(primaryAge) + 1
+        );
         const nextAnnualExpenses = hasExpenseRows
-          ? Math.max(0, Math.round(summarizeExpenseWorksheet(nextWorksheet).combinedAnnualExpenses))
+          ? Math.max(
+              0,
+              Math.round(
+                summarizeExpenseWorksheet(nextWorksheet, {
+                  currentYear,
+                  lifespanYears,
+                }).combinedAnnualExpenses
+              )
+            )
           : prev.assumptions.annualExpenses;
         return {
           ...prev,
@@ -1912,8 +1931,14 @@ export default function App() {
     fireUndoStack.length > 0 ? fireUndoStack[fireUndoStack.length - 1].label : undefined;
 
   const firePortfolioSummary = useMemo(
-    () => summarizePortfolio(fireDoc.portfolio, fireDoc.incomeWorksheet?.people ?? []),
-    [fireDoc.incomeWorksheet?.people, fireDoc.portfolio]
+    () =>
+      summarizePortfolio(
+        fireDoc.portfolio,
+        fireDoc.incomeWorksheet?.people ?? [],
+        fireDoc.accounts,
+        fireDoc.institutionActiveRanges
+      ),
+    [fireDoc.accounts, fireDoc.incomeWorksheet?.people, fireDoc.institutionActiveRanges, fireDoc.portfolio]
   );
 
   const fireChecklistSummary = useMemo(
@@ -1963,13 +1988,114 @@ export default function App() {
 
   // Synchronize document title & browser URL (canonical URL rewriting)
   useEffect(() => {
-    document.title =
-      suiteApp === 'suite'
-        ? 'ClearFinance'
-        : suiteApp === 'fire'
-        ? 'ClearFIRE · ClearFinance'
-        : 'ClearCashflow · ClearFinance';
-  }, [suiteApp]);
+    if (suiteApp === 'suite') {
+      document.title = 'ClearFinance — Personal Cashflow & Financial Independence Suite';
+      return;
+    }
+
+    if (suiteApp === 'fire') {
+      const fireSectionTitle = (() => {
+        if (fireTab === 'projection') {
+          const subLabel =
+            fireProjectionSubTab === 'basic'
+              ? 'Basic Schedule'
+              : fireProjectionSubTab === 'montecarlo'
+              ? 'Monte Carlo'
+              : fireProjectionSubTab === 'backtesting'
+              ? 'Back Testing'
+              : 'Overview';
+          return `Life Horizon · ${subLabel}`;
+        }
+        if (fireTab === 'portfolio') {
+          const subLabel =
+            firePortfolioSubTab === 'assets'
+              ? 'Assets'
+              : firePortfolioSubTab === 'valuations'
+              ? 'Valuations'
+              : 'Overview';
+          return `Portfolio · ${subLabel}`;
+        }
+        if (fireTab === 'income') {
+          const subLabel =
+            fireIncomeSubTab === 'employment'
+              ? 'Employment'
+              : fireIncomeSubTab === 'pensions'
+              ? 'Pensions'
+              : fireIncomeSubTab === 'windfalls'
+              ? 'Windfalls'
+              : 'Overview';
+          return `Income · ${subLabel}`;
+        }
+        if (fireTab === 'expenses') {
+          const subLabel =
+            fireExpenseSubTab === 'regular'
+              ? 'Regular Annual'
+              : fireExpenseSubTab === 'infrequent'
+              ? 'Infrequent'
+              : fireExpenseSubTab === 'tax'
+              ? 'Income Tax'
+              : 'Overview';
+          return `Expenses · ${subLabel}`;
+        }
+        if (fireTab === 'people-accounts') {
+          const subLabel = firePeopleAccountsSubTab === 'accounts' ? 'Accounts' : 'People';
+          return `People & Accounts · ${subLabel}`;
+        }
+        const subLabel = fireSettingsSubTab === 'storage' ? 'Storage' : 'Display';
+        return `Settings · ${subLabel}`;
+      })();
+
+      document.title = `${fireSectionTitle} — ClearFIRE | ClearFinance`;
+      return;
+    }
+
+    const cashflowSectionTitle = (() => {
+      if (activeTab === 'transactions') return 'Transactions';
+      if (activeTab === 'settings') {
+        const subLabel =
+          settingsSubTab === 'categories'
+            ? 'Categories'
+            : settingsSubTab === 'tags'
+            ? 'Tags'
+            : settingsSubTab === 'rules'
+            ? 'Rules'
+            : settingsSubTab === 'accounts'
+            ? 'Accounts'
+            : settingsSubTab === 'export'
+            ? 'Export'
+            : settingsSubTab === 'storage'
+            ? 'Storage'
+            : 'Display';
+        return `Settings · ${subLabel}`;
+      }
+      const reportLabel =
+        reportSubTab === 'category-month'
+          ? 'By Category'
+          : reportSubTab === 'tag-month'
+          ? 'By Tag'
+          : reportSubTab === 'account-month'
+          ? 'By Account'
+          : reportSubTab === 'comparison'
+          ? 'Year Comparison'
+          : 'Overview';
+      return drillDown ? `Reports · ${reportLabel} (Drill-Down)` : `Reports · ${reportLabel}`;
+    })();
+
+    document.title = `${cashflowSectionTitle} — ClearCashflow | ClearFinance`;
+  }, [
+    suiteApp,
+    activeTab,
+    reportSubTab,
+    settingsSubTab,
+    drillDown,
+    fireTab,
+    fireProjectionSubTab,
+    firePortfolioSubTab,
+    fireIncomeSubTab,
+    fireExpenseSubTab,
+    firePeopleAccountsSubTab,
+    fireSettingsSubTab,
+  ]);
 
   useEffect(() => {
     const currentYear = activeTab === 'report' ? activeReportYear : reportYear;

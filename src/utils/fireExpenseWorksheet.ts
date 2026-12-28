@@ -106,14 +106,31 @@ export function buildAnnualExpensesFromCashflow(
 }
 
 export interface PeriodicRecurrenceSpec {
+  isRecurring?: boolean;
   startingYear: number;
   frequencyYears: number;
   occurrences?: number | null;
   endYear?: number | null;
 }
 
+export function resolvePeriodicIsRecurring(item: PeriodicRecurrenceSpec): boolean {
+  if (item.isRecurring === false) return false;
+  if (item.isRecurring === true) return true;
+  if (
+    typeof item.occurrences === 'number' &&
+    Number.isFinite(item.occurrences) &&
+    Math.round(item.occurrences) === 1
+  ) {
+    return false;
+  }
+  return true;
+}
+
 export function getPeriodicItemLastYear(item: PeriodicRecurrenceSpec): number | null {
   const firstYear = Math.round(item.startingYear || new Date().getFullYear());
+  if (!resolvePeriodicIsRecurring(item)) {
+    return firstYear;
+  }
   const freq = Math.max(1, Math.round(item.frequencyYears || 1));
   const occ =
     typeof item.occurrences === 'number' &&
@@ -139,6 +156,9 @@ export function getPeriodicItemLastYear(item: PeriodicRecurrenceSpec): number | 
 
 export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: number): boolean {
   const firstYear = Math.round(item.startingYear || year);
+  if (!resolvePeriodicIsRecurring(item)) {
+    return year === firstYear;
+  }
   const freq = Math.max(1, Math.round(item.frequencyYears || 1));
   if (year < firstYear) return false;
   if ((year - firstYear) % freq !== 0) return false;
@@ -159,27 +179,80 @@ export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: num
   return true;
 }
 
-export function computePeriodicAnnualAmortized(item: FirePeriodicExpenseItem): number {
+export interface PeriodicAmortizationContext {
+  currentYear?: number;
+  lifespanYears?: number;
+}
+
+export interface PeriodicLifetimeStats {
+  isRecurring: boolean;
+  occurrencesInLifespan: number;
+  lifetimeCost: number;
+  annualAmortized: number;
+  amortizedYears: number;
+  lastYear: number | null;
+}
+
+export function computePeriodicLifetimeStats(
+  item: FirePeriodicExpenseItem,
+  context?: PeriodicAmortizationContext
+): PeriodicLifetimeStats {
   const cost = Math.max(0, Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0);
-  const freq = Math.max(1, Number.isFinite(item.frequencyYears) ? item.frequencyYears : 1);
-  return cost / freq;
+  const currentYear = Math.round(context?.currentYear ?? new Date().getFullYear());
+  const lifespanYears = Math.max(1, Math.round(context?.lifespanYears ?? 40));
+  const horizonEndYear = currentYear + lifespanYears - 1;
+  const isRecurring = resolvePeriodicIsRecurring(item);
+
+  let occurrencesInLifespan = 0;
+  let lastOccurrenceInLifespan: number | null = null;
+  for (let y = currentYear; y <= horizonEndYear; y += 1) {
+    if (periodicItemOccursInYear(item, y)) {
+      occurrencesInLifespan += 1;
+      lastOccurrenceInLifespan = y;
+    }
+  }
+
+  const lifetimeCost = cost * occurrencesInLifespan;
+  const annualAmortized = lifetimeCost / lifespanYears;
+  const lastYear = getPeriodicItemLastYear(item) ?? lastOccurrenceInLifespan;
+
+  return {
+    isRecurring,
+    occurrencesInLifespan,
+    lifetimeCost,
+    annualAmortized,
+    amortizedYears: lifespanYears,
+    lastYear,
+  };
+}
+
+export function computePeriodicAnnualAmortized(
+  item: FirePeriodicExpenseItem,
+  context?: PeriodicAmortizationContext
+): number {
+  return computePeriodicLifetimeStats(item, context).annualAmortized;
 }
 
 export interface ExpenseWorksheetSummary {
   historical12mTotal: number;
   annualRecurringProjectedTotal: number;
   periodicCycleTotal: number;
+  periodicLifetimeTotal: number;
   periodicAnnualAmortizedTotal: number;
+  lifespanYears: number;
   combinedAnnualExpenses: number;
   activeAnnualCount: number;
   activePeriodicCount: number;
 }
 
 export function summarizeExpenseWorksheet(
-  worksheet: FireExpenseWorksheet | undefined
+  worksheet: FireExpenseWorksheet | undefined,
+  context?: PeriodicAmortizationContext
 ): ExpenseWorksheetSummary {
   const annualItems = worksheet?.annualItems ?? [];
   const periodicItems = worksheet?.periodicItems ?? [];
+  const currentYear = Math.round(context?.currentYear ?? new Date().getFullYear());
+  const lifespanYears = Math.max(1, Math.round(context?.lifespanYears ?? 40));
 
   let historical12mTotal = 0;
   let annualRecurringProjectedTotal = 0;
@@ -192,12 +265,15 @@ export function summarizeExpenseWorksheet(
   }
 
   let periodicCycleTotal = 0;
+  let periodicLifetimeTotal = 0;
   let periodicAnnualAmortizedTotal = 0;
   let activePeriodicCount = 0;
 
   for (const item of periodicItems) {
+    const stats = computePeriodicLifetimeStats(item, { currentYear, lifespanYears });
     periodicCycleTotal += Math.max(0, item.estimatedCost || 0);
-    periodicAnnualAmortizedTotal += computePeriodicAnnualAmortized(item);
+    periodicLifetimeTotal += stats.lifetimeCost;
+    periodicAnnualAmortizedTotal += stats.annualAmortized;
     activePeriodicCount += 1;
   }
 
@@ -205,7 +281,9 @@ export function summarizeExpenseWorksheet(
     historical12mTotal,
     annualRecurringProjectedTotal,
     periodicCycleTotal,
+    periodicLifetimeTotal,
     periodicAnnualAmortizedTotal,
+    lifespanYears,
     combinedAnnualExpenses: annualRecurringProjectedTotal + periodicAnnualAmortizedTotal,
     activeAnnualCount,
     activePeriodicCount,

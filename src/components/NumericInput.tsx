@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { evaluateBasicArithmetic } from '../utils/mathEval';
 
 export interface NumericInputProps {
   value: number | null | undefined;
@@ -14,13 +15,40 @@ export interface NumericInputProps {
   id?: string;
   ariaLabel?: string;
   fallbackValue?: number;
+  /** When true, clearing the field commits empty via onEmpty instead of reverting to fallbackValue */
+  allowEmpty?: boolean;
+  onEmpty?: () => void;
+  required?: boolean;
+  autoFocus?: boolean;
+  /** Disable privacy blur mask (e.g. ages, birth years, percentages) */
+  noPrivacy?: boolean;
+  onBlurCallback?: () => void;
+}
+
+function clampAndRound(raw: number, min?: number, max?: number, step?: number | string): number {
+  let next = raw;
+  if (min !== undefined && next < min) next = min;
+  if (max !== undefined && next > max) next = max;
+
+  if (step !== undefined && step !== 'any') {
+    const stepNum = typeof step === 'number' ? step : Number(step);
+    if (Number.isFinite(stepNum) && stepNum > 0 && stepNum < 1) {
+      const decimals = (String(stepNum).split('.')[1] || '').length;
+      const factor = Math.pow(10, Math.min(6, decimals));
+      next = Math.round(next * factor) / factor;
+    } else if (stepNum === 1 || step === 1) {
+      // Preserve clean arithmetic precision without introducing 0.00000001 artifacts
+      next = Math.round(next * 1e6) / 1e6;
+    }
+  } else {
+    next = Math.round(next * 1e6) / 1e6;
+  }
+  return Object.is(next, -0) ? 0 : next;
 }
 
 /**
- * A keyboard-friendly numerical input that avoids the cursor-jumping,
- * decimal-erasing, and premature zero-resetting bugs of uncontrolled/controlled <input type="number">.
- * Supports smooth keyboard entry on desktop and mobile, backspace to empty, decimal point in-progress,
- * and up/down arrow steppers.
+ * Keyboard-friendly numeric input with built-in basic calculator support (+, -, *, /; no parentheses).
+ * Live-evaluates arithmetic expressions into a floating preview and commits only the evaluated number on blur.
  */
 export function NumericInput({
   value,
@@ -36,6 +64,12 @@ export function NumericInput({
   id,
   ariaLabel,
   fallbackValue = 0,
+  allowEmpty = false,
+  onEmpty,
+  required = false,
+  autoFocus = false,
+  noPrivacy = false,
+  onBlurCallback,
 }: NumericInputProps) {
   const [localText, setLocalText] = useState<string>(() => {
     if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -56,26 +90,39 @@ export function NumericInput({
     }
   }, [value, isFocused]);
 
+  const evalResult = isFocused ? evaluateBasicArithmetic(localText) : null;
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const raw = e.target.value;
     setLocalText(raw);
 
     const trimmed = raw.trim();
-    // Allow user to keep typing during in-progress states: empty, solo minus, or trailing decimal
-    if (trimmed === '' || trimmed === '-' || trimmed.endsWith('.') || trimmed === '-.') {
+    if (trimmed === '') {
+      if (allowEmpty) onEmpty?.();
+      return;
+    }
+    if (trimmed === '-' || trimmed === '+' || trimmed.endsWith('.') || trimmed === '-.') {
       return;
     }
 
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed)) {
-      onChange(parsed);
+    const res = evaluateBasicArithmetic(trimmed);
+    // For plain numbers (not arithmetic expressions), propagate immediately so reactive modals stay crisp.
+    // For arithmetic expressions, hold off committing until blur (or Enter) so only the final evaluated value is saved.
+    if (!res.isExpression && res.value !== null && Number.isFinite(res.value)) {
+      onChange(res.value);
     }
   };
 
   const commitValue = (textToCommit: string) => {
     const trimmed = textToCommit.trim();
-    if (trimmed === '' || !Number.isFinite(Number(trimmed))) {
-      const fallback = value !== null && value !== undefined && Number.isFinite(value) ? value : fallbackValue;
+    if (trimmed === '') {
+      if (allowEmpty) {
+        setLocalText('');
+        onEmpty?.();
+        return;
+      }
+      const fallback =
+        value !== null && value !== undefined && Number.isFinite(value) ? value : fallbackValue;
       setLocalText(fallback !== null && fallback !== undefined ? String(fallback) : '');
       if (fallback !== null && fallback !== undefined) {
         onChange(fallback);
@@ -83,18 +130,23 @@ export function NumericInput({
       return;
     }
 
-    let parsed = Number(trimmed);
-    if (min !== undefined && parsed < min) parsed = min;
-    if (max !== undefined && parsed > max) parsed = max;
-
-    // Round according to step precision if practical
-    const stepNum = typeof step === 'number' ? step : Number(step);
-    if (Number.isFinite(stepNum) && stepNum < 1) {
-      const decimals = (String(stepNum).split('.')[1] || '').length;
-      const factor = Math.pow(10, Math.min(6, decimals));
-      parsed = Math.round(parsed * factor) / factor;
+    const res = evaluateBasicArithmetic(trimmed);
+    if (res.hasUnsupportedSyntax || res.value === null || !Number.isFinite(res.value)) {
+      if (allowEmpty && (value === null || value === undefined)) {
+        setLocalText('');
+        onEmpty?.();
+        return;
+      }
+      const fallback =
+        value !== null && value !== undefined && Number.isFinite(value) ? value : fallbackValue;
+      setLocalText(fallback !== null && fallback !== undefined ? String(fallback) : '');
+      if (fallback !== null && fallback !== undefined) {
+        onChange(fallback);
+      }
+      return;
     }
 
+    const parsed = clampAndRound(res.value, min, max, step);
     onChange(parsed);
     setLocalText(String(parsed));
   };
@@ -102,25 +154,38 @@ export function NumericInput({
   const handleBlur = () => {
     setIsFocused(false);
     commitValue(localText);
+    onBlurCallback?.();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
+      const currentEval = evaluateBasicArithmetic(localText);
+      if (currentEval.isExpression) {
+        e.preventDefault();
+        commitValue(localText);
+        return;
+      }
       e.currentTarget.blur();
     } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       e.preventDefault();
-      const current = Number.isFinite(Number(localText))
-        ? Number(localText)
-        : (value ?? fallbackValue);
-      const stepNum = typeof step === 'number' ? step : (Number(step) || 1);
+      const evalCurrent = evaluateBasicArithmetic(localText);
+      const baseNum =
+        evalCurrent.value !== null && Number.isFinite(evalCurrent.value)
+          ? evalCurrent.value
+          : (value ?? fallbackValue);
+      const stepNum = typeof step === 'number' ? step : Number(step) || 1;
       const delta = e.key === 'ArrowUp' ? stepNum : -stepNum;
-      let next = Math.round((current + delta) * 1000) / 1000;
-      if (min !== undefined && next < min) next = min;
-      if (max !== undefined && next > max) next = max;
+      const next = clampAndRound(baseNum + delta, min, max, step);
       onChange(next);
       setLocalText(String(next));
     }
   };
+
+  const showExpressionPreview = Boolean(isFocused && evalResult && evalResult.isExpression);
+  const previewValue =
+    evalResult && evalResult.value !== null && Number.isFinite(evalResult.value)
+      ? clampAndRound(evalResult.value, min, max, step)
+      : null;
 
   return (
     <div className={`relative inline-flex items-center ${className}`}>
@@ -129,6 +194,9 @@ export function NumericInput({
         type="text"
         inputMode="decimal"
         disabled={disabled}
+        required={required}
+        autoFocus={autoFocus}
+        data-no-privacy={noPrivacy ? '1' : undefined}
         placeholder={placeholder}
         aria-label={ariaLabel}
         value={localText}
@@ -144,6 +212,27 @@ export function NumericInput({
         <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400 font-mono shrink-0 select-none">
           {unit}
         </span>
+      )}
+
+      {showExpressionPreview && (
+        <div
+          aria-live="polite"
+          className={`absolute right-0 top-full mt-1 z-30 pointer-events-none whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums shadow-md border ${
+            evalResult?.hasUnsupportedSyntax
+              ? 'bg-amber-50 dark:bg-amber-950/95 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+              : previewValue !== null
+              ? `bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900 ${
+                  noPrivacy ? '' : 'privacy-blur'
+                }`
+              : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {evalResult?.hasUnsupportedSyntax
+            ? 'Use + - * / only'
+            : previewValue !== null
+            ? `= ${previewValue.toLocaleString(undefined, { maximumFractionDigits: 4 })}`
+            : '…'}
+        </div>
       )}
     </div>
   );

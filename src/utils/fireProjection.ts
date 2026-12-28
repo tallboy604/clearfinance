@@ -8,6 +8,7 @@ import {
 import {
   getPeriodicItemLastYear,
   periodicItemOccursInYear,
+  resolvePeriodicIsRecurring,
   summarizeExpenseWorksheet,
 } from './fireExpenseWorksheet';
 import {
@@ -20,6 +21,7 @@ import {
   computeAnnualTax,
   computeRetirementNeedToday,
 } from './fireTax';
+import { getPersonColor } from './fireDefaults';
 
 export interface EmploymentStreamInput {
   annualAmount: number;
@@ -33,6 +35,7 @@ export interface PeriodicExpenseInput {
   id: string;
   name: string;
   estimatedCost: number;
+  isRecurring?: boolean;
   frequencyYears: number;
   startingYear: number;
   occurrences?: number | null;
@@ -83,7 +86,6 @@ export function resolveProjectionInputs(
   const incomeSummary = incomeWorksheet
     ? summarizeIncomeWorksheet(incomeWorksheet, baseYear)
     : null;
-  const expenseSummary = summarizeExpenseWorksheet(expenseWorksheet);
 
   const ageFromPeople = Boolean(
     incomeWorksheet &&
@@ -92,6 +94,14 @@ export function resolveProjectionInputs(
       incomeSummary.primaryAge >= 1
   );
   const effectiveAge = ageFromPeople ? incomeSummary!.primaryAge : assumptions.currentAge;
+  const lifespanYears = Math.max(
+    1,
+    Math.round(assumptions.lifeExpectancyAge) - Math.round(effectiveAge) + 1
+  );
+  const expenseSummary = summarizeExpenseWorksheet(expenseWorksheet, {
+    currentYear: baseYear,
+    lifespanYears,
+  });
 
   const hasEmploymentRows = Boolean(
     incomeWorksheet && incomeWorksheet.employmentItems.length > 0
@@ -176,6 +186,7 @@ export function resolveProjectionInputs(
             id: item.id,
             name: item.name,
             estimatedCost: Math.max(0, item.estimatedCost || 0),
+            isRecurring: item.isRecurring,
             frequencyYears: Math.max(1, Math.round(item.frequencyYears || 1)),
             startingYear: Math.round(item.startingYear || baseYear),
             occurrences:
@@ -913,14 +924,16 @@ export function buildProjectionYearBreakdown(
 
     for (const item of expenseWorksheet.periodicItems) {
       const cost = Math.max(0, item.estimatedCost || 0);
+      const isRecurring = resolvePeriodicIsRecurring(item);
       const freq = Math.max(1, Math.round(item.frequencyYears || 1));
       const firstYear = Math.round(item.startingYear || baseYear);
       const lastYear = getPeriodicItemLastYear(item);
       const occursThisYear = periodicItemOccursInYear(item, year);
       if (!occursThisYear) {
         const isCompleted = lastYear !== null && year > lastYear;
-        const nextYear =
-          year < firstYear
+        const nextYear = !isRecurring
+          ? firstYear
+          : year < firstYear
             ? firstYear
             : year + (freq - ((year - firstYear) % freq));
         const endsSuffix =
@@ -928,12 +941,16 @@ export function buildProjectionYearBreakdown(
         expenseInactiveLines.push({
           id: item.id,
           label: item.name,
-          sourceLabel: `Expense Worksheet · Every ${freq} yr${freq === 1 ? '' : 's'}`,
+          sourceLabel: isRecurring
+            ? `Expense Worksheet · Every ${freq} yr${freq === 1 ? '' : 's'}`
+            : `Expense Worksheet · One-time (${firstYear})`,
           category: 'expense_periodic',
           baseAmount: cost,
           nominalAmount: 0,
           realAmount: 0,
-          formulaText: `Occurs every ${freq} yr${freq === 1 ? '' : 's'} from ${firstYear}${endsSuffix} ($${Math.round(cost).toLocaleString()} base)`,
+          formulaText: isRecurring
+            ? `Occurs every ${freq} yr${freq === 1 ? '' : 's'} from ${firstYear}${endsSuffix} ($${Math.round(cost).toLocaleString()} base)`
+            : `One-time expense in ${firstYear} ($${Math.round(cost).toLocaleString()} base)`,
           statusNote: isCompleted ? `Ended ${lastYear}` : `Next: ${nextYear}`,
         });
         continue;
@@ -944,7 +961,9 @@ export function buildProjectionYearBreakdown(
       expenseBaseLines.push({
         id: item.id,
         label: item.name,
-        sourceLabel: `Expense Worksheet · Scheduled (${freq} yr cycle)`,
+        sourceLabel: isRecurring
+          ? `Expense Worksheet · Scheduled (${freq} yr cycle)`
+          : `Expense Worksheet · One-time (${firstYear})`,
         category: 'expense_periodic',
         baseAmount: cost,
         nominalAmount: nominalVal,
@@ -1108,13 +1127,13 @@ export function computeIncomeByPersonForHorizon(
   });
 
   const personMeta = new Map<string, IncomePersonSeries>();
-  orderedPeople.forEach((p, idx) => {
+  orderedPeople.forEach((p) => {
     const fallbackLabel =
       p.role === 'primary' ? 'Primary' : p.role === 'spouse' ? 'Spouse' : 'Household Member';
     personMeta.set(p.id, {
       key: p.id,
       label: p.name.trim() || fallbackLabel,
-      color: PERSON_INCOME_COLORS[idx % PERSON_INCOME_COLORS.length],
+      color: getPersonColor(p, orderedPeople),
     });
   });
 

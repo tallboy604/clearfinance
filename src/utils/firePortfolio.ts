@@ -229,6 +229,21 @@ export function isAccountActiveOnDate(
   return getEffectiveAccountActiveStatus(account, targetDate, institutionRanges).isActive;
 }
 
+export function isAssetActiveOnDate(
+  asset: Pick<FirePortfolioAsset, 'accountId' | 'institution'>,
+  targetDate: string,
+  accountById: Map<string, FireAccount>,
+  institutionRanges?: Record<string, FireActiveDateRange>
+): boolean {
+  if (asset.accountId) {
+    const acct = accountById.get(asset.accountId);
+    if (acct) {
+      return isAccountActiveOnDate(acct, targetDate, institutionRanges);
+    }
+  }
+  return isInstitutionActiveOnDate(asset.institution, targetDate, institutionRanges);
+}
+
 export function formatActiveDateRange(
   activeFrom?: string | null,
   activeTo?: string | null
@@ -276,7 +291,11 @@ export function sortValuationsAsc(
  * Keeps portfolio.asOfDate and each asset's current value synchronized
  * with the latest chronological valuation snapshot.
  */
-export function syncPortfolioWithValuations(portfolio: FirePortfolio): FirePortfolio {
+export function syncPortfolioWithValuations(
+  portfolio: FirePortfolio,
+  accounts: FireAccount[] = [],
+  institutionRanges?: Record<string, FireActiveDateRange>
+): FirePortfolio {
   const rawSorted = sortValuationsAsc(portfolio.valuations);
   if (rawSorted.length === 0) {
     return {
@@ -284,6 +303,9 @@ export function syncPortfolioWithValuations(portfolio: FirePortfolio): FirePortf
       valuations: [],
     };
   }
+
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
 
   // Clean up any spurious assetDates where an unchanged balance was mistakenly stamped with v.date
   const sorted = rawSorted.map((v, idx) => {
@@ -316,6 +338,9 @@ export function syncPortfolioWithValuations(portfolio: FirePortfolio): FirePortf
 
   const latest = sorted[sorted.length - 1];
   const nextAssets = portfolio.assets.map((asset) => {
+    if (enforceActiveRanges && !isAssetActiveOnDate(asset, latest.date, accountById, institutionRanges)) {
+      return asset.value !== 0 ? { ...asset, value: 0 } : asset;
+    }
     if (Object.prototype.hasOwnProperty.call(latest.values, asset.id)) {
       const nextVal = Number.isFinite(latest.values[asset.id])
         ? Math.max(0, latest.values[asset.id])
@@ -427,11 +452,15 @@ export function upsertValuationForDate(
   portfolio: FirePortfolio,
   date: string,
   assetId: string,
-  value: number
+  value: number,
+  accounts: FireAccount[] = [],
+  institutionRanges?: Record<string, FireActiveDateRange>
 ): FirePortfolio {
   const safeVal = Number.isFinite(value) ? Math.max(0, value) : 0;
   const sorted = sortValuationsAsc(portfolio.valuations);
   const existingIdx = sorted.findIndex((v) => v.date === date);
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
 
   let nextValuations: FirePortfolioValuation[];
   if (existingIdx >= 0) {
@@ -458,6 +487,12 @@ export function upsertValuationForDate(
       if (asset.id === assetId) {
         values[asset.id] = safeVal;
         assetDates[asset.id] = date;
+      } else if (
+        enforceActiveRanges &&
+        !isAssetActiveOnDate(asset, date, accountById, institutionRanges)
+      ) {
+        // Do not carry forward balances onto snapshot dates outside the account's active range
+        continue;
       } else if (seedSource && Object.prototype.hasOwnProperty.call(seedSource.values, asset.id)) {
         values[asset.id] = Math.max(0, seedSource.values[asset.id]);
         assetDates[asset.id] = seedSource.assetDates?.[asset.id] ?? seedSource.date;
@@ -477,10 +512,14 @@ export function upsertValuationForDate(
     ];
   }
 
-  return syncPortfolioWithValuations({
-    ...portfolio,
-    valuations: nextValuations,
-  });
+  return syncPortfolioWithValuations(
+    {
+      ...portfolio,
+      valuations: nextValuations,
+    },
+    accounts,
+    institutionRanges
+  );
 }
 
 export function getAssetClassAllocationBreakdown(
@@ -762,15 +801,25 @@ export function getPortfolioGeographySummary(
 export function summarizePortfolio(
   portfolio: FirePortfolio | undefined,
   people: FirePerson[] = [],
-  accounts: FireAccount[] = []
+  accounts: FireAccount[] = [],
+  institutionRanges?: Record<string, FireActiveDateRange>
 ): PortfolioSummary {
-  const assets = portfolio?.assets ?? [];
+  const rawAssets = portfolio?.assets ?? [];
   const asOfDate = portfolio?.asOfDate ?? new Date().toISOString().slice(0, 10);
 
+  const accountById = new Map<string, FireAccount>();
   const accountOwnerById = new Map<string, string | null>();
   for (const acct of accounts) {
+    accountById.set(acct.id, acct);
     accountOwnerById.set(acct.id, acct.ownerId ?? null);
   }
+  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
+
+  const assets = rawAssets.map((asset) => {
+    const isActive = !enforceActiveRanges || isAssetActiveOnDate(asset, asOfDate, accountById, institutionRanges);
+    const val = isActive && Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
+    return val === asset.value ? asset : { ...asset, value: val };
+  });
 
   let totalBalance = 0;
   let registeredBalance = 0;
@@ -871,19 +920,27 @@ function buildPointFromValuation(
   val: FirePortfolioValuation,
   assets: FirePortfolioAsset[],
   assetClasses: ReadonlyArray<FireAssetClass>,
-  prevTotal: number | null
+  prevTotal: number | null,
+  accountById: Map<string, FireAccount>,
+  institutionRanges?: Record<string, FireActiveDateRange>
 ): PortfolioValuationPoint {
   const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
   const year = Number(val.date.slice(0, 4)) || new Date().getFullYear();
   const assetValues: Record<string, number> = {};
   const byInstitution: Record<string, number> = {};
+  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
   let recordedAssetCount = 0;
 
   for (const asset of assets) {
     const hasEntry = Object.prototype.hasOwnProperty.call(val.values, asset.id);
-    const amount = hasEntry && Number.isFinite(val.values[asset.id]) ? Math.max(0, val.values[asset.id]) : 0;
+    const isActive =
+      !enforceActiveRanges || isAssetActiveOnDate(asset, val.date, accountById, institutionRanges);
+    const amount =
+      hasEntry && isActive && Number.isFinite(val.values[asset.id])
+        ? Math.max(0, val.values[asset.id])
+        : 0;
     assetValues[asset.id] = amount;
-    if (hasEntry) recordedAssetCount += 1;
+    if (hasEntry && isActive) recordedAssetCount += 1;
 
     const inst = asset.institution.trim() || 'Unspecified';
     byInstitution[inst] = (byInstitution[inst] ?? 0) + amount;
@@ -942,11 +999,14 @@ function buildPointFromValuation(
 }
 
 export function buildValuationTimeline(
-  portfolio: FirePortfolio | undefined
+  portfolio: FirePortfolio | undefined,
+  accounts: FireAccount[] = [],
+  institutionRanges?: Record<string, FireActiveDateRange>
 ): PortfolioValuationPoint[] {
   if (!portfolio) return [];
   const assets = portfolio.assets ?? [];
   const sorted = sortValuationsAsc(portfolio.valuations);
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
 
   // Fallback synthetic point if assets exist without valuations yet
   if (sorted.length === 0) {
@@ -958,7 +1018,9 @@ export function buildValuationTimeline(
         { id: '__current__', date: portfolio.asOfDate, values },
         assets,
         STANDARD_ASSET_CLASSES,
-        null
+        null,
+        accountById,
+        institutionRanges
       ),
     ];
   }
@@ -966,7 +1028,14 @@ export function buildValuationTimeline(
   const points: PortfolioValuationPoint[] = [];
   let prevTotal: number | null = null;
   for (const val of sorted) {
-    const point = buildPointFromValuation(val, assets, STANDARD_ASSET_CLASSES, prevTotal);
+    const point = buildPointFromValuation(
+      val,
+      assets,
+      STANDARD_ASSET_CLASSES,
+      prevTotal,
+      accountById,
+      institutionRanges
+    );
     points.push(point);
     prevTotal = point.totalBalance;
   }
@@ -974,9 +1043,11 @@ export function buildValuationTimeline(
 }
 
 export function buildAnnualPortfolioSeries(
-  portfolio: FirePortfolio | undefined
+  portfolio: FirePortfolio | undefined,
+  accounts: FireAccount[] = [],
+  institutionRanges?: Record<string, FireActiveDateRange>
 ): PortfolioValuationPoint[] {
-  const timeline = buildValuationTimeline(portfolio);
+  const timeline = buildValuationTimeline(portfolio, accounts, institutionRanges);
   if (timeline.length === 0) return [];
 
   // Keep the latest valuation for each calendar year

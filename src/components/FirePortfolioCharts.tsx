@@ -91,23 +91,23 @@ export function AssetClassRatioChart({
   }, [assetClasses, hasUnallocated, mode]);
 
   const width = 900;
-  const height = 188;
-  const pad = { top: 12, right: 16, bottom: 26, left: 46 };
+  const height = 196;
+  const pad = { top: 14, right: 20, bottom: 26, left: 46 };
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
   const yTicks = [0, 25, 50, 75, 100];
   const yOfPct = (pct: number) => pad.top + plotH - (pct / 100) * plotH;
 
-  const maxSlot = 72;
-  const slot = points.length > 0 ? Math.min(maxSlot, plotW / points.length) : maxSlot;
-  const barW = Math.min(46, Math.max(14, slot * 0.65));
-  const xCenter = (idx: number) => pad.left + slot * idx + slot / 2;
+  const xOfIdx = (idx: number) => {
+    if (points.length <= 1) return pad.left + plotW / 2;
+    return pad.left + (idx / (points.length - 1)) * plotW;
+  };
 
   const activeIdx = hoveredIdx !== null && hoveredIdx < points.length ? hoveredIdx : null;
   const activePoint = activeIdx !== null ? points[activeIdx] : null;
-  const activeRelativeX = activeIdx !== null ? (xCenter(activeIdx) - pad.left) / plotW : 0;
-  const labelStep = points.length > 10 ? Math.ceil(points.length / 9) : 1;
+  const activeRelativeX = activeIdx !== null ? (xOfIdx(activeIdx) - pad.left) / plotW : 0;
+  const labelStep = points.length > 9 ? Math.ceil(points.length / 8) : 1;
 
   const getSlicePct = (pt: PortfolioValuationPoint, seriesId: string): number => {
     if (mode === 'geography') {
@@ -130,6 +130,31 @@ export function AssetClassRatioChart({
       ? pt.unallocatedAmount
       : pt.byAssetClass[seriesId]?.amount ?? 0;
   };
+
+  const visibleSeries = useMemo(() => {
+    const active = series.filter((s) => points.some((pt) => getSlicePct(pt, s.id) > 0.01));
+    return active.length > 0 ? active : series;
+  }, [points, series, mode]);
+
+  // Stacked cumulative bounds per series and date index
+  const stackedBands = useMemo(() => {
+    if (points.length === 0 || visibleSeries.length === 0) return [];
+    const cumByPoint = points.map(() => 0);
+
+    return visibleSeries.map((s) => {
+      const bottoms = points.map((_, idx) => cumByPoint[idx]);
+      const tops = points.map((pt, idx) => {
+        const next = Math.min(100, cumByPoint[idx] + getSlicePct(pt, s.id));
+        cumByPoint[idx] = next;
+        return next;
+      });
+      return {
+        series: s,
+        bottoms,
+        tops,
+      };
+    });
+  }, [points, visibleSeries, mode]);
 
   return (
     <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col gap-2">
@@ -166,10 +191,11 @@ export function AssetClassRatioChart({
             role="img"
             aria-label={
               mode === 'geography'
-                ? 'Geography mix percentage chart over time'
-                : 'Asset class mix percentage chart over time'
+                ? 'Geography mix stacked percentage line chart over time'
+                : 'Asset class mix stacked percentage line chart over time'
             }
           >
+            {/* Horizontal grid lines */}
             {yTicks.map((pct) => {
               const y = yOfPct(pct);
               return (
@@ -180,6 +206,7 @@ export function AssetClassRatioChart({
                     x2={width - pad.right}
                     y2={y}
                     stroke="currentColor"
+                    strokeWidth={pct === 0 ? 1 : 0.75}
                     strokeDasharray={pct === 0 ? undefined : '3 3'}
                     className={
                       pct === 0
@@ -199,48 +226,164 @@ export function AssetClassRatioChart({
               );
             })}
 
+            {/* Stacked area bands + boundary lines */}
+            {points.length === 1 ? (
+              <g>
+                {stackedBands.map((band) => {
+                  const cx = xOfIdx(0);
+                  const yBottom = yOfPct(band.bottoms[0]);
+                  const yTop = yOfPct(band.tops[0]);
+                  const segH = Math.max(0, yBottom - yTop);
+                  if (segH < 0.5) return null;
+                  return (
+                    <g key={band.series.id}>
+                      <rect
+                        x={cx - 18}
+                        y={yTop}
+                        width={36}
+                        height={segH}
+                        fill={band.series.color}
+                        fillOpacity={0.26}
+                      />
+                      <line
+                        x1={pad.left}
+                        x2={width - pad.right}
+                        y1={yTop}
+                        y2={yTop}
+                        stroke={band.series.color}
+                        strokeWidth={1.5}
+                        strokeDasharray="4 3"
+                        strokeOpacity={0.65}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={yTop}
+                        r={activeIdx === 0 ? 4 : 3}
+                        fill={band.series.color}
+                        stroke="#ffffff"
+                        strokeWidth={1.25}
+                      />
+                    </g>
+                  );
+                })}
+              </g>
+            ) : (
+              <g>
+                {stackedBands.map((band) => {
+                  const topPoints = band.tops.map((pct, idx) => `${xOfIdx(idx)},${yOfPct(pct)}`);
+                  const bottomPointsReversed = [...band.bottoms]
+                    .reverse()
+                    .map((pct, revIdx) => {
+                      const idx = points.length - 1 - revIdx;
+                      return `${xOfIdx(idx)},${yOfPct(pct)}`;
+                    });
+                  const areaPath = `M ${topPoints.join(' L ')} L ${bottomPointsReversed.join(' L ')} Z`;
+                  const topLinePath = `M ${topPoints.join(' L ')}`;
+
+                  return (
+                    <g key={band.series.id}>
+                      <path
+                        d={areaPath}
+                        fill={band.series.color}
+                        fillOpacity={0.22}
+                      />
+                      <path
+                        d={topLinePath}
+                        fill="none"
+                        stroke={band.series.color}
+                        strokeWidth={1.75}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      {points.length <= 24 &&
+                        band.tops.map((pct, idx) => {
+                          if (getSlicePct(points[idx], band.series.id) <= 0.01 && activeIdx !== idx) {
+                            return null;
+                          }
+                          return (
+                            <circle
+                              key={`${band.series.id}-${points[idx].id}`}
+                              cx={xOfIdx(idx)}
+                              cy={yOfPct(pct)}
+                              r={activeIdx === idx ? 3.75 : 2}
+                              fill={band.series.color}
+                              stroke="#ffffff"
+                              strokeWidth={activeIdx === idx ? 1.25 : 0.75}
+                            />
+                          );
+                        })}
+                    </g>
+                  );
+                })}
+              </g>
+            )}
+
+            {/* Hover vertical guide + highlighted dots for dense series */}
+            {activeIdx !== null && (
+              <g className="pointer-events-none">
+                <line
+                  x1={xOfIdx(activeIdx)}
+                  x2={xOfIdx(activeIdx)}
+                  y1={pad.top}
+                  y2={pad.top + plotH}
+                  stroke="currentColor"
+                  strokeWidth={1}
+                  strokeDasharray="3 2"
+                  className="text-slate-400 dark:text-slate-500"
+                />
+                {points.length > 24 &&
+                  stackedBands.map((band) => (
+                    <circle
+                      key={`hover-dot-${band.series.id}`}
+                      cx={xOfIdx(activeIdx)}
+                      cy={yOfPct(band.tops[activeIdx])}
+                      r={3.5}
+                      fill={band.series.color}
+                      stroke="#ffffff"
+                      strokeWidth={1.25}
+                    />
+                  ))}
+              </g>
+            )}
+
+            {/* X-axis date labels + hit zones */}
             {points.map((pt, idx) => {
-              const cx = xCenter(idx);
-              const isActive = activeIdx === idx;
-              let yCursor = pad.top + plotH;
+              const cx = xOfIdx(idx);
+              const showLabel = idx % labelStep === 0 || idx === points.length - 1;
+              const anchor =
+                points.length > 1 && idx === 0
+                  ? 'start'
+                  : points.length > 1 && idx === points.length - 1
+                  ? 'end'
+                  : 'middle';
+
+              const prevX = idx === 0 ? pad.left : (xOfIdx(idx - 1) + cx) / 2;
+              const nextX =
+                idx === points.length - 1 ? width - pad.right : (cx + xOfIdx(idx + 1)) / 2;
+              const hitX = points.length === 1 ? pad.left : prevX;
+              const hitW = points.length === 1 ? plotW : Math.max(4, nextX - prevX);
 
               return (
-                <g key={pt.id} opacity={activeIdx === null || isActive ? 1 : 0.65}>
-                  {series.map((s) => {
-                    const pct = getSlicePct(pt, s.id);
-                    if (pct <= 0.01) return null;
-                    const segH = (pct / 100) * plotH;
-                    const rectY = yCursor - segH;
-                    yCursor = rectY;
-                    return (
-                      <rect
-                        key={s.id}
-                        x={cx - barW / 2}
-                        y={rectY}
-                        width={barW}
-                        height={Math.max(1, segH)}
-                        fill={s.color}
-                      />
-                    );
-                  })}
-
-                  {/* X label */}
-                  {(idx % labelStep === 0 || idx === points.length - 1) && (
+                <g key={pt.id}>
+                  {showLabel && (
                     <text
                       x={cx}
                       y={height - 8}
-                      textAnchor="middle"
-                      className="fill-slate-500 dark:fill-slate-400 text-[10px] font-mono tabular-nums"
+                      textAnchor={anchor}
+                      className={`text-[10px] font-mono tabular-nums ${
+                        activeIdx === idx
+                          ? 'fill-slate-900 dark:fill-slate-100 font-semibold'
+                          : 'fill-slate-500 dark:fill-slate-400'
+                      }`}
                     >
                       {formatPointLabel(pt, granularity)}
                     </text>
                   )}
 
-                  {/* Hit zone */}
                   <rect
-                    x={pad.left + slot * idx}
+                    x={hitX}
                     y={pad.top}
-                    width={slot}
+                    width={hitW}
                     height={plotH + 16}
                     fill="transparent"
                     className="cursor-pointer"
@@ -264,12 +407,12 @@ export function AssetClassRatioChart({
                 <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                   {activePoint.date}
                 </span>
-                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums privacy-blur">
                   {fmt(activePoint.totalBalance)}
                 </span>
               </div>
               <div className="space-y-1">
-                {series.map((s) => {
+                {visibleSeries.map((s) => {
                   const pct = getSlicePct(activePoint, s.id);
                   const amt = getSliceAmount(activePoint, s.id);
                   if (pct <= 0.01 && amt <= 0.5) return null;
@@ -282,7 +425,7 @@ export function AssetClassRatioChart({
                         />
                         <span className="truncate">{s.name}</span>
                       </span>
-                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 text-right whitespace-nowrap shrink-0">
+                      <span className="font-mono tabular-nums text-slate-900 dark:text-slate-100 text-right whitespace-nowrap shrink-0 privacy-blur">
                         {fmt(amt)}
                       </span>
                       <span className="w-[44px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-right whitespace-nowrap shrink-0">
@@ -297,12 +440,12 @@ export function AssetClassRatioChart({
         </div>
       )}
 
-      {series.length > 0 && (
+      {visibleSeries.length > 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-600 dark:text-slate-300 pt-0.5">
-          {series.map((s) => (
+          {visibleSeries.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-1.5">
               <span
-                className="w-2.5 h-2.5 rounded-xs shrink-0"
+                className="w-3 h-0.5 rounded-full shrink-0 inline-block"
                 style={{ backgroundColor: s.color }}
               />
               <span>{s.name}</span>

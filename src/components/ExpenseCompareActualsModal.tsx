@@ -7,6 +7,7 @@ import { formatCurrency, generateId } from '../utils/defaults';
 import { buildAnnualExpensesFromCashflow } from '../utils/fireExpenseWorksheet';
 import { getAssetUrl } from '../utils/urlRouting';
 import { normalizeCategorySortKey } from '../utils/categories';
+import { NumericInput } from './NumericInput';
 
 interface ExpenseCompareActualsModalProps {
   open: boolean;
@@ -535,14 +536,17 @@ export function ExpenseCompareActualsModal({
               className="flex-1 min-w-[140px] min-h-[30px] sm:min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
               autoFocus
             />
-            <input
-              type="number"
+            <NumericInput
               min={0}
               step={100}
+              allowEmpty
               placeholder="Annual $"
-              value={newItemAmount}
-              onChange={(e) => setNewItemAmount(e.target.value)}
-              className="w-24 sm:w-32 min-h-[30px] sm:min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              ariaLabel="New custom annual expense amount"
+              value={newItemAmount.trim() === '' ? null : Number(newItemAmount)}
+              onChange={(val) => setNewItemAmount(String(val))}
+              onEmpty={() => setNewItemAmount('')}
+              className="w-24 sm:w-32"
+              inputClassName="min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 py-1 text-right"
             />
             <button
               type="submit"
@@ -642,18 +646,15 @@ export function ExpenseCompareActualsModal({
 
                         <div>
                           <span className="block text-[10px] text-slate-500 dark:text-slate-400">Projected ($/yr)</span>
-                          <input
-                            type="number"
+                          <NumericInput
                             min={0}
                             step={100}
-                            aria-label={`Projected annual expense for ${row.name}`}
-                            value={row.projectedInput}
-                            onChange={(e) => handleUpdateProjectedDraft(row.id, e.target.value)}
-                            onBlur={() => handleBlurProjectedDraft(row.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') e.currentTarget.blur();
-                            }}
-                            className="w-full min-h-[28px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-right font-mono tabular-nums text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-600/40"
+                            ariaLabel={`Projected annual expense for ${row.name}`}
+                            value={row.projectedAnnualAmount}
+                            onChange={(val) => handleUpdateProjectedDraft(row.id, String(Math.round(val)))}
+                            onBlurCallback={() => handleBlurProjectedDraft(row.id)}
+                            className="w-full"
+                            inputClassName="min-h-[28px] rounded-md px-1.5 py-0.5 text-right"
                           />
                         </div>
 
@@ -784,18 +785,15 @@ export function ExpenseCompareActualsModal({
                         </td>
 
                         <td className="px-3 py-2 text-right align-middle">
-                          <input
-                            type="number"
+                          <NumericInput
                             min={0}
                             step={100}
-                            aria-label={`Projected annual expense for ${row.name}`}
-                            value={row.projectedInput}
-                            onChange={(e) => handleUpdateProjectedDraft(row.id, e.target.value)}
-                            onBlur={() => handleBlurProjectedDraft(row.id)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') e.currentTarget.blur();
-                            }}
-                            className="w-28 min-h-[30px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-right text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                            ariaLabel={`Projected annual expense for ${row.name}`}
+                            value={row.projectedAnnualAmount}
+                            onChange={(val) => handleUpdateProjectedDraft(row.id, String(Math.round(val)))}
+                            onBlurCallback={() => handleBlurProjectedDraft(row.id)}
+                            className="w-28 ml-auto"
+                            inputClassName="text-right"
                           />
                         </td>
 

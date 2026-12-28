@@ -173,6 +173,7 @@ export interface FirePeriodicExpenseItem {
   id: string;
   name: string;
   estimatedCost: number;
+  isRecurring?: boolean;
   frequencyYears: number;
   startingYear: number;
   occurrences?: number | null;
@@ -194,6 +195,7 @@ export interface FirePerson {
   name: string;
   role: FirePersonRole;
   birthYear: number;
+  color?: string;
 }
 
 export interface FireEmploymentIncomeItem {

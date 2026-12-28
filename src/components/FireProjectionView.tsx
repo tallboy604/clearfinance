@@ -68,6 +68,9 @@ import {
 } from './FireProjectionDrillDownSheet';
 import { FireModelingTab } from './FireModelingTab';
 import { FireWorldAssumptionsSection } from './FireWorldAssumptionsSection';
+import { NumericInput } from './NumericInput';
+import { PersonIcon } from './PersonBadge';
+import { evaluateBasicArithmetic } from '../utils/mathEval';
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -329,7 +332,6 @@ export function FireProjectionView({
     'basic' | 'trinity' | 'montecarlo' | 'backtesting' | null
   >(null);
   const [isModelsDetailOpen, setIsModelsDetailOpen] = useState(false);
-  const [horizonDraftInput, setHorizonDraftInput] = useState<string>(String(displayedHorizonAge));
   const [draftSwr, setDraftSwr] = useState(effectiveAssumptions.safeWithdrawalRatePct);
   const [startingBalanceDraft, setStartingBalanceDraft] = useState<string>(
     effectiveAssumptions.startingPortfolioOverride !== null
@@ -371,10 +373,6 @@ export function FireProjectionView({
   const [isAnnualIncomeFocused, setIsAnnualIncomeFocused] = useState(false);
   const [annualExpensesDraft, setAnnualExpensesDraft] = useState<string>(getInitialExpensesDraft);
   const [isAnnualExpensesFocused, setIsAnnualExpensesFocused] = useState(false);
-
-  useEffect(() => {
-    setHorizonDraftInput(String(displayedHorizonAge));
-  }, [displayedHorizonAge]);
 
   useEffect(() => {
     setDraftSwr(effectiveAssumptions.safeWithdrawalRatePct);
@@ -445,8 +443,8 @@ export function FireProjectionView({
       }
       return;
     }
-    const parsed = Number(cleaned);
-    if (!Number.isFinite(parsed)) {
+    const evalRes = evaluateBasicArithmetic(cleaned);
+    if (evalRes.hasUnsupportedSyntax || evalRes.value === null || !Number.isFinite(evalRes.value)) {
       setStartingBalanceDraft(
         effectiveAssumptions.startingPortfolioOverride !== null
           ? String(Math.round(effectiveAssumptions.startingPortfolioOverride))
@@ -454,7 +452,7 @@ export function FireProjectionView({
       );
       return;
     }
-    const next = Math.max(0, Math.round(parsed));
+    const next = Math.max(0, Math.round(evalRes.value));
     setStartingBalanceDraft(String(next));
     if (effectiveAssumptions.startingPortfolioOverride !== next) {
       onUpdateAssumptions(
@@ -491,12 +489,12 @@ export function FireProjectionView({
       }
       return;
     }
-    const parsed = Number(cleaned);
-    if (!Number.isFinite(parsed)) {
+    const evalRes = evaluateBasicArithmetic(cleaned);
+    if (evalRes.hasUnsupportedSyntax || evalRes.value === null || !Number.isFinite(evalRes.value)) {
       setAnnualIncomeDraft(getInitialIncomeDraft());
       return;
     }
-    const next = Math.max(0, Math.round(parsed));
+    const next = Math.max(0, Math.round(evalRes.value));
     setAnnualIncomeDraft(sources.hasEmploymentWorksheet || next > 0 ? String(next) : '');
     if (sources.hasEmploymentWorksheet || sources.incomeOverridden) {
       if (assumptions.annualIncomeOverride !== next) {
@@ -546,12 +544,12 @@ export function FireProjectionView({
       }
       return;
     }
-    const parsed = Number(cleaned);
-    if (!Number.isFinite(parsed)) {
+    const evalRes = evaluateBasicArithmetic(cleaned);
+    if (evalRes.hasUnsupportedSyntax || evalRes.value === null || !Number.isFinite(evalRes.value)) {
       setAnnualExpensesDraft(getInitialExpensesDraft());
       return;
     }
-    const next = Math.max(0, Math.round(parsed));
+    const next = Math.max(0, Math.round(evalRes.value));
     setAnnualExpensesDraft(sources.hasExpenseWorksheet || next > 0 ? String(next) : '');
     if (sources.hasExpenseWorksheet || sources.expensesOverridden) {
       if (assumptions.annualExpensesOverride !== next) {
@@ -598,7 +596,6 @@ export function FireProjectionView({
   const updateHorizonAge = (nextAge: number) => {
     if (!Number.isFinite(nextAge)) return;
     const clamped = Math.max(minHorizonAge, Math.min(120, Math.round(nextAge)));
-    setHorizonDraftInput(String(clamped));
     if (clamped === Math.round(assumptions.lifeExpectancyAge)) return;
     onUpdateAssumptions(
       (prev) => ({ ...prev, lifeExpectancyAge: clamped }),
@@ -1020,10 +1017,10 @@ export function FireProjectionView({
     const hasClippedWithdrawal = points.some((p) => p.maxWithdrawal > yMax);
 
     const groupSlotW = innerW / rows.length;
-    const groupPad = Math.min(8, Math.max(1.5, groupSlotW * 0.18));
-    const usableGroupW = Math.max(4.5, groupSlotW - groupPad);
+    const groupPad = Math.min(10, Math.max(2, groupSlotW * 0.28));
+    const usableGroupW = Math.min(34, Math.max(4, groupSlotW - groupPad));
     const barGap = usableGroupW >= 12 ? 1.2 : usableGroupW >= 7 ? 0.6 : 0.25;
-    const barW = Math.max(1.2, (usableGroupW - barGap * 2) / 3);
+    const barW = Math.min(9.5, Math.max(1.2, (usableGroupW - barGap * 2) / 3));
 
     const groupLeft = (idx: number) => padL + idx * groupSlotW + (groupSlotW - usableGroupW) / 2;
     const groupCenter = (idx: number) => padL + (idx + 0.5) * groupSlotW;
@@ -1478,28 +1475,16 @@ export function FireProjectionView({
                   >
                     <Minus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   </button>
-                  <input
+                  <NumericInput
                     id="horizon-age-input"
-                    type="number"
+                    value={displayedHorizonAge}
                     min={minHorizonAge}
                     max={120}
-                    value={horizonDraftInput}
-                    onChange={(e) => {
-                      setHorizonDraftInput(e.target.value);
-                      const parsed = Number(e.target.value);
-                      if (Number.isFinite(parsed) && parsed >= minHorizonAge && parsed <= 120) {
-                        updateHorizonAge(parsed);
-                      }
-                    }}
-                    onBlur={() => {
-                      const parsed = Number(horizonDraftInput);
-                      if (Number.isFinite(parsed) && horizonDraftInput.trim() !== '') {
-                        updateHorizonAge(parsed);
-                      } else {
-                        setHorizonDraftInput(String(displayedHorizonAge));
-                      }
-                    }}
-                    className="flex-1 min-w-0 sm:min-w-[60px] h-8 sm:h-9 text-center bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    step={1}
+                    noPrivacy
+                    onChange={(val) => updateHorizonAge(Math.round(val))}
+                    className="flex-1 min-w-0 sm:min-w-[60px]"
+                    inputClassName="h-8 sm:h-9 text-center rounded-lg sm:rounded-xl font-bold text-xs sm:text-sm"
                   />
                   <button
                     type="button"
@@ -1568,39 +1553,72 @@ export function FireProjectionView({
               </div>
 
               <div className="space-y-1 sm:space-y-1.5">
-                <input
-                  id="starting-balance-override-input"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={fmt(portfolioBalance)}
-                  value={startingBalanceDraft}
-                  onFocus={() => setIsStartingBalanceFocused(true)}
-                  onChange={(e) => {
-                    const nextRaw = e.target.value;
-                    setStartingBalanceDraft(nextRaw);
-                    const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
-                    if (cleaned === '') {
-                      return;
-                    }
-                    const parsed = Number(cleaned);
-                    if (Number.isFinite(parsed) && parsed >= 0) {
-                      onUpdateAssumptions(
-                        (prev) => ({ ...prev, startingPortfolioOverride: Math.round(parsed) }),
-                        `Set Starting Balance override to ${fmt(Math.round(parsed))}`
-                      );
-                    }
-                  }}
-                  onBlur={() => {
-                    setIsStartingBalanceFocused(false);
-                    commitStartingBalanceOverride(startingBalanceDraft);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
-                />
+                <div className="relative">
+                  <input
+                    id="starting-balance-override-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={fmt(portfolioBalance)}
+                    value={startingBalanceDraft}
+                    onFocus={() => setIsStartingBalanceFocused(true)}
+                    onChange={(e) => {
+                      const nextRaw = e.target.value;
+                      setStartingBalanceDraft(nextRaw);
+                      const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
+                      if (cleaned === '') {
+                        return;
+                      }
+                      const res = evaluateBasicArithmetic(cleaned);
+                      if (!res.isExpression && !res.hasUnsupportedSyntax && res.value !== null && res.value >= 0) {
+                        onUpdateAssumptions(
+                          (prev) => ({ ...prev, startingPortfolioOverride: Math.round(res.value!) }),
+                          `Set Starting Balance override to ${fmt(Math.round(res.value!))}`
+                        );
+                      }
+                    }}
+                    onBlur={() => {
+                      setIsStartingBalanceFocused(false);
+                      commitStartingBalanceOverride(startingBalanceDraft);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const res = evaluateBasicArithmetic(startingBalanceDraft.replace(/[$,\s]/g, '').trim());
+                        if (res.isExpression) {
+                          e.preventDefault();
+                          commitStartingBalanceOverride(startingBalanceDraft);
+                          return;
+                        }
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  />
+                  {(() => {
+                    if (!isStartingBalanceFocused) return null;
+                    const cleaned = startingBalanceDraft.replace(/[$,\s]/g, '').trim();
+                    const evalRes = evaluateBasicArithmetic(cleaned);
+                    if (!evalRes.isExpression) return null;
+                    const previewVal = evalRes.value !== null ? Math.max(0, Math.round(evalRes.value)) : null;
+                    return (
+                      <div
+                        aria-live="polite"
+                        className={`absolute right-0 top-full mt-1 z-30 pointer-events-none whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums shadow-md border ${
+                          evalRes.hasUnsupportedSyntax
+                            ? 'bg-amber-50 dark:bg-amber-950/95 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                            : previewVal !== null
+                            ? 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900 privacy-blur'
+                            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {evalRes.hasUnsupportedSyntax
+                          ? 'Use + - * / only'
+                          : previewVal !== null
+                          ? `= ${previewVal.toLocaleString()}`
+                          : '…'}
+                      </div>
+                    );
+                  })()}
+                </div>
                 <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
                   <span className="sm:hidden">
                     {effectiveAssumptions.startingPortfolioOverride !== null
@@ -1675,47 +1693,80 @@ export function FireProjectionView({
               </div>
 
               <div className="space-y-1 sm:space-y-1.5">
-                <input
-                  id="annual-income-control-input"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={fmt(sources.hasEmploymentWorksheet ? sources.normalAnnualIncome : 0)}
-                  value={annualIncomeDraft}
-                  onFocus={() => setIsAnnualIncomeFocused(true)}
-                  onChange={(e) => {
-                    const nextRaw = e.target.value;
-                    setAnnualIncomeDraft(nextRaw);
-                    const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
-                    if (cleaned === '') {
-                      return;
-                    }
-                    const parsed = Number(cleaned);
-                    if (Number.isFinite(parsed) && parsed >= 0) {
-                      const next = Math.round(parsed);
-                      if (sources.hasEmploymentWorksheet || sources.incomeOverridden) {
-                        onUpdateAssumptions(
-                          (prev) => ({ ...prev, annualIncomeOverride: next }),
-                          `Set Annual Income override to ${fmt(next)}`
-                        );
-                      } else {
-                        onUpdateAssumptions(
-                          (prev) => ({ ...prev, annualIncome: next }),
-                          `Set Annual Income to ${fmt(next)}`
-                        );
+                <div className="relative">
+                  <input
+                    id="annual-income-control-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={fmt(sources.hasEmploymentWorksheet ? sources.normalAnnualIncome : 0)}
+                    value={annualIncomeDraft}
+                    onFocus={() => setIsAnnualIncomeFocused(true)}
+                    onChange={(e) => {
+                      const nextRaw = e.target.value;
+                      setAnnualIncomeDraft(nextRaw);
+                      const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
+                      if (cleaned === '') {
+                        return;
                       }
-                    }
-                  }}
-                  onBlur={() => {
-                    setIsAnnualIncomeFocused(false);
-                    commitAnnualIncomeInput(annualIncomeDraft);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
-                />
+                      const res = evaluateBasicArithmetic(cleaned);
+                      if (!res.isExpression && !res.hasUnsupportedSyntax && res.value !== null && res.value >= 0) {
+                        const next = Math.round(res.value);
+                        if (sources.hasEmploymentWorksheet || sources.incomeOverridden) {
+                          onUpdateAssumptions(
+                            (prev) => ({ ...prev, annualIncomeOverride: next }),
+                            `Set Annual Income override to ${fmt(next)}`
+                          );
+                        } else {
+                          onUpdateAssumptions(
+                            (prev) => ({ ...prev, annualIncome: next }),
+                            `Set Annual Income to ${fmt(next)}`
+                          );
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      setIsAnnualIncomeFocused(false);
+                      commitAnnualIncomeInput(annualIncomeDraft);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const res = evaluateBasicArithmetic(annualIncomeDraft.replace(/[$,\s]/g, '').trim());
+                        if (res.isExpression) {
+                          e.preventDefault();
+                          commitAnnualIncomeInput(annualIncomeDraft);
+                          return;
+                        }
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  />
+                  {(() => {
+                    if (!isAnnualIncomeFocused) return null;
+                    const cleaned = annualIncomeDraft.replace(/[$,\s]/g, '').trim();
+                    const evalRes = evaluateBasicArithmetic(cleaned);
+                    if (!evalRes.isExpression) return null;
+                    const previewVal = evalRes.value !== null ? Math.max(0, Math.round(evalRes.value)) : null;
+                    return (
+                      <div
+                        aria-live="polite"
+                        className={`absolute right-0 top-full mt-1 z-30 pointer-events-none whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums shadow-md border ${
+                          evalRes.hasUnsupportedSyntax
+                            ? 'bg-amber-50 dark:bg-amber-950/95 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                            : previewVal !== null
+                            ? 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900 privacy-blur'
+                            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {evalRes.hasUnsupportedSyntax
+                          ? 'Use + - * / only'
+                          : previewVal !== null
+                          ? `= ${previewVal.toLocaleString()}`
+                          : '…'}
+                      </div>
+                    );
+                  })()}
+                </div>
                 <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
                   <span className="sm:hidden">
                     {sources.incomeOverridden
@@ -1794,47 +1845,80 @@ export function FireProjectionView({
               </div>
 
               <div className="space-y-1 sm:space-y-1.5">
-                <input
-                  id="annual-expenses-control-input"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder={fmt(sources.hasExpenseWorksheet ? sources.normalAnnualExpenses : 0)}
-                  value={annualExpensesDraft}
-                  onFocus={() => setIsAnnualExpensesFocused(true)}
-                  onChange={(e) => {
-                    const nextRaw = e.target.value;
-                    setAnnualExpensesDraft(nextRaw);
-                    const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
-                    if (cleaned === '') {
-                      return;
-                    }
-                    const parsed = Number(cleaned);
-                    if (Number.isFinite(parsed) && parsed >= 0) {
-                      const next = Math.round(parsed);
-                      if (sources.hasExpenseWorksheet || sources.expensesOverridden) {
-                        onUpdateAssumptions(
-                          (prev) => ({ ...prev, annualExpensesOverride: next }),
-                          `Set Annual Expenses override to ${fmt(next)}`
-                        );
-                      } else {
-                        onUpdateAssumptions(
-                          (prev) => ({ ...prev, annualExpenses: next }),
-                          `Set Annual Expenses to ${fmt(next)}`
-                        );
+                <div className="relative">
+                  <input
+                    id="annual-expenses-control-input"
+                    type="text"
+                    inputMode="decimal"
+                    placeholder={fmt(sources.hasExpenseWorksheet ? sources.normalAnnualExpenses : 0)}
+                    value={annualExpensesDraft}
+                    onFocus={() => setIsAnnualExpensesFocused(true)}
+                    onChange={(e) => {
+                      const nextRaw = e.target.value;
+                      setAnnualExpensesDraft(nextRaw);
+                      const cleaned = nextRaw.replace(/[$,\s]/g, '').trim();
+                      if (cleaned === '') {
+                        return;
                       }
-                    }
-                  }}
-                  onBlur={() => {
-                    setIsAnnualExpensesFocused(false);
-                    commitAnnualExpensesInput(annualExpensesDraft);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
-                />
+                      const res = evaluateBasicArithmetic(cleaned);
+                      if (!res.isExpression && !res.hasUnsupportedSyntax && res.value !== null && res.value >= 0) {
+                        const next = Math.round(res.value);
+                        if (sources.hasExpenseWorksheet || sources.expensesOverridden) {
+                          onUpdateAssumptions(
+                            (prev) => ({ ...prev, annualExpensesOverride: next }),
+                            `Set Annual Expenses override to ${fmt(next)}`
+                          );
+                        } else {
+                          onUpdateAssumptions(
+                            (prev) => ({ ...prev, annualExpenses: next }),
+                            `Set Annual Expenses to ${fmt(next)}`
+                          );
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      setIsAnnualExpensesFocused(false);
+                      commitAnnualExpensesInput(annualExpensesDraft);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        const res = evaluateBasicArithmetic(annualExpensesDraft.replace(/[$,\s]/g, '').trim());
+                        if (res.isExpression) {
+                          e.preventDefault();
+                          commitAnnualExpensesInput(annualExpensesDraft);
+                          return;
+                        }
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    className="w-full h-8 sm:h-9 px-2 sm:px-3 text-right bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl font-mono tabular-nums font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 placeholder:font-normal focus:outline-none focus:ring-2 focus:ring-blue-600/30 privacy-blur"
+                  />
+                  {(() => {
+                    if (!isAnnualExpensesFocused) return null;
+                    const cleaned = annualExpensesDraft.replace(/[$,\s]/g, '').trim();
+                    const evalRes = evaluateBasicArithmetic(cleaned);
+                    if (!evalRes.isExpression) return null;
+                    const previewVal = evalRes.value !== null ? Math.max(0, Math.round(evalRes.value)) : null;
+                    return (
+                      <div
+                        aria-live="polite"
+                        className={`absolute right-0 top-full mt-1 z-30 pointer-events-none whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] font-mono tabular-nums shadow-md border ${
+                          evalRes.hasUnsupportedSyntax
+                            ? 'bg-amber-50 dark:bg-amber-950/95 border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300'
+                            : previewVal !== null
+                            ? 'bg-slate-900 dark:bg-slate-100 border-slate-800 dark:border-slate-200 text-white dark:text-slate-900 privacy-blur'
+                            : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {evalRes.hasUnsupportedSyntax
+                          ? 'Use + - * / only'
+                          : previewVal !== null
+                          ? `= ${previewVal.toLocaleString()}`
+                          : '…'}
+                      </div>
+                    );
+                  })()}
+                </div>
                 <p className="text-[10px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 text-center truncate privacy-blur">
                   <span className="sm:hidden">
                     {sources.expensesOverridden
@@ -2936,6 +3020,12 @@ export function FireProjectionView({
                       ·
                     </span>
                   )}
+                  <PersonIcon
+                    personId={person.id}
+                    people={fireDoc.incomeWorksheet?.people ?? []}
+                    className="w-3 h-3 shrink-0"
+                    showJointIcon={false}
+                  />
                   <span className="font-medium">{person.name}</span>
                   <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
                     {person.age}
@@ -3460,13 +3550,13 @@ export function FireProjectionView({
                     y2={tick.y}
                     stroke="currentColor"
                     className="text-slate-200 dark:text-slate-800"
-                    strokeWidth="1"
+                    strokeWidth={tick.val === 0 ? 0.75 : 0.6}
                   />
                   <text
                     x={barChartData.padL - 8}
-                    y={tick.y + 4}
+                    y={tick.y + 3}
                     textAnchor="end"
-                    className="fill-slate-400 dark:fill-slate-500 text-[11px] font-mono tabular-nums"
+                    className="fill-slate-400 dark:fill-slate-500 text-[9px] font-mono tabular-nums"
                   >
                     {formatCompactAxis(tick.val, currency)}
                   </text>
@@ -3482,13 +3572,13 @@ export function FireProjectionView({
                     y1={barChartData.padT}
                     y2={barChartData.baseY}
                     stroke="#dc2626"
-                    strokeWidth="1.75"
-                    strokeDasharray="4 3"
+                    strokeWidth="1"
+                    strokeDasharray="3.5 2.5"
                   />
                   <text
                     x={barChartData.groupCenter(barChartData.fiIdx) + 5}
-                    y={barChartData.padT + 12}
-                    className="fill-red-600 dark:fill-red-400 text-[10px] font-semibold"
+                    y={barChartData.padT + 10}
+                    className="fill-red-600 dark:fill-red-400 text-[9px] font-semibold"
                   >
                     {isFiReachedNow || barChartData.fiIdx === 0
                       ? `FI · Now (${projection.rows[barChartData.fiIdx].year})`
@@ -3580,17 +3670,17 @@ export function FireProjectionView({
                   <g key={r.year}>
                     <text
                       x={barChartData.groupCenter(i)}
-                      y={barChartData.height - 22}
+                      y={barChartData.height - 21}
                       textAnchor="middle"
-                      className="fill-slate-600 dark:fill-slate-300 text-[11px] font-mono tabular-nums font-medium"
+                      className="fill-slate-600 dark:fill-slate-300 text-[9px] font-mono tabular-nums font-medium"
                     >
                       {r.year}
                     </text>
                     <text
                       x={barChartData.groupCenter(i)}
-                      y={barChartData.height - 8}
+                      y={barChartData.height - 9}
                       textAnchor="middle"
-                      className="fill-slate-400 dark:fill-slate-500 text-[10px] font-mono tabular-nums"
+                      className="fill-slate-400 dark:fill-slate-500 text-[8.5px] font-mono tabular-nums"
                     >
                       {r.yearIndex === 0 ? 'Now' : `Yr ${r.yearIndex}`}
                     </text>
@@ -3631,10 +3721,19 @@ export function FireProjectionView({
               {barChartData.incomeSeries.length > 0 ? (
                 barChartData.incomeSeries.map((s) => (
                   <span key={s.key} className="inline-flex items-center gap-1.5">
-                    <span
-                      className="w-2.5 h-2.5 inline-block rounded-xs"
-                      style={{ backgroundColor: s.color }}
-                    />
+                    {s.key !== '__household__' ? (
+                      <PersonIcon
+                        personId={s.key}
+                        people={fireDoc.incomeWorksheet?.people ?? []}
+                        className="w-3 h-3 shrink-0"
+                        showJointIcon={false}
+                      />
+                    ) : (
+                      <span
+                        className="w-2.5 h-2.5 inline-block rounded-xs"
+                        style={{ backgroundColor: s.color }}
+                      />
+                    )}
                     <span>{s.label} Income</span>
                   </span>
                 ))
@@ -4025,14 +4124,16 @@ export function FireProjectionView({
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Annual Income Override (Today&apos;s $)
                 </span>
-                <input
-                  type="number"
+                <NumericInput
+                  value={ovIncome.trim() === '' ? null : Number(ovIncome)}
                   min={0}
                   step={1000}
-                  value={ovIncome}
-                  onChange={(e) => setOvIncome(e.target.value)}
+                  allowEmpty
+                  onEmpty={() => setOvIncome('')}
+                  onChange={(n) => setOvIncome(String(Math.round(n)))}
                   placeholder={`Baseline: ${Math.round(editingYearRow.incomeReal)}`}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  className="w-full"
+                  inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
                 />
               </label>
 
@@ -4040,14 +4141,16 @@ export function FireProjectionView({
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
                   Annual Expenses Override (Today&apos;s $)
                 </span>
-                <input
-                  type="number"
+                <NumericInput
+                  value={ovExpenses.trim() === '' ? null : Number(ovExpenses)}
                   min={0}
                   step={1000}
-                  value={ovExpenses}
-                  onChange={(e) => setOvExpenses(e.target.value)}
+                  allowEmpty
+                  onEmpty={() => setOvExpenses('')}
+                  onChange={(n) => setOvExpenses(String(Math.round(n)))}
                   placeholder={`Baseline: ${Math.round(editingYearRow.expensesReal)}`}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  className="w-full"
+                  inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
                 />
               </label>
 

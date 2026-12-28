@@ -20,6 +20,7 @@ import {
   Square,
   Trash2,
 } from 'lucide-react';
+import { NumericInput } from './NumericInput';
 import {
   AccountType,
   CategorizationRule,
@@ -1252,41 +1253,43 @@ export function TransactionsView({
                 </select>
 
                 <div className="flex items-center gap-1.5">
-                  <label className="relative inline-flex items-center">
-                    <span className="absolute left-2.5 text-[11px] font-mono text-slate-400 pointer-events-none">
+                  <div className="relative inline-flex items-center">
+                    <span className="absolute left-2.5 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                       {currencySymbol}
                     </span>
-                    <input
-                      type="number"
-                      min="0"
+                    <NumericInput
+                      min={0}
                       step="any"
-                      inputMode="decimal"
-                      aria-label="Minimum transaction amount"
+                      allowEmpty
+                      ariaLabel="Minimum transaction amount"
                       placeholder="Min amt"
-                      value={minAmount}
-                      onChange={(e) => setMinAmount(e.target.value)}
-                      className="w-24 sm:w-28 min-h-[36px] pl-6 pr-2 py-1.5 bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      value={minAmount.trim() === '' ? null : Number(minAmount)}
+                      onChange={(val) => setMinAmount(String(val))}
+                      onEmpty={() => setMinAmount('')}
+                      className="w-24 sm:w-28"
+                      inputClassName="min-h-[36px] pl-6 pr-2 py-1.5 bg-slate-50 dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 rounded-xl text-xs placeholder-slate-400"
                     />
-                  </label>
+                  </div>
                   <span className="text-xs text-slate-400 select-none" aria-hidden="true">
                     –
                   </span>
-                  <label className="relative inline-flex items-center">
-                    <span className="absolute left-2.5 text-[11px] font-mono text-slate-400 pointer-events-none">
+                  <div className="relative inline-flex items-center">
+                    <span className="absolute left-2.5 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                       {currencySymbol}
                     </span>
-                    <input
-                      type="number"
-                      min="0"
+                    <NumericInput
+                      min={0}
                       step="any"
-                      inputMode="decimal"
-                      aria-label="Maximum transaction amount"
+                      allowEmpty
+                      ariaLabel="Maximum transaction amount"
                       placeholder="Max amt"
-                      value={maxAmount}
-                      onChange={(e) => setMaxAmount(e.target.value)}
-                      className="w-24 sm:w-28 min-h-[36px] pl-6 pr-2 py-1.5 bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      value={maxAmount.trim() === '' ? null : Number(maxAmount)}
+                      onChange={(val) => setMaxAmount(String(val))}
+                      onEmpty={() => setMaxAmount('')}
+                      className="w-24 sm:w-28"
+                      inputClassName="min-h-[36px] pl-6 pr-2 py-1.5 bg-slate-50 dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 rounded-xl text-xs placeholder-slate-400"
                     />
-                  </label>
+                  </div>
                 </div>
               </div>
 

@@ -24,6 +24,7 @@ import { downloadCsvRows, serializeDelimitedRows } from '../utils/tabularExport'
 import { CategoryFilterTree, getFilterCategoryIds } from './CategoryFilterTree';
 import { ComparisonChartSection } from './ComparisonChartSection';
 import { ComparisonTableRow, ComparisonTotalsRow } from './ComparisonTableRow';
+import { NumericInput } from './NumericInput';
 import { ReportActionsBar } from './ReportActionsBar';
 
 interface CategoryAveragesComparisonViewProps {
@@ -1225,46 +1226,49 @@ export function CategoryAveragesComparisonView({
           <div className="flex flex-wrap items-center gap-3">
             {immediatePrior !== null && (
               <div className="flex flex-wrap items-center gap-2.5">
-                <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <span className="whitespace-nowrap">Min Diff:</span>
                   <span className="relative inline-flex items-center">
-                    <span className="absolute left-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                    <span className="absolute left-2 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                       {currencySymbol}
                     </span>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step={25}
-                      inputMode="numeric"
+                      allowEmpty
                       placeholder="0"
-                      aria-label={`Minimum ${isAnnual ? 'annual' : 'monthly'} difference threshold`}
-                      value={tableDiffThresholdInput}
-                      onChange={(e) => setTableDiffThresholdInput(e.target.value)}
-                      className="w-20 min-h-[28px] pl-5 pr-2 py-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      ariaLabel={`Minimum ${isAnnual ? 'annual' : 'monthly'} difference threshold`}
+                      value={tableDiffThresholdInput.trim() === '' ? null : Number(tableDiffThresholdInput)}
+                      onChange={(val) => setTableDiffThresholdInput(String(val))}
+                      onEmpty={() => setTableDiffThresholdInput('')}
+                      className="w-20"
+                      inputClassName="min-h-[28px] pl-5 pr-2 py-0.5 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 placeholder-slate-400"
                     />
                   </span>
                   <span className="font-mono text-[11px]">{unitSuffix}</span>
-                </label>
+                </div>
 
-                <label className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                <div className="inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                   <span className="whitespace-nowrap">Min % Change:</span>
                   <span className="relative inline-flex items-center">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step={5}
-                      inputMode="numeric"
+                      allowEmpty
+                      noPrivacy
                       placeholder="0"
-                      aria-label="Minimum percent change threshold"
-                      value={tablePctThresholdInput}
-                      onChange={(e) => setTablePctThresholdInput(e.target.value)}
-                      className="w-16 min-h-[28px] pl-2 pr-5 py-0.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      ariaLabel="Minimum percent change threshold"
+                      value={tablePctThresholdInput.trim() === '' ? null : Number(tablePctThresholdInput)}
+                      onChange={(val) => setTablePctThresholdInput(String(val))}
+                      onEmpty={() => setTablePctThresholdInput('')}
+                      className="w-16"
+                      inputClassName="min-h-[28px] pl-2 pr-5 py-0.5 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 placeholder-slate-400"
                     />
-                    <span className="absolute right-2 text-[11px] font-mono text-slate-400 pointer-events-none">
+                    <span className="absolute right-2 z-10 text-[11px] font-mono text-slate-400 pointer-events-none">
                       %
                     </span>
                   </span>
-                </label>
+                </div>
 
                 {(tableMinDiff > 0 || tableMinPct > 0) && (
                   <button

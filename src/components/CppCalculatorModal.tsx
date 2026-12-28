@@ -26,6 +26,8 @@ import {
 } from '../utils/cppCalculator';
 import { formatCurrency } from '../utils/defaults';
 import { calculateAgeFromBirthYear } from '../utils/fireIncomeWorksheet';
+import { NumericInput } from './NumericInput';
+import { PersonIcon } from './PersonBadge';
 
 interface CppCalculatorModalProps {
   open: boolean;
@@ -612,9 +614,10 @@ export function CppCalculatorModal({
               <div className="flex items-center gap-2">
                 <label
                   htmlFor="cpp-calc-person"
-                  className="text-xs font-medium text-slate-600 dark:text-slate-400"
+                  className="text-xs font-medium text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5"
                 >
-                  Person:
+                  <PersonIcon person={activePerson} people={adults} className="w-3.5 h-3.5 shrink-0" />
+                  <span>Person:</span>
                 </label>
                 <select
                   id="cpp-calc-person"
@@ -631,8 +634,11 @@ export function CppCalculatorModal({
                 </select>
               </div>
             ) : (
-              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums">
-                {displayName} · Born {activePerson.birthYear} (Age {currentAge} in {currentYear})
+              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums inline-flex items-center gap-1.5">
+                <PersonIcon person={activePerson} people={adults} className="w-3.5 h-3.5 shrink-0" />
+                <span>
+                  {displayName} · Born {activePerson.birthYear} (Age {currentAge} in {currentYear})
+                </span>
               </p>
             )}
 
@@ -711,36 +717,26 @@ export function CppCalculatorModal({
                 >
                   Start Working Age
                 </label>
-                <input
+                <NumericInput
                   id="cpp-work-start-age"
-                  type="number"
                   min={18}
                   max={65}
-                  value={workStartInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setWorkStartInput(raw);
-                    if (raw.trim() === '') return;
-                    const v = Number(raw);
-                    if (Number.isFinite(v) && v >= 18 && v <= 65) {
-                      const nextStart = Math.round(v);
-                      const nextStop = Math.max(nextStart, stopWorkingAge);
-                      if (nextStop !== stopWorkingAge) {
-                        setStopWorkingInput(String(nextStop));
-                      }
-                      applyCareerPattern({
-                        startAge: nextStart,
-                        stopAge: nextStop,
-                      });
+                  step={1}
+                  noPrivacy
+                  ariaLabel="Start working age"
+                  value={workStartInput.trim() === '' ? workStartAge : Number(workStartInput)}
+                  onChange={(val) => {
+                    const nextStart = Math.min(65, Math.max(18, Math.round(val)));
+                    const nextStop = Math.max(nextStart, stopWorkingAge);
+                    setWorkStartInput(String(nextStart));
+                    if (nextStop !== stopWorkingAge) {
+                      setStopWorkingInput(String(nextStop));
                     }
+                    applyCareerPattern({ startAge: nextStart, stopAge: nextStop });
                   }}
-                  onBlur={commitWorkStartInput}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  onBlurCallback={commitWorkStartInput}
+                  className="w-full"
+                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
                 />
               </div>
 
@@ -751,30 +747,22 @@ export function CppCalculatorModal({
                 >
                   Stop Working Age
                 </label>
-                <input
+                <NumericInput
                   id="cpp-stop-working-age"
-                  type="number"
                   min={workStartAge}
                   max={70}
-                  value={stopWorkingInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setStopWorkingInput(raw);
-                    if (raw.trim() === '') return;
-                    const v = Number(raw);
-                    if (Number.isFinite(v) && v >= workStartAge && v <= 70) {
-                      applyCareerPattern({
-                        stopAge: Math.round(v),
-                      });
-                    }
+                  step={1}
+                  noPrivacy
+                  ariaLabel="Stop working age"
+                  value={stopWorkingInput.trim() === '' ? stopWorkingAge : Number(stopWorkingInput)}
+                  onChange={(val) => {
+                    const nextStop = Math.min(70, Math.max(workStartAge, Math.round(val)));
+                    setStopWorkingInput(String(nextStop));
+                    applyCareerPattern({ stopAge: nextStop });
                   }}
-                  onBlur={commitStopWorkingInput}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  onBlurCallback={commitStopWorkingInput}
+                  className="w-full"
+                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
                 />
               </div>
 
@@ -785,28 +773,20 @@ export function CppCalculatorModal({
                 >
                   Avg Career Salary
                 </label>
-                <input
+                <NumericInput
                   id="cpp-avg-salary"
-                  type="number"
                   min={0}
                   step={500}
-                  value={earningsInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setEarningsInput(raw);
-                    if (raw.trim() === '') return;
-                    const v = Number(raw);
-                    if (Number.isFinite(v) && v >= 0) {
-                      applyCareerPattern({ earnings: Math.round(v) });
-                    }
+                  ariaLabel="Average career salary"
+                  value={earningsInput.trim() === '' ? typicalAnnualEarnings : Number(earningsInput)}
+                  onChange={(val) => {
+                    const nextEarn = Math.max(0, Math.round(val));
+                    setEarningsInput(String(nextEarn));
+                    applyCareerPattern({ earnings: nextEarn });
                   }}
-                  onBlur={commitEarningsInput}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  onBlurCallback={commitEarningsInput}
+                  className="w-full"
+                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
                 />
               </div>
 
@@ -817,29 +797,22 @@ export function CppCalculatorModal({
                 >
                   Child-Rearing Yrs
                 </label>
-                <input
+                <NumericInput
                   id="cpp-crdo-years"
-                  type="number"
                   min={0}
                   max={25}
-                  value={childRearingInput}
-                  onChange={(e) => {
-                    const raw = e.target.value;
-                    setChildRearingInput(raw);
-                    if (raw.trim() === '') return;
-                    const v = Number(raw);
-                    if (Number.isFinite(v) && v >= 0 && v <= 25) {
-                      setChildRearingYears(Math.round(v));
-                    }
+                  step={1}
+                  noPrivacy
+                  ariaLabel="Child-rearing dropout years"
+                  value={childRearingInput.trim() === '' ? childRearingYears : Number(childRearingInput)}
+                  onChange={(val) => {
+                    const nextCrdo = Math.min(25, Math.max(0, Math.round(val)));
+                    setChildRearingInput(String(nextCrdo));
+                    setChildRearingYears(nextCrdo);
                   }}
-                  onBlur={commitChildRearingInput}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.currentTarget.blur();
-                    }
-                  }}
-                  title="Low/zero-earning years while raising a child under age 7 (dropped under CPP Act s. 49(d))"
-                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  onBlurCallback={commitChildRearingInput}
+                  className="w-full"
+                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
                 />
               </div>
 
@@ -1066,20 +1039,19 @@ export function CppCalculatorModal({
                           {ev.year} · Age {ev.age}
                         </td>
                         <td className="px-3 py-1 text-right">
-                          <input
-                            type="number"
+                          <NumericInput
                             min={0}
                             step={500}
-                            aria-label={`Earnings for ${ev.year}`}
+                            ariaLabel={`Earnings for ${ev.year}`}
                             value={ev.earnings}
-                            onChange={(e) => {
-                              const v = Number(e.target.value);
+                            onChange={(val) => {
                               setEarningsByYear((prev) => ({
                                 ...prev,
-                                [ev.year]: Number.isFinite(v) ? Math.max(0, Math.round(v)) : 0,
+                                [ev.year]: Math.max(0, Math.round(val)),
                               }));
                             }}
-                            className="w-24 bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 text-right text-[11px] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-blue-600/40"
+                            className="w-24 ml-auto"
+                            inputClassName="min-h-[26px] rounded-md px-1.5 py-0.5 text-right text-[11px]"
                           />
                         </td>
                         <td className="px-3 py-1 text-right text-slate-500 dark:text-slate-400">

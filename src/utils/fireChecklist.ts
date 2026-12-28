@@ -181,7 +181,12 @@ export function buildFireChecklistSummary(
     ? calculateAgeFromBirthYear(primaryPerson.birthYear, currentYear)
     : fireDoc.assumptions.currentAge;
 
-  const portfolioSummary = summarizePortfolio(fireDoc.portfolio, people);
+  const portfolioSummary = summarizePortfolio(
+    fireDoc.portfolio,
+    people,
+    fireDoc.accounts,
+    fireDoc.institutionActiveRanges
+  );
   const assetCount = fireDoc.portfolio.assets.length;
   const accountCount = fireDoc.accounts.length;
   const institutionCount = fireDoc.institutions.length;
@@ -201,7 +206,14 @@ export function buildFireChecklistSummary(
   );
   const customPensionCount = fireDoc.incomeWorksheet?.customPensions?.length ?? 0;
 
-  const expenseSummary = summarizeExpenseWorksheet(fireDoc.expenseWorksheet);
+  const lifespanYears = Math.max(
+    1,
+    Math.round(fireDoc.assumptions.lifeExpectancyAge) - Math.round(primaryAge) + 1
+  );
+  const expenseSummary = summarizeExpenseWorksheet(fireDoc.expenseWorksheet, {
+    currentYear,
+    lifespanYears,
+  });
   const hasCustomBaselineExpenses =
     fireDoc.assumptions.annualExpenses !== DEFAULT_FIRE_ASSUMPTIONS.annualExpenses;
   const hasCustomBaselineIncome =
@@ -691,7 +703,12 @@ export function buildFirePageTodos(
           primaryPerson.birthYear !== currentYear - DEFAULT_FIRE_ASSUMPTIONS.currentAge)
     );
 
-  const portfolioSummary = summarizePortfolio(fireDoc.portfolio, people);
+  const portfolioSummary = summarizePortfolio(
+    fireDoc.portfolio,
+    people,
+    fireDoc.accounts,
+    fireDoc.institutionActiveRanges
+  );
   const assetCount = fireDoc.portfolio.assets.length;
   const accountCount = fireDoc.accounts.length;
   const assetsWithAllocationsCount = fireDoc.portfolio.assets.filter(
@@ -710,7 +727,17 @@ export function buildFirePageTodos(
   const employmentConfigured = employmentCount > 0;
   const pensionsConfigured = hasGovPensions || customPensionCount > 0;
 
-  const expenseSummary = summarizeExpenseWorksheet(fireDoc.expenseWorksheet);
+  const primaryAge = primaryPerson
+    ? calculateAgeFromBirthYear(primaryPerson.birthYear, currentYear)
+    : fireDoc.assumptions.currentAge;
+  const lifespanYears = Math.max(
+    1,
+    Math.round(fireDoc.assumptions.lifeExpectancyAge) - Math.round(primaryAge) + 1
+  );
+  const expenseSummary = summarizeExpenseWorksheet(fireDoc.expenseWorksheet, {
+    currentYear,
+    lifespanYears,
+  });
   const hasCustomBaselineExpenses =
     fireDoc.assumptions.annualExpenses !== DEFAULT_FIRE_ASSUMPTIONS.annualExpenses;
   const expensesConfigured =

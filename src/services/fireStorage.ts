@@ -40,9 +40,11 @@ import {
   createEmptyIncomeWorksheet,
   createEmptyPortfolio,
   DEFAULT_FIRE_ASSUMPTIONS,
+  getDefaultPersonColor,
   getTodayIsoDate,
   isStandardAssetClassId,
   isStandardGeographyId,
+  isValidHexColor,
   mapAccountToPortfolioAssetType,
 } from '../utils/fireDefaults';
 import {
@@ -338,6 +340,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               typeof item.estimatedCost === 'number' && Number.isFinite(item.estimatedCost)
                 ? Math.max(0, item.estimatedCost)
                 : 0,
+            isRecurring: typeof item.isRecurring === 'boolean' ? item.isRecurring : true,
             frequencyYears:
               typeof item.frequencyYears === 'number' && Number.isFinite(item.frequencyYears)
                 ? Math.max(1, item.frequencyYears)
@@ -399,6 +402,16 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               typeof p.birthYear === 'number' && Number.isFinite(p.birthYear)
                 ? Math.min(currentYear + 5, Math.max(1900, Math.round(p.birthYear)))
                 : currentYear - assumptions.currentAge,
+            color: isValidHexColor(p.color)
+              ? p.color.trim()
+              : getDefaultPersonColor(
+                  p.role === 'primary' || p.role === 'spouse' || p.role === 'child'
+                    ? p.role
+                    : idx === 0
+                    ? 'primary'
+                    : 'child',
+                  idx
+                ),
           }))
       : defaultIncomeWorksheet.people;
 

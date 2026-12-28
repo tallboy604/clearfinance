@@ -12,7 +12,6 @@ import {
   Plus,
   ShieldCheck,
   Trash2,
-  User,
   X,
 } from 'lucide-react';
 import {
@@ -36,6 +35,8 @@ import {
 import { FireIncomeSubTab, FirePeopleAccountsSubTab } from '../utils/urlRouting';
 import { CppCalculatorModal } from './CppCalculatorModal';
 import { IncomeTimelineChart } from './IncomeTimelineChart';
+import { NumericInput } from './NumericInput';
+import { PersonIcon } from './PersonBadge';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { YearInput } from './YearInput';
 
@@ -926,8 +927,13 @@ export function FireIncomeWorksheetView({
                               <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                                 {item.label}
                               </span>
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {earnerName}
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                <PersonIcon
+                                  person={earnerPerson}
+                                  people={worksheet.people}
+                                  className="w-3 h-3 shrink-0"
+                                />
+                                <span>{earnerName}</span>
                               </span>
                               {upcomingNow && item.startYear != null && (
                                 <span className="text-[11px] text-blue-600 dark:text-blue-400">
@@ -1114,7 +1120,7 @@ export function FireIncomeWorksheetView({
                   <div className="px-4 py-2.5 bg-slate-50/70 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="w-7 h-7 rounded-lg bg-white dark:bg-[#161D22] border border-slate-200/80 dark:border-slate-700/80 flex items-center justify-center shrink-0">
-                        <User className="w-3.5 h-3.5 text-slate-600 dark:text-slate-300" />
+                        <PersonIcon person={person} people={worksheet.people} className="w-3.5 h-3.5 shrink-0" />
                       </span>
                       <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 truncate">
@@ -1469,8 +1475,13 @@ export function FireIncomeWorksheetView({
                               <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                                 {item.name}
                               </span>
-                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                                {ownerName}
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
+                                <PersonIcon
+                                  person={person}
+                                  people={worksheet.people}
+                                  className="w-3 h-3 shrink-0"
+                                />
+                                <span>{ownerName}</span>
                               </span>
                               {isCurrent && (
                                 <span className="text-[11px] text-emerald-600 dark:text-emerald-400">
@@ -1643,28 +1654,35 @@ export function FireIncomeWorksheetView({
                     <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
                       Annual Amount ({currency})
                     </label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step="any"
                       required
-                      value={draftEmpAmount}
-                      onChange={(e) => setDraftEmpAmount(e.target.value)}
-                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      allowEmpty
+                      ariaLabel="Annual employment amount"
+                      value={draftEmpAmount.trim() === '' ? null : Number(draftEmpAmount)}
+                      onChange={(val) => setDraftEmpAmount(String(val))}
+                      onEmpty={() => setDraftEmpAmount('')}
+                      className="w-full"
+                      inputClassName="min-h-[34px] px-2.5 py-1 text-xs sm:text-sm text-right"
                     />
                   </div>
                   <div>
                     <label className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
                       Annual Growth (%)
                     </label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={-20}
                       max={50}
                       step={0.1}
-                      value={draftEmpGrowth}
-                      onChange={(e) => setDraftEmpGrowth(e.target.value)}
-                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      allowEmpty
+                      noPrivacy
+                      ariaLabel="Annual employment growth percent"
+                      value={draftEmpGrowth.trim() === '' ? null : Number(draftEmpGrowth)}
+                      onChange={(val) => setDraftEmpGrowth(String(val))}
+                      onEmpty={() => setDraftEmpGrowth('')}
+                      className="w-full"
+                      inputClassName="min-h-[34px] px-2.5 py-1 text-xs sm:text-sm text-right"
                     />
                   </div>
                 </div>
@@ -1810,18 +1828,27 @@ export function FireIncomeWorksheetView({
                     ? 'Edit CPP Pension'
                     : 'Edit OAS Pension'}
                 </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                  {editingGovPension.person.name ||
-                    (editingGovPension.person.role === 'primary'
-                      ? 'Primary Planner'
-                      : 'Spouse / Partner')}{' '}
-                  · Current age{' '}
-                  {calculateAgeFromBirthYear(editingGovPension.person.birthYear, currentYear)} (
-                  {currentYear}) ·{' '}
-                  <span className="font-sans">
-                    {editingGovPension.type === 'cpp'
-                      ? 'Standard age 65 (60–70)'
-                      : 'Standard age 65 (65–70)'}
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums flex flex-wrap items-center gap-1">
+                  <PersonIcon
+                    person={editingGovPension.person}
+                    people={worksheet.people}
+                    className="w-3 h-3 shrink-0"
+                  />
+                  <span>
+                    {editingGovPension.person.name ||
+                      (editingGovPension.person.role === 'primary'
+                        ? 'Primary Planner'
+                        : 'Spouse / Partner')}
+                  </span>
+                  <span>
+                    · Current age{' '}
+                    {calculateAgeFromBirthYear(editingGovPension.person.birthYear, currentYear)} (
+                    {currentYear}) ·{' '}
+                    <span className="font-sans">
+                      {editingGovPension.type === 'cpp'
+                        ? 'Standard age 65 (60–70)'
+                        : 'Standard age 65 (65–70)'}
+                    </span>
                   </span>
                 </p>
               </div>
@@ -1845,28 +1872,35 @@ export function FireIncomeWorksheetView({
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                     Annual Amount ({currency})
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step="any"
                     autoFocus
-                    value={draftGovAmount}
-                    onChange={(e) => setDraftGovAmount(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    allowEmpty
+                    ariaLabel="Annual pension amount"
+                    value={draftGovAmount.trim() === '' ? null : Number(draftGovAmount)}
+                    onChange={(val) => setDraftGovAmount(String(val))}
+                    onEmpty={() => setDraftGovAmount('')}
+                    className="w-full"
+                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                     Starting Age
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={editingGovPension.type === 'cpp' ? 50 : 55}
                     max={85}
                     step={1}
-                    value={draftGovStartAge}
-                    onChange={(e) => setDraftGovStartAge(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    allowEmpty
+                    noPrivacy
+                    ariaLabel="Starting age"
+                    value={draftGovStartAge.trim() === '' ? null : Number(draftGovStartAge)}
+                    onChange={(val) => setDraftGovStartAge(String(Math.round(val)))}
+                    onEmpty={() => setDraftGovStartAge('')}
+                    className="w-full"
+                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
                   />
                   {Number.isFinite(Number(draftGovStartAge)) && Number(draftGovStartAge) > 0 && (
                     <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1 text-right">
@@ -2039,30 +2073,37 @@ export function FireIncomeWorksheetView({
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                     Annual Amount ({currency})
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step="any"
                     required
-                    value={draftCustomAmount}
-                    onChange={(e) => setDraftCustomAmount(e.target.value)}
+                    allowEmpty
                     placeholder="0"
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    ariaLabel="Annual custom pension amount"
+                    value={draftCustomAmount.trim() === '' ? null : Number(draftCustomAmount)}
+                    onChange={(val) => setDraftCustomAmount(String(val))}
+                    onEmpty={() => setDraftCustomAmount('')}
+                    className="w-full"
+                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                     Starting Age
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={18}
                     max={100}
                     step={1}
                     required
-                    value={draftCustomStartAge}
-                    onChange={(e) => setDraftCustomStartAge(e.target.value)}
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    allowEmpty
+                    noPrivacy
+                    ariaLabel="Starting age"
+                    value={draftCustomStartAge.trim() === '' ? null : Number(draftCustomStartAge)}
+                    onChange={(val) => setDraftCustomStartAge(String(Math.round(val)))}
+                    onEmpty={() => setDraftCustomStartAge('')}
+                    className="w-full"
+                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
                   />
                   {Number.isFinite(Number(draftCustomStartAge)) && Number(draftCustomStartAge) > 0 && (
                     <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1 text-right">
@@ -2078,15 +2119,19 @@ export function FireIncomeWorksheetView({
                   <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
                     End Age (Optional)
                   </label>
-                  <input
-                    type="number"
+                  <NumericInput
                     min={18}
                     max={120}
                     step={1}
-                    value={draftCustomEndAge}
-                    onChange={(e) => setDraftCustomEndAge(e.target.value)}
+                    allowEmpty
+                    noPrivacy
                     placeholder="Lifetime"
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                    ariaLabel="Optional end age"
+                    value={draftCustomEndAge.trim() === '' ? null : Number(draftCustomEndAge)}
+                    onChange={(val) => setDraftCustomEndAge(String(Math.round(val)))}
+                    onEmpty={() => setDraftCustomEndAge('')}
+                    className="w-full"
+                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right placeholder:text-slate-400 dark:placeholder:text-slate-500"
                   />
                   {draftCustomEndAge.trim() !== '' &&
                     Number.isFinite(Number(draftCustomEndAge)) &&
@@ -2270,15 +2315,18 @@ export function FireIncomeWorksheetView({
                     <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
                       Amount ({currency})
                     </label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step="any"
                       required
-                      value={draftWfAmount}
-                      onChange={(e) => setDraftWfAmount(e.target.value)}
+                      allowEmpty
                       placeholder="0"
-                      className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      ariaLabel="Windfall amount"
+                      value={draftWfAmount.trim() === '' ? null : Number(draftWfAmount)}
+                      onChange={(val) => setDraftWfAmount(String(val))}
+                      onEmpty={() => setDraftWfAmount('')}
+                      className="w-full"
+                      inputClassName="min-h-[34px] rounded-xl px-2 py-1 text-xs sm:text-sm text-right"
                     />
                   </div>
                 </div>

@@ -1,0 +1,55 @@
+import React from 'react';
+import { FirePerson } from '../types/fire';
+import { getPersonColor, JOINT_OWNER_COLOR } from '../utils/fireDefaults';
+
+interface PersonIconProps {
+  person?: FirePerson | null;
+  personId?: string | null;
+  people?: ReadonlyArray<FirePerson>;
+  className?: string;
+  showJointIcon?: boolean;
+}
+
+/**
+ * Renders a solid colored person icon matching the person's custom household color.
+ * Falls back to a muted solid joint-people icon when personId is null/unassigned and showJointIcon is true.
+ */
+export function PersonIcon({
+  person,
+  personId,
+  people = [],
+  className = 'w-3.5 h-3.5 shrink-0',
+  showJointIcon = true,
+}: PersonIconProps) {
+  const resolved = person ?? (personId ? people.find((p) => p.id === personId) ?? null : null);
+  if (!resolved) {
+    if (!showJointIcon) return null;
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        className={className}
+        style={{ color: JOINT_OWNER_COLOR }}
+        aria-hidden="true"
+      >
+        <circle cx="16.5" cy="8" r="2.75" />
+        <path d="M16.75 12.5c-.55 0-1.08.08-1.58.22 1.97 1.15 3.18 2.86 3.18 4.88V20h3.65a1 1 0 0 0 1-1v-1.75c0-2.62-2.8-4.75-6.25-4.75z" />
+        <circle cx="9.25" cy="7.5" r="3.5" />
+        <path d="M9.25 13C5.25 13 2 15.02 2 17.6V19a1 1 0 0 0 1 1h12.5a1 1 0 0 0 1-1v-1.4C16.5 15.02 13.25 13 9.25 13z" />
+      </svg>
+    );
+  }
+  const color = getPersonColor(resolved, people);
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      style={{ color }}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="7" r="4" />
+      <path d="M12 13c-4.42 0-8 2.24-8 5v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2c0-2.76-3.58-5-8-5z" />
+    </svg>
+  );
+}

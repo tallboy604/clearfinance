@@ -3,7 +3,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  User,
   UserPlus,
   Wallet,
   X,
@@ -15,13 +14,20 @@ import {
   FirePerson,
 } from '../types/fire';
 import { generateId } from '../utils/defaults';
-import { createEmptyIncomeWorksheet, DEFAULT_FIRE_ASSUMPTIONS } from '../utils/fireDefaults';
+import {
+  createEmptyIncomeWorksheet,
+  DEFAULT_FIRE_ASSUMPTIONS,
+  FIRE_PERSON_COLOR_PALETTE,
+  getDefaultPersonColor,
+  getPersonColor,
+} from '../utils/fireDefaults';
 import {
   calculateAgeFromBirthYear,
   ensureAdultPensions,
   getAdultPeople,
   summarizeIncomeWorksheet,
 } from '../utils/fireIncomeWorksheet';
+import { PersonIcon } from './PersonBadge';
 import { TodoBadge } from './TodoMarker';
 import { YearInput } from './YearInput';
 
@@ -71,6 +77,7 @@ export function FirePeopleAccountsView({
   const [personRoleDraft, setPersonRoleDraft] = useState<'spouse' | 'child'>('child');
   const [personNameDraft, setPersonNameDraft] = useState('');
   const [personBirthYearDraft, setPersonBirthYearDraft] = useState<number | null>(currentYear - 35);
+  const [personColorDraft, setPersonColorDraft] = useState<string>('#2563EB');
 
   const editingPerson = useMemo(
     () => (editingPersonId ? worksheet.people.find((p) => p.id === editingPersonId) ?? null : null),
@@ -109,6 +116,7 @@ export function FirePeopleAccountsView({
     setPersonRoleDraft(role);
     setPersonNameDraft(role === 'spouse' ? 'Spouse / Partner' : `Child ${children.length + 1}`);
     setPersonBirthYearDraft(defaultBirth);
+    setPersonColorDraft(getDefaultPersonColor(role, children.length));
     setPersonModalMode('add');
   };
 
@@ -117,6 +125,7 @@ export function FirePeopleAccountsView({
     setPersonRoleDraft(person.role === 'spouse' ? 'spouse' : 'child');
     setPersonNameDraft(person.name);
     setPersonBirthYearDraft(person.birthYear);
+    setPersonColorDraft(getPersonColor(person, worksheet.people));
     setPersonModalMode('edit');
   };
 
@@ -145,6 +154,7 @@ export function FirePeopleAccountsView({
             name: trimmedName,
             role,
             birthYear: safeBirthYear,
+            color: personColorDraft,
           },
         ];
         const nextPensions: FirePensionPlan[] =
@@ -163,7 +173,7 @@ export function FirePeopleAccountsView({
           ...prev,
           people: prev.people.map((p) =>
             p.id === editingPersonId
-              ? { ...p, name: trimmedName, birthYear: safeBirthYear }
+              ? { ...p, name: trimmedName, birthYear: safeBirthYear, color: personColorDraft }
               : p
           ),
         }),
@@ -298,7 +308,7 @@ export function FirePeopleAccountsView({
                   >
                     <div className="min-w-0 flex-1 space-y-0.5">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <User className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                        <PersonIcon person={person} people={worksheet.people} className="w-4 h-4 shrink-0" />
                         <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                           {displayName}
                         </span>
@@ -408,7 +418,7 @@ export function FirePeopleAccountsView({
                     >
                       <div className="min-w-0 flex-1 space-y-0.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <User className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <PersonIcon person={child} people={worksheet.people} className="w-4 h-4 shrink-0" />
                           <span className="font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
                             {displayName}
                           </span>
@@ -522,6 +532,7 @@ export function FirePeopleAccountsView({
                         setPersonBirthYearDraft(
                           summary.primaryPerson?.birthYear ?? currentYear - 35
                         );
+                        setPersonColorDraft(getDefaultPersonColor('spouse'));
                       }}
                       className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                         personRoleDraft === 'spouse'
@@ -539,6 +550,7 @@ export function FirePeopleAccountsView({
                           setPersonNameDraft(`Child ${children.length + 1}`);
                         }
                         setPersonBirthYearDraft(currentYear - 5);
+                        setPersonColorDraft(getDefaultPersonColor('child', children.length));
                       }}
                       className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                         personRoleDraft === 'child'
@@ -592,6 +604,70 @@ export function FirePeopleAccountsView({
                       {draftCalculatedAge !== null ? `${draftCalculatedAge} yrs` : '—'}
                     </span>
                   </div>
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label
+                    htmlFor="person-custom-color"
+                    className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+                  >
+                    Icon Colour
+                  </label>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300 font-medium">
+                    <PersonIcon
+                      person={{
+                        id: editingPersonId ?? 'preview',
+                        name: personNameDraft || 'Preview',
+                        role:
+                          personModalMode === 'edit' && editingPerson
+                            ? editingPerson.role
+                            : personRoleDraft,
+                        birthYear: personBirthYearDraft ?? currentYear - 35,
+                        color: personColorDraft,
+                      }}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
+                    <span className="truncate max-w-[140px]">
+                      {personNameDraft.trim() || 'Preview'}
+                    </span>
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {FIRE_PERSON_COLOR_PALETTE.map((swatch) => {
+                    const isSelected =
+                      personColorDraft.toUpperCase() === swatch.hex.toUpperCase();
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => setPersonColorDraft(swatch.hex)}
+                        title={swatch.label}
+                        aria-label={`Select ${swatch.label} colour`}
+                        aria-pressed={isSelected}
+                        className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                          isSelected
+                            ? 'border-slate-900 dark:border-white scale-110 ring-2 ring-blue-500/30'
+                            : 'border-white dark:border-slate-800 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                    );
+                  })}
+                  <label
+                    htmlFor="person-custom-color"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    <input
+                      id="person-custom-color"
+                      type="color"
+                      value={personColorDraft}
+                      onChange={(e) => setPersonColorDraft(e.target.value.toUpperCase())}
+                      className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+                    />
+                    <span>Custom</span>
+                  </label>
                 </div>
               </div>
 

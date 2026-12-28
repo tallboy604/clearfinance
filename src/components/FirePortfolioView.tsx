@@ -16,6 +16,7 @@ import {
   Pencil,
   PiggyBank,
   Plus,
+  RotateCcw,
   Trash2,
   Users,
   Wallet,
@@ -36,8 +37,10 @@ import {
 } from '../types/fire';
 import { formatCurrency, generateId, maskAccountNumber } from '../utils/defaults';
 import {
+  getPersonColor,
   getPortfolioAssetTypeLabel,
   getTodayIsoDate,
+  JOINT_OWNER_COLOR,
   mapAccountToPortfolioAssetType,
   STANDARD_ASSET_CLASSES,
   STANDARD_GEOGRAPHIES,
@@ -51,11 +54,13 @@ import {
   getEffectiveAccountActiveStatus,
   getOwnerDisplayName,
   isAccountActiveOnDate,
+  isAssetActiveOnDate,
   sortValuationsAsc,
   summarizePortfolio,
   syncPortfolioWithValuations,
   upsertValuationForDate,
 } from '../utils/firePortfolio';
+import { evaluateBasicArithmetic } from '../utils/mathEval';
 import { FirePeopleAccountsSubTab, FirePortfolioSubTab } from '../utils/urlRouting';
 import { SubpageTabItem, SubpageTabs } from './SubpageTabs';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -64,6 +69,8 @@ import {
   PortfolioBreakdownPieCard,
 } from './FirePortfolioCharts';
 import { FirePortfolioHierarchyView } from './FirePortfolioHierarchyView';
+import { NumericInput } from './NumericInput';
+import { PersonIcon } from './PersonBadge';
 
 export type { FirePortfolioSubTab };
 
@@ -93,6 +100,7 @@ interface DraftAssetValuationEntry {
   isRecorded: boolean;
   staleSourceDate: string | null;
   isNew: boolean;
+  isDeleted?: boolean;
 }
 
 function renderAssetTypeIcon(type: FirePortfolioAssetType) {
@@ -259,8 +267,8 @@ export function FirePortfolioView({
   } | null>(null);
 
   const summary = useMemo(
-    () => summarizePortfolio(portfolio, people, accounts),
-    [accounts, people, portfolio]
+    () => summarizePortfolio(portfolio, people, accounts, institutionActiveRanges),
+    [accounts, institutionActiveRanges, people, portfolio]
   );
 
   const effectiveOverviewDimension =
@@ -269,13 +277,13 @@ export function FirePortfolioView({
       : 'assetClass';
 
   const fullTimeline = useMemo(
-    () => buildValuationTimeline(portfolio),
-    [portfolio]
+    () => buildValuationTimeline(portfolio, accounts, institutionActiveRanges),
+    [accounts, institutionActiveRanges, portfolio]
   );
 
   const annualSeries = useMemo(
-    () => buildAnnualPortfolioSeries(portfolio),
-    [portfolio]
+    () => buildAnnualPortfolioSeries(portfolio, accounts, institutionActiveRanges),
+    [accounts, institutionActiveRanges, portfolio]
   );
 
   const activeSeries = chartGranularity === 'annual' ? annualSeries : fullTimeline;
@@ -367,6 +375,7 @@ export function FirePortfolioView({
     interface AccountOwnerGroup extends SubtotalBucket {
       key: string;
       accountLabel: string;
+      ownerId: string | null;
       ownerLabel: string;
       rows: AssetRowItem[];
     }
@@ -426,10 +435,8 @@ export function FirePortfolioView({
       const linkedAcct = item.asset.accountId ? accountById.get(item.asset.accountId) ?? null : null;
       const institution =
         (linkedAcct?.institution || item.asset.institution || 'Unassigned Institution').trim();
-      const ownerLabel = getOwnerDisplayName(
-        linkedAcct?.ownerId ?? item.asset.ownerId ?? null,
-        people
-      );
+      const resolvedOwnerId = linkedAcct?.ownerId ?? item.asset.ownerId ?? null;
+      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
       const accountLabel =
         linkedAcct?.name?.trim() || getPortfolioAssetTypeLabel(item.asset.type);
       const subKey = linkedAcct
@@ -454,6 +461,7 @@ export function FirePortfolioView({
         sub = {
           key: subKey,
           accountLabel,
+          ownerId: resolvedOwnerId,
           ownerLabel,
           ...createEmptyBucket(),
           rows: [],
@@ -879,6 +887,7 @@ export function FirePortfolioView({
         isRecorded: hasEntry,
         staleSourceDate,
         isNew: false,
+        isDeleted: false,
       };
     });
     if (draftRows.length === 0) {
@@ -1031,7 +1040,9 @@ export function FirePortfolioView({
             },
             targetDate,
             created.id,
-            safeValue
+            safeValue,
+            accounts,
+            institutionActiveRanges
           ),
         `Add portfolio asset "${trimmedName}"`
       );
@@ -1068,6 +1079,21 @@ export function FirePortfolioView({
             valuations: (workingPortfolio.valuations ?? []).map((v) => {
               const draftRow = existingRowMap.get(v.id);
               if (!draftRow) return v;
+              if (draftRow.isDeleted) {
+                const nextValues = { ...v.values };
+                delete nextValues[editingAssetId];
+                const nextAssetDates = v.assetDates ? { ...v.assetDates } : undefined;
+                if (nextAssetDates) {
+                  delete nextAssetDates[editingAssetId];
+                }
+                return {
+                  ...v,
+                  values: nextValues,
+                  ...(nextAssetDates && Object.keys(nextAssetDates).length > 0
+                    ? { assetDates: nextAssetDates }
+                    : { assetDates: undefined }),
+                };
+              }
               const trimmedAmt = draftRow.amount.trim();
               if (!draftRow.isRecorded && trimmedAmt === '') {
                 return v;
@@ -1075,7 +1101,8 @@ export function FirePortfolioView({
               if (draftRow.isRecorded && trimmedAmt === draftRow.initialAmount) {
                 return v;
               }
-              const parsed = Number(trimmedAmt);
+              const evalAmt = evaluateBasicArithmetic(trimmedAmt);
+              const parsed = evalAmt.value ?? Number(trimmedAmt);
               const nextAmount = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
               const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
               nextAssetDates[editingAssetId] = v.date;
@@ -1096,17 +1123,20 @@ export function FirePortfolioView({
           .sort((a, b) => a.date.localeCompare(b.date));
 
         for (const newRow of newRows) {
-          const parsed = Number(newRow.amount);
+          const evalAmt = evaluateBasicArithmetic(newRow.amount);
+          const parsed = evalAmt.value ?? Number(newRow.amount);
           const nextAmount = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
           workingPortfolio = upsertValuationForDate(
             workingPortfolio,
             newRow.date,
             editingAssetId,
-            nextAmount
+            nextAmount,
+            accounts,
+            institutionActiveRanges
           );
         }
 
-        return syncPortfolioWithValuations(workingPortfolio);
+        return syncPortfolioWithValuations(workingPortfolio, accounts, institutionActiveRanges);
       }, `Update portfolio asset "${trimmedName}"`);
     }
 
@@ -1123,11 +1153,15 @@ export function FirePortfolioView({
         delete copy[id];
         return { ...v, values: copy };
       });
-      return syncPortfolioWithValuations({
-        ...prev,
-        assets: nextAssets,
-        valuations: nextValuations,
-      });
+      return syncPortfolioWithValuations(
+        {
+          ...prev,
+          assets: nextAssets,
+          valuations: nextValuations,
+        },
+        accounts,
+        institutionActiveRanges
+      );
     }, `Remove asset "${target?.name ?? ''}"`);
   };
 
@@ -1174,34 +1208,76 @@ export function FirePortfolioView({
 
   const commitInlineBalanceEdit = (assetId: string) => {
     if (!selectedValuationRaw) return;
-    const raw = Number(inlineAssetAmount);
+    const evalRes = evaluateBasicArithmetic(inlineAssetAmount);
+    const raw = evalRes.value ?? Number(inlineAssetAmount);
     const nextVal = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
     const targetSnapshotId = selectedValuationRaw.id;
     const targetSnapshotDate = selectedValuationRaw.date;
 
     onUpdatePortfolio(
       (prev) =>
-        syncPortfolioWithValuations({
-          ...prev,
-          valuations: (prev.valuations ?? []).map((v) => {
-            if (v.id !== targetSnapshotId) return v;
-            const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
-            nextAssetDates[assetId] = targetSnapshotDate;
-            return {
-              ...v,
-              values: {
-                ...v.values,
-                [assetId]: nextVal,
-              },
-              assetDates: nextAssetDates,
-            };
-          }),
-        }),
+        syncPortfolioWithValuations(
+          {
+            ...prev,
+            valuations: (prev.valuations ?? []).map((v) => {
+              if (v.id !== targetSnapshotId) return v;
+              const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
+              nextAssetDates[assetId] = targetSnapshotDate;
+              return {
+                ...v,
+                values: {
+                  ...v.values,
+                  [assetId]: nextVal,
+                },
+                assetDates: nextAssetDates,
+              };
+            }),
+          },
+          accounts,
+          institutionActiveRanges
+        ),
       `Update balance on ${targetSnapshotDate}`
     );
 
     setEditingInlineAssetId(null);
     setInlineAssetAmount('');
+  };
+
+  const handleDeleteAssetValuationValue = (valuationId: string, assetId: string) => {
+    const assetName = portfolio.assets.find((a) => a.id === assetId)?.name ?? 'asset';
+    const valDate = valuations.find((v) => v.id === valuationId)?.date ?? '';
+    onUpdatePortfolio(
+      (prev) =>
+        syncPortfolioWithValuations(
+          {
+            ...prev,
+            valuations: (prev.valuations ?? []).map((v) => {
+              if (v.id !== valuationId) return v;
+              if (!Object.prototype.hasOwnProperty.call(v.values, assetId)) return v;
+              const nextValues = { ...v.values };
+              delete nextValues[assetId];
+              const nextAssetDates = v.assetDates ? { ...v.assetDates } : undefined;
+              if (nextAssetDates) {
+                delete nextAssetDates[assetId];
+              }
+              return {
+                ...v,
+                values: nextValues,
+                ...(nextAssetDates && Object.keys(nextAssetDates).length > 0
+                  ? { assetDates: nextAssetDates }
+                  : { assetDates: undefined }),
+              };
+            }),
+          },
+          accounts,
+          institutionActiveRanges
+        ),
+      `Remove out-of-range value for "${assetName}" on ${valDate}`
+    );
+    if (editingInlineAssetId === assetId) {
+      setEditingInlineAssetId(null);
+      setInlineAssetAmount('');
+    }
   };
 
   const startInlineNoteEdit = (val: FirePortfolioValuation) => {
@@ -1278,6 +1354,10 @@ export function FirePortfolioView({
     for (const asset of valuationSortedAssets) {
       const val = selectedValuationPoint.assetValues[asset.id] ?? 0;
       const compareVal = compareValuationPoint?.assetValues[asset.id] ?? 0;
+      const hasRawEntry = Boolean(
+        selectedValuationRaw &&
+          Object.prototype.hasOwnProperty.call(selectedValuationRaw.values, asset.id)
+      );
       const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
       const activeStatus = linkedAcct
         ? getEffectiveAccountActiveStatus(
@@ -1286,12 +1366,15 @@ export function FirePortfolioView({
             institutionActiveRanges
           )
         : null;
-      if (activeStatus?.status === 'inactive') {
+      const isOutOfRangeWithRecordedEntry = Boolean(
+        hasRawEntry && activeStatus && !activeStatus.isActive
+      );
+      if (activeStatus?.status === 'inactive' && !hasRawEntry) {
         continue;
       }
       nonClosed.push(asset);
       const isActive = activeStatus ? activeStatus.isActive : true;
-      if (val > 0 || compareVal > 0 || isActive) {
+      if (val > 0 || compareVal > 0 || isActive || isOutOfRangeWithRecordedEntry) {
         visible.push(asset);
       } else {
         hiddenCount += 1;
@@ -1307,6 +1390,7 @@ export function FirePortfolioView({
     compareValuationPoint,
     institutionActiveRanges,
     selectedValuationPoint,
+    selectedValuationRaw,
     showInactiveAssetsInValView,
     valuationSortedAssets,
   ]);
@@ -1324,6 +1408,8 @@ export function FirePortfolioView({
       inactiveHint: string | null;
       isNotCurrent: boolean;
       staleLabel: string | null;
+      isOutOfRangeRecorded: boolean;
+      outOfRangeRecordedVal: number | null;
     }
 
     interface ValAccountGroup {
@@ -1331,6 +1417,7 @@ export function FirePortfolioView({
       accountLabel: string;
       institution: string;
       typeLabel: string;
+      ownerId: string | null;
       ownerLabel: string;
       total: number;
       prevTotal: number | null;
@@ -1339,6 +1426,7 @@ export function FirePortfolioView({
       sharePct: number;
       inactiveHint: string | null;
       staleCount: number;
+      outOfRangeCount: number;
       assets: ValAssetRow[];
     }
 
@@ -1381,15 +1469,28 @@ export function FirePortfolioView({
 
       let isNotCurrent = false;
       let staleLabel: string | null = null;
+      let isOutOfRangeRecorded = false;
+      let outOfRangeRecordedVal: number | null = null;
+
       if (selectedValuationRaw) {
         const hasEntry = Object.prototype.hasOwnProperty.call(
           selectedValuationRaw.values,
           asset.id
         );
-        if (!hasEntry && !inactiveHint) {
+        const isActiveOnDate = isAssetActiveOnDate(
+          asset,
+          selectedValuationPoint.date,
+          accountById,
+          institutionActiveRanges
+        );
+        if (hasEntry && !isActiveOnDate) {
+          isOutOfRangeRecorded = true;
+          const rawStored = selectedValuationRaw.values[asset.id];
+          outOfRangeRecordedVal = Number.isFinite(rawStored) ? Math.max(0, rawStored) : 0;
+        } else if (!hasEntry && isActiveOnDate) {
           isNotCurrent = true;
           staleLabel = 'Not recorded';
-        } else if (hasEntry) {
+        } else if (hasEntry && isActiveOnDate) {
           const explicitDate = selectedValuationRaw.assetDates?.[asset.id];
           if (explicitDate && explicitDate !== selectedValuationPoint.date && (val > 0 || !inactiveHint)) {
             isNotCurrent = true;
@@ -1421,10 +1522,8 @@ export function FirePortfolioView({
         asset.institution ||
         'Unassigned Institution'
       ).trim();
-      const ownerLabel = getOwnerDisplayName(
-        linkedAcct?.ownerId ?? asset.ownerId ?? null,
-        people
-      );
+      const resolvedOwnerId = linkedAcct?.ownerId ?? asset.ownerId ?? null;
+      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
       const typeLabel = getPortfolioAssetTypeLabel(
         linkedAcct ? mapAccountToPortfolioAssetType(linkedAcct) : asset.type
       );
@@ -1440,6 +1539,7 @@ export function FirePortfolioView({
           accountLabel,
           institution,
           typeLabel,
+          ownerId: resolvedOwnerId,
           ownerLabel,
           total: 0,
           prevTotal: compareValuationPoint ? 0 : null,
@@ -1448,6 +1548,7 @@ export function FirePortfolioView({
           sharePct: 0,
           inactiveHint,
           staleCount: 0,
+          outOfRangeCount: 0,
           assets: [],
         };
         groupMap.set(key, group);
@@ -1460,6 +1561,9 @@ export function FirePortfolioView({
       if (isNotCurrent) {
         group.staleCount += 1;
       }
+      if (isOutOfRangeRecorded) {
+        group.outOfRangeCount += 1;
+      }
       group.assets.push({
         asset,
         val,
@@ -1470,6 +1574,8 @@ export function FirePortfolioView({
         inactiveHint,
         isNotCurrent,
         staleLabel,
+        isOutOfRangeRecorded,
+        outOfRangeRecordedVal,
       });
     }
 
@@ -1520,6 +1626,7 @@ export function FirePortfolioView({
       diffPct: number | null;
       sharePct: number;
       staleCount: number;
+      outOfRangeCount: number;
       accounts: AccountGroup[];
     }
 
@@ -1535,6 +1642,7 @@ export function FirePortfolioView({
           diffPct: null,
           sharePct: 0,
           staleCount: 0,
+          outOfRangeCount: 0,
           accounts: [],
         };
         fiMap.set(acct.institution, fi);
@@ -1544,6 +1652,7 @@ export function FirePortfolioView({
         fi.prevTotal += acct.prevTotal;
       }
       fi.staleCount += acct.staleCount;
+      fi.outOfRangeCount += acct.outOfRangeCount;
       fi.accounts.push(acct);
     }
 
@@ -1569,6 +1678,11 @@ export function FirePortfolioView({
     [valViewFiGroups]
   );
 
+  const valViewOutOfRangeCount = useMemo(
+    () => valViewFiGroups.reduce((sum, fi) => sum + fi.outOfRangeCount, 0),
+    [valViewFiGroups]
+  );
+
   const snapshotListStatsById = useMemo(() => {
     const valById = new Map(valuations.map((v) => [v.id, v]));
     const stats = new Map<string, { assetCount: number; staleCount: number }>();
@@ -1582,22 +1696,23 @@ export function FirePortfolioView({
       for (const asset of valuationSortedAssets) {
         const val = Math.max(0, pt.assetValues[asset.id] ?? 0);
         const prevVal = prevPt ? Math.max(0, prevPt.assetValues[asset.id] ?? 0) : null;
-        const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
-        const activeStatus = linkedAcct
-          ? getEffectiveAccountActiveStatus(linkedAcct, pt.date, institutionActiveRanges)
-          : null;
-        if (activeStatus?.status === 'inactive') {
+        const isActiveOnDate = isAssetActiveOnDate(
+          asset,
+          pt.date,
+          accountById,
+          institutionActiveRanges
+        );
+        if (!isActiveOnDate) {
           continue;
         }
-        const isInactive = Boolean(activeStatus && !activeStatus.isActive);
 
         if (rawVal) {
           const hasEntry = Object.prototype.hasOwnProperty.call(rawVal.values, asset.id);
-          if (!hasEntry && !isInactive) {
+          if (!hasEntry) {
             staleCount += 1;
-          } else if (hasEntry) {
+          } else {
             const explicitDate = rawVal.assetDates?.[asset.id];
-            if (explicitDate && explicitDate !== pt.date && (val > 0 || !isInactive)) {
+            if (explicitDate && explicitDate !== pt.date) {
               staleCount += 1;
             } else if (
               prevPt !== null &&
@@ -1724,10 +1839,14 @@ export function FirePortfolioView({
     };
     onUpdatePortfolio(
       (prev) =>
-        syncPortfolioWithValuations({
-          ...prev,
-          valuations: [...(prev.valuations ?? []), newVal],
-        }),
+        syncPortfolioWithValuations(
+          {
+            ...prev,
+            valuations: [...(prev.valuations ?? []), newVal],
+          },
+          accounts,
+          institutionActiveRanges
+        ),
       `Capture valuation for ${draftValDate}`
     );
     setSelectedValuationId(newVal.id);
@@ -1739,10 +1858,14 @@ export function FirePortfolioView({
     const target = valuations.find((v) => v.id === id);
     onUpdatePortfolio(
       (prev) =>
-        syncPortfolioWithValuations({
-          ...prev,
-          valuations: (prev.valuations ?? []).filter((v) => v.id !== id),
-        }),
+        syncPortfolioWithValuations(
+          {
+            ...prev,
+            valuations: (prev.valuations ?? []).filter((v) => v.id !== id),
+          },
+          accounts,
+          institutionActiveRanges
+        ),
       `Delete valuation ${target?.date ?? ''}`
     );
     if (selectedValuationId === id) {
@@ -2077,6 +2200,13 @@ export function FirePortfolioView({
                 total: group.total,
                 pct: group.pct,
                 count: group.count,
+                color:
+                  group.key === '__joint__'
+                    ? JOINT_OWNER_COLOR
+                    : getPersonColor(
+                        people.find((p) => p.id === group.key),
+                        people
+                      ),
               }))}
               currency={currency}
               palette="owner"
@@ -2532,8 +2662,15 @@ export function FirePortfolioView({
                                                   {sub.accountLabel}
                                                 </span>
                                                 {sub.ownerLabel && (
-                                                  <span className="text-[10px] text-slate-500 dark:text-slate-400">
-                                                    · {sub.ownerLabel}
+                                                  <span className="inline-flex items-center gap-1 text-[10px] text-slate-500 dark:text-slate-400">
+                                                    <span>·</span>
+                                                    <PersonIcon
+                                                      personId={sub.ownerId}
+                                                      people={people}
+                                                      className="w-2.5 h-2.5 shrink-0"
+                                                      showJointIcon
+                                                    />
+                                                    <span>{sub.ownerLabel}</span>
                                                   </span>
                                                 )}
                                                 {!isAcctExpanded && sub.rows.length > 0 && (
@@ -3236,7 +3373,15 @@ export function FirePortfolioView({
                                     {getPortfolioAssetTypeLabel(asset.type)}
                                   </td>
                                   <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-                                    {getOwnerDisplayName(asset.ownerId, people)}
+                                    <span className="inline-flex items-center gap-1.5">
+                                      <PersonIcon
+                                        personId={asset.ownerId ?? null}
+                                        people={people}
+                                        className="w-3 h-3 shrink-0"
+                                        showJointIcon
+                                      />
+                                      <span>{getOwnerDisplayName(asset.ownerId, people)}</span>
+                                    </span>
                                   </td>
                                   {draftValuationPriorSnapshot && (
                                     <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
@@ -3244,20 +3389,31 @@ export function FirePortfolioView({
                                     </td>
                                   )}
                                   <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right">
-                                    <input
-                                      type="number"
+                                    <NumericInput
+                                      value={
+                                        (draftValAmounts[asset.id] ?? '').trim() === ''
+                                          ? null
+                                          : Number(draftValAmounts[asset.id])
+                                      }
                                       min={0}
-                                      step="1"
-                                      aria-label={`${asset.name} balance`}
-                                      value={draftValAmounts[asset.id] ?? ''}
-                                      onChange={(e) =>
+                                      step={1}
+                                      allowEmpty
+                                      onEmpty={() =>
                                         setDraftValAmounts((prev) => ({
                                           ...prev,
-                                          [asset.id]: e.target.value,
+                                          [asset.id]: '',
                                         }))
                                       }
+                                      onChange={(n) =>
+                                        setDraftValAmounts((prev) => ({
+                                          ...prev,
+                                          [asset.id]: String(Math.round(n)),
+                                        }))
+                                      }
+                                      ariaLabel={`${asset.name} balance`}
                                       placeholder="0"
-                                      className="w-24 sm:w-36 min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                      className="w-24 sm:w-36"
+                                      inputClassName="min-h-[30px] sm:min-h-[34px] px-2 sm:px-2.5 py-0.5 sm:py-1 text-right"
                                     />
                                   </td>
                                   {draftValuationPriorSnapshot && (
@@ -3660,6 +3816,23 @@ export function FirePortfolioView({
                       </div>
                     )}
 
+                    {valViewOutOfRangeCount > 0 && (
+                      <div className="px-2.5 py-1.5 sm:px-4 bg-rose-50/60 dark:bg-rose-950/25 border-b border-rose-200/80 dark:border-rose-900/60 flex items-center gap-2 text-[10.5px] sm:text-[11px] text-rose-800 dark:text-rose-200">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                        <span>
+                          <span className="font-semibold">
+                            {valViewOutOfRangeCount}{' '}
+                            {valViewOutOfRangeCount === 1 ? 'valuation' : 'valuations'}
+                          </span>{' '}
+                          {valViewOutOfRangeCount === 1 ? 'falls' : 'fall'} outside the parent account&apos;s active period on{' '}
+                          <span className="font-mono tabular-nums font-medium">
+                            {selectedValuationPoint.date}
+                          </span>{' '}
+                          and {valViewOutOfRangeCount === 1 ? 'is' : 'are'} ignored in totals. Expand the account below to remove {valViewOutOfRangeCount === 1 ? 'it' : 'them'}.
+                        </span>
+                      </div>
+                    )}
+
                     {/* Full Snapshot FI -> Account -> Asset Drilldown Table */}
                     <div className="overflow-x-auto">
                       <table className="w-full text-xs border-collapse">
@@ -3870,7 +4043,15 @@ export function FirePortfolioView({
                                             {group.typeLabel}
                                           </td>
                                           <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-                                            {group.ownerLabel}
+                                            <span className="inline-flex items-center gap-1.5">
+                                              <PersonIcon
+                                                personId={group.ownerId}
+                                                people={people}
+                                                className="w-3 h-3 shrink-0"
+                                                showJointIcon
+                                              />
+                                              <span>{group.ownerLabel}</span>
+                                            </span>
                                           </td>
                                           <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
                                             <div className="pr-[22px]">
@@ -3881,6 +4062,12 @@ export function FirePortfolioView({
                                                 <div className="flex items-center justify-end gap-0.5 text-[9.5px] sm:text-[10px] font-medium font-sans text-amber-600 dark:text-amber-400 leading-tight">
                                                   <Clock className="w-2.5 h-2.5 shrink-0" />
                                                   <span>{group.staleCount} not current</span>
+                                                </div>
+                                              )}
+                                              {group.outOfRangeCount > 0 && (
+                                                <div className="flex items-center justify-end gap-0.5 text-[9.5px] sm:text-[10px] font-medium font-sans text-rose-600 dark:text-rose-400 leading-tight">
+                                                  <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                                  <span>{group.outOfRangeCount} out of range (ignored)</span>
                                                 </div>
                                               )}
                                               {group.total > 0 && (
@@ -3952,6 +4139,12 @@ export function FirePortfolioView({
                                                       {row.inactiveHint}
                                                     </div>
                                                   )}
+                                                  {row.isOutOfRangeRecorded && (
+                                                    <div className="inline-flex items-center gap-1 text-[10px] font-medium text-rose-600 dark:text-rose-400 leading-tight">
+                                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                                      <span>Outside active range · ignored</span>
+                                                    </div>
+                                                  )}
                                                 </div>
                                               </td>
                                               <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500 hidden sm:table-cell whitespace-nowrap text-[11px]">
@@ -3963,25 +4156,21 @@ export function FirePortfolioView({
                                               <td className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
                                                 {editingInlineAssetId === row.asset.id ? (
                                                   <div className="inline-flex items-center justify-end gap-1">
-                                                    <input
-                                                      type="number"
+                                                    <NumericInput
+                                                      value={
+                                                        inlineAssetAmount.trim() === ''
+                                                          ? null
+                                                          : Number(inlineAssetAmount)
+                                                      }
                                                       min={0}
-                                                      step="1"
+                                                      step={1}
                                                       autoFocus
-                                                      onFocus={(e) => e.currentTarget.select()}
-                                                      aria-label={`Edit balance for ${row.asset.name}`}
-                                                      value={inlineAssetAmount}
-                                                      onChange={(e) => setInlineAssetAmount(e.target.value)}
-                                                      onKeyDown={(e) => {
-                                                        if (e.key === 'Enter') {
-                                                          e.preventDefault();
-                                                          commitInlineBalanceEdit(row.asset.id);
-                                                        } else if (e.key === 'Escape') {
-                                                          e.preventDefault();
-                                                          cancelInlineBalanceEdit();
-                                                        }
-                                                      }}
-                                                      className="w-20 sm:w-28 min-h-[26px] bg-white dark:bg-[#1B2329] border border-blue-500 rounded-md px-1.5 py-0.5 text-[11.5px] sm:text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                                      allowEmpty
+                                                      onEmpty={() => setInlineAssetAmount('')}
+                                                      onChange={(n) => setInlineAssetAmount(String(Math.round(n)))}
+                                                      ariaLabel={`Edit balance for ${row.asset.name}`}
+                                                      className="w-20 sm:w-28"
+                                                      inputClassName="min-h-[26px] border-blue-500 rounded-md px-1.5 py-0.5 text-[11.5px] sm:text-xs text-right"
                                                     />
                                                     <button
                                                       type="button"
@@ -4003,18 +4192,47 @@ export function FirePortfolioView({
                                                 ) : (
                                                   <>
                                                     <div className="inline-flex items-center justify-end gap-1.5">
-                                                      <span className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-700 dark:text-slate-200">
-                                                        {row.val > 0 ? fmtNum(row.val) : '—'}
-                                                      </span>
-                                                      <button
-                                                        type="button"
-                                                        onClick={() => startInlineBalanceEdit(row.asset.id, row.val)}
-                                                        aria-label={`Edit balance for ${row.asset.name}`}
-                                                        title="Edit balance"
-                                                        className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors cursor-pointer shrink-0"
-                                                      >
-                                                        <Pencil className="w-3 h-3" />
-                                                      </button>
+                                                      {row.isOutOfRangeRecorded ? (
+                                                        <>
+                                                          <span
+                                                            title="Recorded value falls outside account active range and is ignored"
+                                                            className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-400 dark:text-slate-500 line-through"
+                                                          >
+                                                            {row.outOfRangeRecordedVal !== null && row.outOfRangeRecordedVal > 0
+                                                              ? fmtNum(row.outOfRangeRecordedVal)
+                                                              : '0'}
+                                                          </span>
+                                                          <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                              handleDeleteAssetValuationValue(
+                                                                selectedValuationRaw.id,
+                                                                row.asset.id
+                                                              )
+                                                            }
+                                                            aria-label={`Delete out-of-range valuation for ${row.asset.name}`}
+                                                            title="Delete out-of-range valuation"
+                                                            className="w-4 h-4 flex items-center justify-center text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 rounded transition-colors cursor-pointer shrink-0"
+                                                          >
+                                                            <Trash2 className="w-3 h-3" />
+                                                          </button>
+                                                        </>
+                                                      ) : (
+                                                        <>
+                                                          <span className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-700 dark:text-slate-200">
+                                                            {row.val > 0 ? fmtNum(row.val) : '—'}
+                                                          </span>
+                                                          <button
+                                                            type="button"
+                                                            onClick={() => startInlineBalanceEdit(row.asset.id, row.val)}
+                                                            aria-label={`Edit balance for ${row.asset.name}`}
+                                                            title="Edit balance"
+                                                            className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors cursor-pointer shrink-0"
+                                                          >
+                                                            <Pencil className="w-3 h-3" />
+                                                          </button>
+                                                        </>
+                                                      )}
                                                     </div>
                                                     {row.isNotCurrent && row.staleLabel && (
                                                       <div className="pr-[22px] flex items-center justify-end gap-0.5 text-[9.5px] font-medium font-sans text-amber-600 dark:text-amber-400 leading-tight">
@@ -4254,7 +4472,15 @@ export function FirePortfolioView({
                             <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                               <span>{selectedDraftAccount.institution}</span>
                               <span aria-hidden="true">·</span>
-                              <span>{getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}</span>
+                              <span className="inline-flex items-center gap-1">
+                                <PersonIcon
+                                  personId={selectedDraftAccount.ownerId ?? null}
+                                  people={people}
+                                  className="w-2.5 h-2.5 shrink-0"
+                                  showJointIcon
+                                />
+                                <span>{getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}</span>
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span className="font-medium text-slate-600 dark:text-slate-300">
                                 {getPortfolioAssetTypeLabel(mapAccountToPortfolioAssetType(selectedDraftAccount))}
@@ -4346,7 +4572,15 @@ export function FirePortfolioView({
                                     <div className="flex flex-wrap items-center gap-x-1.5 text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 leading-tight">
                                       <span>{acct.institution}</span>
                                       <span aria-hidden="true">·</span>
-                                      <span>{getOwnerDisplayName(acct.ownerId ?? null, people)}</span>
+                                      <span className="inline-flex items-center gap-1">
+                                        <PersonIcon
+                                          personId={acct.ownerId ?? null}
+                                          people={people}
+                                          className="w-2.5 h-2.5 shrink-0"
+                                          showJointIcon
+                                        />
+                                        <span>{getOwnerDisplayName(acct.ownerId ?? null, people)}</span>
+                                      </span>
                                       <span aria-hidden="true">·</span>
                                       <span className="font-medium text-slate-600 dark:text-slate-300">
                                         {getPortfolioAssetTypeLabel(acctType)}
@@ -4403,15 +4637,17 @@ export function FirePortfolioView({
                     <label className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1">
                       Latest Value ({currency})
                     </label>
-                    <input
-                      type="number"
+                    <NumericInput
+                      value={draftValue.trim() === '' ? null : Number(draftValue)}
                       min={0}
-                      step="1"
+                      step={1}
                       required
-                      value={draftValue}
-                      onChange={(e) => setDraftValue(e.target.value)}
+                      allowEmpty
+                      onEmpty={() => setDraftValue('')}
+                      onChange={(n) => setDraftValue(String(Math.round(n)))}
                       placeholder="0"
-                      className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                      className="w-full"
+                      inputClassName="min-h-[34px] sm:min-h-[38px] rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-right"
                     />
                   </div>
 
@@ -4456,12 +4692,28 @@ export function FirePortfolioView({
                         !row.isNew &&
                         Boolean(highlightedValuationId) &&
                         row.valuationId === highlightedValuationId;
+                      const rowActiveStatus =
+                        !row.isNew && selectedDraftAccount && row.date
+                          ? getEffectiveAccountActiveStatus(
+                              selectedDraftAccount,
+                              row.date,
+                              institutionActiveRanges
+                            )
+                          : null;
+                      const isOutOfRange =
+                        !row.isNew &&
+                        row.isRecorded &&
+                        Boolean(rowActiveStatus && !rowActiveStatus.isActive);
                       return (
                         <div
                           key={row.key}
                           ref={isCurrentSnapshot ? highlightedValRowRef : undefined}
                           className={`px-2.5 py-1.5 flex items-center justify-between gap-2 ${
-                            isCurrentSnapshot
+                            row.isDeleted
+                              ? 'bg-red-50/70 dark:bg-red-950/30 opacity-75'
+                              : isOutOfRange
+                              ? 'bg-rose-50/55 dark:bg-rose-950/20'
+                              : isCurrentSnapshot
                               ? 'bg-blue-50/85 dark:bg-blue-950/40 border-l-2 border-l-blue-600 dark:border-l-blue-400'
                               : ''
                           }`}
@@ -4491,27 +4743,40 @@ export function FirePortfolioView({
                               </div>
                             ) : (
                               <div>
-                                <div className="flex items-center gap-1.5 leading-tight">
+                                <div className="flex items-center gap-1.5 leading-tight flex-wrap">
                                   <span
                                     className={`text-xs font-mono tabular-nums ${
-                                      isCurrentSnapshot
+                                      row.isDeleted
+                                        ? 'line-through text-slate-400 dark:text-slate-500'
+                                        : isCurrentSnapshot
                                         ? 'font-semibold text-blue-700 dark:text-blue-300'
                                         : 'font-medium text-slate-800 dark:text-slate-200'
                                     }`}
                                   >
                                     {row.date}
                                   </span>
-                                  {isCurrentSnapshot && (
+                                  {isCurrentSnapshot && !row.isDeleted && (
                                     <span className="text-[9.5px] font-semibold text-blue-600 dark:text-blue-400">
                                       Current
                                     </span>
                                   )}
+                                  {isOutOfRange && !row.isDeleted && (
+                                    <span className="inline-flex items-center gap-0.5 text-[9.5px] font-semibold text-rose-600 dark:text-rose-400">
+                                      <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                      <span>Outside active range · ignored</span>
+                                    </span>
+                                  )}
+                                  {row.isDeleted && (
+                                    <span className="text-[9.5px] font-semibold text-red-600 dark:text-red-400">
+                                      Removed on save
+                                    </span>
+                                  )}
                                 </div>
-                                {row.staleSourceDate ? (
+                                {!row.isDeleted && !isOutOfRange && row.staleSourceDate ? (
                                   <div className="text-[9.5px] font-mono tabular-nums text-amber-600 dark:text-amber-400 leading-tight">
                                     From {row.staleSourceDate}
                                   </div>
-                                ) : !row.isRecorded ? (
+                                ) : !row.isDeleted && !row.isRecorded ? (
                                   <div className="text-[9.5px] text-amber-600 dark:text-amber-400 leading-tight">
                                     Not recorded
                                   </div>
@@ -4522,29 +4787,41 @@ export function FirePortfolioView({
 
                           <div className="flex items-center gap-1.5 shrink-0">
                             <div className="relative w-24 sm:w-28">
-                              <input
-                                type="number"
+                              <NumericInput
+                                value={row.amount.trim() === '' ? null : Number(row.amount)}
                                 min={0}
-                                step="1"
-                                aria-label={`Balance for ${row.date || 'new valuation'}`}
-                                value={row.amount}
-                                onChange={(e) => {
-                                  const nextAmt = e.target.value;
+                                step={1}
+                                disabled={Boolean(row.isDeleted)}
+                                allowEmpty
+                                onEmpty={() =>
                                   setDraftAssetValuations((prev) =>
                                     prev.map((item) =>
-                                      item.key === row.key ? { ...item, amount: nextAmt } : item
+                                      item.key === row.key ? { ...item, amount: '' } : item
                                     )
-                                  );
-                                }}
+                                  )
+                                }
+                                onChange={(n) =>
+                                  setDraftAssetValuations((prev) =>
+                                    prev.map((item) =>
+                                      item.key === row.key
+                                        ? { ...item, amount: String(Math.round(n)) }
+                                        : item
+                                    )
+                                  )
+                                }
+                                ariaLabel={`Balance for ${row.date || 'new valuation'}`}
                                 placeholder={row.isRecorded ? '0' : '—'}
-                                className={`w-full min-h-[28px] sm:min-h-[30px] bg-white dark:bg-[#1B2329] border rounded-md px-2 py-0.5 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${
-                                  isCurrentSnapshot
+                                className="w-full"
+                                inputClassName={`min-h-[28px] sm:min-h-[30px] rounded-md px-2 py-0.5 text-xs text-right ${
+                                  row.isDeleted
+                                    ? 'line-through text-slate-400 dark:text-slate-500 border-red-200 dark:border-red-900'
+                                    : isCurrentSnapshot
                                     ? 'border-blue-400 dark:border-blue-500 font-semibold'
                                     : 'border-slate-200 dark:border-slate-700'
                                 }`}
                               />
                             </div>
-                            {row.isNew && (
+                            {row.isNew ? (
                               <button
                                 type="button"
                                 aria-label="Remove new valuation row"
@@ -4557,7 +4834,39 @@ export function FirePortfolioView({
                               >
                                 <X className="w-3.5 h-3.5" />
                               </button>
-                            )}
+                            ) : row.isRecorded ? (
+                              <button
+                                type="button"
+                                aria-label={
+                                  row.isDeleted
+                                    ? `Undo delete valuation for ${row.date}`
+                                    : `Delete valuation for ${row.date}`
+                                }
+                                title={row.isDeleted ? 'Undo delete' : 'Delete valuation value'}
+                                onClick={() =>
+                                  setDraftAssetValuations((prev) =>
+                                    prev.map((item) =>
+                                      item.key === row.key
+                                        ? { ...item, isDeleted: !item.isDeleted }
+                                        : item
+                                    )
+                                  )
+                                }
+                                className={`w-6 h-6 rounded-md flex items-center justify-center cursor-pointer transition-colors ${
+                                  row.isDeleted
+                                    ? 'text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40'
+                                    : isOutOfRange
+                                    ? 'text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-100/70 dark:hover:bg-rose-950/50'
+                                    : 'text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
+                                }`}
+                              >
+                                {row.isDeleted ? (
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            ) : null}
                           </div>
                         </div>
                       );
@@ -4659,21 +4968,29 @@ export function FirePortfolioView({
                           </button>
                         )}
                         <div className="relative w-20 sm:w-24 shrink-0">
-                          <input
-                            type="number"
+                          <NumericInput
+                            value={currentRaw.trim() === '' ? null : Number(currentRaw)}
                             min={0}
                             max={100}
                             step="any"
-                            aria-label={`${ac.name} allocation percentage`}
-                            value={currentRaw}
-                            onChange={(e) =>
+                            noPrivacy
+                            allowEmpty
+                            onEmpty={() =>
                               setDraftAllocations((prev) => ({
                                 ...prev,
-                                [ac.id]: e.target.value,
+                                [ac.id]: '',
                               }))
                             }
+                            onChange={(n) =>
+                              setDraftAllocations((prev) => ({
+                                ...prev,
+                                [ac.id]: String(n),
+                              }))
+                            }
+                            ariaLabel={`${ac.name} allocation percentage`}
                             placeholder="0"
-                            className="w-full min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                            className="w-full"
+                            inputClassName="min-h-[30px] sm:min-h-[34px] pl-2 pr-5 py-0.5 sm:py-1 text-right"
                           />
                           <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] text-slate-400">
                             %
@@ -4794,21 +5111,29 @@ export function FirePortfolioView({
                               </button>
                             )}
                             <div className="relative w-20 sm:w-24 shrink-0">
-                              <input
-                                type="number"
+                              <NumericInput
+                                value={currentRaw.trim() === '' ? null : Number(currentRaw)}
                                 min={0}
                                 max={100}
                                 step="any"
-                                aria-label={`${geo.name} geography percentage`}
-                                value={currentRaw}
-                                onChange={(e) =>
+                                noPrivacy
+                                allowEmpty
+                                onEmpty={() =>
                                   setDraftGeoAllocations((prev) => ({
                                     ...prev,
-                                    [geo.id]: e.target.value,
+                                    [geo.id]: '',
                                   }))
                                 }
+                                onChange={(n) =>
+                                  setDraftGeoAllocations((prev) => ({
+                                    ...prev,
+                                    [geo.id]: String(n),
+                                  }))
+                                }
+                                ariaLabel={`${geo.name} geography percentage`}
                                 placeholder="0"
-                                className="w-full min-h-[30px] sm:min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg pl-2 pr-5 py-0.5 sm:py-1 text-xs font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                                className="w-full"
+                                inputClassName="min-h-[30px] sm:min-h-[34px] pl-2 pr-5 py-0.5 sm:py-1 text-right"
                               />
                               <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[10.5px] text-slate-400">
                                 %

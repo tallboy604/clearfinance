@@ -8,6 +8,7 @@ import {
 } from '../utils/categorizer';
 import { getCurrencySymbol } from '../utils/chartHelpers';
 import { formatCurrency } from '../utils/defaults';
+import { NumericInput } from './NumericInput';
 import { TransactionRowItem } from './TransactionRowItem';
 
 interface OverviewLargestTransactionsProps {
@@ -114,15 +115,17 @@ export function OverviewLargestTransactions({
               <span className="pointer-events-none absolute left-2.5 text-xs font-mono text-slate-400">
                 {currencySymbol}
               </span>
-              <input
+              <NumericInput
                 id="largest-tx-threshold"
-                type="number"
                 min={0}
                 step={50}
-                value={minAmountInput}
-                onChange={(e) => onChangeMinAmountInput(e.target.value)}
-                aria-label="Minimum transaction amount threshold"
-                className="w-24 min-h-[32px] pl-6 pr-2 py-1 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                allowEmpty
+                value={minAmountInput.trim() === '' ? null : Number(minAmountInput)}
+                onChange={(val) => onChangeMinAmountInput(String(val))}
+                onEmpty={() => onChangeMinAmountInput('')}
+                ariaLabel="Minimum transaction amount threshold"
+                className="w-24"
+                inputClassName="min-h-[32px] pl-6 pr-2 py-1 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700"
               />
             </div>
             {minLargeThreshold !== 500 && (
