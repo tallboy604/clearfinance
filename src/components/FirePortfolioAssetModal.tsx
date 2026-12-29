@@ -441,6 +441,12 @@ export function FirePortfolioAssetModal({
 
     const derivedInst = selectedDraftAccount.institution;
     const derivedOwnerId = selectedDraftAccount.ownerId ?? null;
+    const derivedJointOwnerIds =
+      derivedOwnerId === null &&
+      selectedDraftAccount.jointOwnerIds &&
+      selectedDraftAccount.jointOwnerIds.length > 0
+        ? selectedDraftAccount.jointOwnerIds
+        : undefined;
     const derivedType = mapAccountToPortfolioAssetType(selectedDraftAccount);
 
     const parsedValue = Number(draftValue);
@@ -477,6 +483,7 @@ export function FirePortfolioAssetModal({
         accountId: selectedDraftAccount.id,
         institution: derivedInst,
         ownerId: derivedOwnerId,
+        ...(derivedJointOwnerIds ? { jointOwnerIds: derivedJointOwnerIds } : {}),
         name: trimmedName,
         type: derivedType,
         value: safeValue,
@@ -509,6 +516,7 @@ export function FirePortfolioAssetModal({
                   accountId: selectedDraftAccount.id,
                   institution: derivedInst,
                   ownerId: derivedOwnerId,
+                  jointOwnerIds: derivedJointOwnerIds,
                   name: trimmedName,
                   type: derivedType,
                   ...(allocations.length > 0 ? { allocations } : { allocations: undefined }),
@@ -719,11 +727,22 @@ export function FirePortfolioAssetModal({
                             <PersonBadge
                               personId={selectedDraftAccount.ownerId ?? null}
                               people={people}
+                              jointOwnerIds={
+                                selectedDraftAccount.ownerId
+                                  ? undefined
+                                  : selectedDraftAccount.jointOwnerIds
+                              }
                               iconClassName="w-2.5 h-2.5 shrink-0"
                               className="text-[10.5px] font-medium px-1.5 py-0.5 rounded"
                               showJointIcon
                             >
-                              {getOwnerDisplayName(selectedDraftAccount.ownerId ?? null, people)}
+                              {getOwnerDisplayName(
+                                selectedDraftAccount.ownerId ?? null,
+                                people,
+                                selectedDraftAccount.ownerId
+                                  ? undefined
+                                  : selectedDraftAccount.jointOwnerIds
+                              )}
                             </PersonBadge>
                             <span aria-hidden="true">·</span>
                             <span className="font-medium text-slate-600 dark:text-slate-300">
@@ -819,11 +838,16 @@ export function FirePortfolioAssetModal({
                                     <PersonBadge
                                       personId={acct.ownerId ?? null}
                                       people={people}
+                                      jointOwnerIds={acct.ownerId ? undefined : acct.jointOwnerIds}
                                       iconClassName="w-2.5 h-2.5 shrink-0"
                                       className="text-[10px] font-medium px-1.5 py-0.5 rounded"
                                       showJointIcon
                                     >
-                                      {getOwnerDisplayName(acct.ownerId ?? null, people)}
+                                      {getOwnerDisplayName(
+                                        acct.ownerId ?? null,
+                                        people,
+                                        acct.ownerId ? undefined : acct.jointOwnerIds
+                                      )}
                                     </PersonBadge>
                                     <span aria-hidden="true">·</span>
                                     <span className="font-medium text-slate-600 dark:text-slate-300">

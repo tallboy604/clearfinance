@@ -6,6 +6,7 @@ interface PersonIdentityProps {
   person?: FirePerson | null;
   personId?: string | null;
   people?: ReadonlyArray<FirePerson>;
+  jointOwnerIds?: ReadonlyArray<string>;
 }
 
 interface PersonIconProps extends PersonIdentityProps {
@@ -29,6 +30,15 @@ export function resolvePersonColor(
   return resolved ? getPersonColor(resolved, people) : JOINT_OWNER_COLOR;
 }
 
+function resolveJointPeople(
+  jointOwnerIds: ReadonlyArray<string> | undefined,
+  people: ReadonlyArray<FirePerson>
+): FirePerson[] {
+  if (!jointOwnerIds || jointOwnerIds.length === 0 || people.length === 0) return [];
+  const idSet = new Set(jointOwnerIds);
+  return people.filter((p) => idSet.has(p.id));
+}
+
 /**
  * Subtle translucent background tinted with the person's configured color.
  */
@@ -45,18 +55,40 @@ export function getPersonTintStyle(
 
 /**
  * Renders a solid colored person icon matching the person's custom household color.
+ * For joint accounts with specific people selected, renders overlapping colored person icons.
  * Falls back to a muted solid joint-people icon when personId is null/unassigned and showJointIcon is true.
  */
 export function PersonIcon({
   person,
   personId,
   people = [],
+  jointOwnerIds,
   className = 'w-3.5 h-3.5 shrink-0',
   showJointIcon = true,
 }: PersonIconProps) {
   const resolved = person ?? (personId ? people.find((p) => p.id === personId) ?? null : null);
   if (!resolved) {
     if (!showJointIcon) return null;
+    const jointPeople = resolveJointPeople(jointOwnerIds, people);
+    if (jointPeople.length > 0) {
+      return (
+        <span className="inline-flex items-center -space-x-1 shrink-0" aria-hidden="true">
+          {jointPeople.map((jp) => (
+            <svg
+              key={jp.id}
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              className={className}
+              style={{ color: getPersonColor(jp, people) }}
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="7" r="4" />
+              <path d="M12 13c-4.42 0-8 2.24-8 5v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2c0-2.76-3.58-5-8-5z" />
+            </svg>
+          ))}
+        </span>
+      );
+    }
     return (
       <svg
         viewBox="0 0 24 24"
@@ -95,6 +127,7 @@ export function PersonBadge({
   person,
   personId,
   people = [],
+  jointOwnerIds,
   children,
   iconClassName = 'w-3 h-3 shrink-0',
   className = 'text-[11px] font-medium px-1.5 py-0.5 rounded-md',
@@ -109,6 +142,7 @@ export function PersonBadge({
         person={person}
         personId={personId}
         people={people}
+        jointOwnerIds={jointOwnerIds}
         className={iconClassName}
         showJointIcon={showJointIcon}
       />

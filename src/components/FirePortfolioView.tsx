@@ -283,6 +283,7 @@ export function FirePortfolioView({
       key: string;
       accountLabel: string;
       ownerId: string | null;
+      jointOwnerIds?: string[];
       ownerLabel: string;
       rows: AssetRowItem[];
     }
@@ -343,7 +344,13 @@ export function FirePortfolioView({
       const institution =
         (linkedAcct?.institution || item.asset.institution || 'Unassigned Institution').trim();
       const resolvedOwnerId = linkedAcct?.ownerId ?? item.asset.ownerId ?? null;
-      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
+      const resolvedJointOwnerIds =
+        resolvedOwnerId === null
+          ? linkedAcct
+            ? linkedAcct.jointOwnerIds
+            : item.asset.jointOwnerIds
+          : undefined;
+      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people, resolvedJointOwnerIds);
       const accountLabel =
         linkedAcct?.name?.trim() || getPortfolioAssetTypeLabel(item.asset.type);
       const subKey = linkedAcct
@@ -369,6 +376,7 @@ export function FirePortfolioView({
           key: subKey,
           accountLabel,
           ownerId: resolvedOwnerId,
+          jointOwnerIds: resolvedJointOwnerIds,
           ownerLabel,
           ...createEmptyBucket(),
           rows: [],
@@ -894,6 +902,7 @@ export function FirePortfolioView({
       institution: string;
       typeLabel: string;
       ownerId: string | null;
+      jointOwnerIds?: string[];
       ownerLabel: string;
       total: number;
       prevTotal: number | null;
@@ -999,7 +1008,13 @@ export function FirePortfolioView({
         'Unassigned Institution'
       ).trim();
       const resolvedOwnerId = linkedAcct?.ownerId ?? asset.ownerId ?? null;
-      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
+      const resolvedJointOwnerIds =
+        resolvedOwnerId === null
+          ? linkedAcct
+            ? linkedAcct.jointOwnerIds
+            : asset.jointOwnerIds
+          : undefined;
+      const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people, resolvedJointOwnerIds);
       const typeLabel = getPortfolioAssetTypeLabel(
         linkedAcct ? mapAccountToPortfolioAssetType(linkedAcct) : asset.type
       );
@@ -1016,6 +1031,7 @@ export function FirePortfolioView({
           institution,
           typeLabel,
           ownerId: resolvedOwnerId,
+          jointOwnerIds: resolvedJointOwnerIds,
           ownerLabel,
           total: 0,
           prevTotal: compareValuationPoint ? 0 : null,
@@ -1712,7 +1728,7 @@ export function FirePortfolioView({
                 pct: group.pct,
                 count: group.count,
                 color:
-                  group.key === '__joint__'
+                  group.key === '__joint__' || group.key.startsWith('__joint__:')
                     ? JOINT_OWNER_COLOR
                     : getPersonColor(
                         people.find((p) => p.id === group.key),
@@ -2212,6 +2228,7 @@ export function FirePortfolioView({
                                           accountKey: sub.key,
                                           accountLabel: sub.accountLabel,
                                           ownerId: sub.ownerId,
+                                          jointOwnerIds: sub.jointOwnerIds,
                                           ownerLabel: sub.ownerLabel,
                                           assetIds: sub.rows.map((r) => r.asset.id),
                                           point: selectedAnnualPoint,
@@ -2253,6 +2270,7 @@ export function FirePortfolioView({
                                                     <PersonBadge
                                                       personId={sub.ownerId}
                                                       people={people}
+                                                      jointOwnerIds={sub.jointOwnerIds}
                                                       iconClassName="w-2.5 h-2.5 shrink-0"
                                                       className="text-[10px] font-medium px-1.5 py-0.5 rounded"
                                                       showJointIcon
@@ -3021,7 +3039,17 @@ export function FirePortfolioView({
                                   : null;
 
                               const resolvedOwnerId = linkedAcct?.ownerId ?? asset.ownerId ?? null;
-                              const resolvedOwnerLabel = getOwnerDisplayName(resolvedOwnerId, people);
+                              const resolvedJointOwnerIds =
+                                resolvedOwnerId === null
+                                  ? linkedAcct
+                                    ? linkedAcct.jointOwnerIds
+                                    : asset.jointOwnerIds
+                                  : undefined;
+                              const resolvedOwnerLabel = getOwnerDisplayName(
+                                resolvedOwnerId,
+                                people,
+                                resolvedJointOwnerIds
+                              );
                               const priorVal = draftValuationPriorSnapshot
                                 ? Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0)
                                 : null;
@@ -3052,6 +3080,7 @@ export function FirePortfolioView({
                                           <PersonBadge
                                             personId={resolvedOwnerId}
                                             people={people}
+                                            jointOwnerIds={resolvedJointOwnerIds}
                                             iconClassName="w-2.5 h-2.5 shrink-0"
                                             className="text-[10px] font-medium px-1.5 py-0.5 rounded"
                                             showJointIcon
@@ -3074,6 +3103,7 @@ export function FirePortfolioView({
                                     <PersonBadge
                                       personId={resolvedOwnerId}
                                       people={people}
+                                      jointOwnerIds={resolvedJointOwnerIds}
                                       iconClassName="w-3 h-3 shrink-0"
                                       className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
                                       showJointIcon
@@ -3725,6 +3755,7 @@ export function FirePortfolioView({
                                                       <PersonBadge
                                                         personId={group.ownerId}
                                                         people={people}
+                                                        jointOwnerIds={group.jointOwnerIds}
                                                         iconClassName="w-2.5 h-2.5 shrink-0"
                                                         className="text-[10px] font-medium px-1.5 py-0.5 rounded"
                                                         showJointIcon
@@ -3757,6 +3788,7 @@ export function FirePortfolioView({
                                             <PersonBadge
                                               personId={group.ownerId}
                                               people={people}
+                                              jointOwnerIds={group.jointOwnerIds}
                                               iconClassName="w-3 h-3 shrink-0"
                                               className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
                                               showJointIcon

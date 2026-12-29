@@ -2322,10 +2322,6 @@ export default function App() {
                   <FirePeopleAccountsView
                     fireDoc={fireDoc}
                     onUpdateIncomeWorksheet={handleUpdateFireIncomeWorksheet}
-                    onGoToPortfolio={() => {
-                      setFirePortfolioSubTab('assets');
-                      setFireTab('portfolio');
-                    }}
                   />
                 )}
 

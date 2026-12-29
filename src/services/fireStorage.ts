@@ -245,6 +245,19 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
           name: String(a.name).trim(),
           institution: typeof a.institution === 'string' && a.institution.trim() ? a.institution.trim() : 'Other',
           ownerId: typeof a.ownerId === 'string' || a.ownerId === null ? a.ownerId : null,
+          ...(!(typeof a.ownerId === 'string' && a.ownerId) &&
+          Array.isArray(a.jointOwnerIds) &&
+          a.jointOwnerIds.length > 0
+            ? {
+                jointOwnerIds: Array.from(
+                  new Set(
+                    a.jointOwnerIds
+                      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+                      .map((id) => id.trim())
+                  )
+                ),
+              }
+            : {}),
           category:
             a.category === 'investment' ||
             a.category === 'cash' ||
@@ -638,11 +651,32 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               (explicitAccountId ? accountById.get(explicitAccountId) : undefined) ??
               findBestMatchingAccount(rawInst, rawOwnerId, rawType);
 
+            const rawJointOwnerIds =
+              !rawOwnerId && Array.isArray(asset.jointOwnerIds) && asset.jointOwnerIds.length > 0
+                ? Array.from(
+                    new Set(
+                      asset.jointOwnerIds
+                        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+                        .map((id) => id.trim())
+                    )
+                  )
+                : [];
+            const resolvedOwnerId = linkedAccount ? linkedAccount.ownerId ?? null : rawOwnerId;
+            const resolvedJointOwnerIds =
+              resolvedOwnerId === null
+                ? linkedAccount
+                  ? linkedAccount.jointOwnerIds ?? []
+                  : rawJointOwnerIds
+                : [];
+
             return {
               id: typeof asset.id === 'string' && asset.id ? asset.id : generateId('asset'),
               accountId: linkedAccount ? linkedAccount.id : explicitAccountId,
               institution: linkedAccount ? linkedAccount.institution : rawInst,
-              ownerId: linkedAccount ? linkedAccount.ownerId ?? null : rawOwnerId,
+              ownerId: resolvedOwnerId,
+              ...(resolvedJointOwnerIds.length > 0
+                ? { jointOwnerIds: resolvedJointOwnerIds }
+                : {}),
               name:
                 typeof asset.name === 'string' && asset.name.trim()
                   ? asset.name.trim()

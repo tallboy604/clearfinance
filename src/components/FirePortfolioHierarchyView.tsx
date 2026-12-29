@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Building2,
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -51,8 +52,9 @@ import {
   getInstitutionActiveRange,
   getInstitutionKey,
   getOwnerDisplayName,
+  normalizeJointOwnerIds,
 } from '../utils/firePortfolio';
-import { PersonBadge } from './PersonBadge';
+import { PersonBadge, PersonIcon } from './PersonBadge';
 
 function getAccountCategoryLabel(category: FireAccountCategory): string {
   return FIRE_ACCOUNT_CATEGORY_OPTIONS.find((opt) => opt.value === category)?.label ?? category;
@@ -172,6 +174,7 @@ export function FirePortfolioHierarchyView({
   const [acctNumberDraft, setAcctNumberDraft] = useState('');
   const [showAcctNumberDraft, setShowAcctNumberDraft] = useState(false);
   const [acctOwnerIdDraft, setAcctOwnerIdDraft] = useState('');
+  const [acctJointOwnerIdsDraft, setAcctJointOwnerIdsDraft] = useState<string[]>([]);
   const [acctCategoryDraft, setAcctCategoryDraft] = useState<FireAccountCategory>('investment');
   const [acctTaxDraft, setAcctTaxDraft] = useState<FireAccountTaxType>('tfsa');
   const [acctActiveFromDraft, setAcctActiveFromDraft] = useState('');
@@ -297,12 +300,21 @@ export function FirePortfolioHierarchyView({
 
     const assetMatchesFilters = (asset: FirePortfolioAsset): boolean => {
       if (filterOwner === '__JOINT__' && asset.ownerId !== null) return false;
-      if (filterOwner !== '__ALL__' && filterOwner !== '__JOINT__' && asset.ownerId !== filterOwner) {
-        return false;
+      if (filterOwner !== '__ALL__' && filterOwner !== '__JOINT__') {
+        const matchesSingle = asset.ownerId === filterOwner;
+        const matchesJoint =
+          asset.ownerId === null && Boolean(asset.jointOwnerIds?.includes(filterOwner));
+        if (!matchesSingle && !matchesJoint) {
+          return false;
+        }
       }
       if (filterType !== '__ALL__' && asset.type !== filterType) return false;
       if (q) {
-        const ownerName = getOwnerDisplayName(asset.ownerId, people).toLowerCase();
+        const ownerName = getOwnerDisplayName(
+          asset.ownerId,
+          people,
+          asset.ownerId === null ? asset.jointOwnerIds : undefined
+        ).toLowerCase();
         const typeLabel = getPortfolioAssetTypeLabel(asset.type).toLowerCase();
         const classMatch = (asset.allocations ?? []).some((al) => {
           const ac = STANDARD_ASSET_CLASSES.find((c) => c.id === al.assetClassId);
@@ -332,16 +344,21 @@ export function FirePortfolioHierarchyView({
       if (filterOwner === '__JOINT__' && acct.ownerId !== null && acct.ownerId !== undefined) {
         return false;
       }
-      if (
-        filterOwner !== '__ALL__' &&
-        filterOwner !== '__JOINT__' &&
-        (acct.ownerId ?? null) !== filterOwner
-      ) {
-        return false;
+      if (filterOwner !== '__ALL__' && filterOwner !== '__JOINT__') {
+        const matchesSingle = (acct.ownerId ?? null) === filterOwner;
+        const matchesJoint =
+          (acct.ownerId ?? null) === null && Boolean(acct.jointOwnerIds?.includes(filterOwner));
+        if (!matchesSingle && !matchesJoint) {
+          return false;
+        }
       }
       if (filterType !== '__ALL__') return false;
       if (!q) return true;
-      const ownerName = getOwnerDisplayName(acct.ownerId ?? null, people).toLowerCase();
+      const ownerName = getOwnerDisplayName(
+        acct.ownerId ?? null,
+        people,
+        acct.ownerId ? undefined : acct.jointOwnerIds
+      ).toLowerCase();
       const taxLabel = getAccountTaxLabel(acct.taxType).toLowerCase();
       const maskedLast4 = acct.accountNumber ? maskAccountNumber(acct.accountNumber).toLowerCase() : '';
       return (
@@ -611,6 +628,7 @@ export function FirePortfolioHierarchyView({
     setAcctNumberDraft('');
     setShowAcctNumberDraft(false);
     setAcctOwnerIdDraft(primaryPersonId ?? '');
+    setAcctJointOwnerIdsDraft([]);
     setAcctCategoryDraft('investment');
     setAcctTaxDraft('tfsa');
     setAcctActiveFromDraft('');
@@ -629,6 +647,9 @@ export function FirePortfolioHierarchyView({
     setAcctNumberDraft(acct.accountNumber ?? '');
     setShowAcctNumberDraft(false);
     setAcctOwnerIdDraft(acct.ownerId ?? '');
+    setAcctJointOwnerIdsDraft(
+      acct.ownerId ? [] : normalizeJointOwnerIds(acct.jointOwnerIds, people)
+    );
     setAcctCategoryDraft(acct.category);
     setAcctTaxDraft(acct.taxType);
     setAcctActiveFromDraft(acct.activeFrom ?? '');
@@ -679,12 +700,17 @@ export function FirePortfolioHierarchyView({
     const activeFrom = acctActiveFromDraft.trim() || null;
     const activeTo = acctActiveToDraft.trim() || null;
 
+    const resolvedOwnerId = acctOwnerIdDraft || null;
+    const resolvedJointOwnerIds =
+      resolvedOwnerId === null ? normalizeJointOwnerIds(acctJointOwnerIdsDraft, people) : [];
+
     if (accountModalMode === 'add') {
       const created: FireAccount = {
         id: generateId('fa'),
         name: trimmedName,
         institution: resolvedInst,
-        ownerId: acctOwnerIdDraft || null,
+        ownerId: resolvedOwnerId,
+        ...(resolvedJointOwnerIds.length > 0 ? { jointOwnerIds: resolvedJointOwnerIds } : {}),
         category: acctCategoryDraft,
         taxType: acctTaxDraft,
         includeInFirePortfolio: acctCategoryDraft === 'investment' || acctCategoryDraft === 'cash',
@@ -703,7 +729,7 @@ export function FirePortfolioHierarchyView({
             ...a,
             name: trimmedName,
             institution: resolvedInst,
-            ownerId: acctOwnerIdDraft || null,
+            ownerId: resolvedOwnerId,
             category: acctCategoryDraft,
             taxType: acctTaxDraft,
             includeInFirePortfolio:
@@ -712,6 +738,11 @@ export function FirePortfolioHierarchyView({
             activeFrom,
             activeTo,
           };
+          if (resolvedJointOwnerIds.length > 0) {
+            next.jointOwnerIds = resolvedJointOwnerIds;
+          } else {
+            delete next.jointOwnerIds;
+          }
           if (!trimmedAccountNumber) {
             delete next.accountNumber;
           }
@@ -1631,7 +1662,11 @@ export function FirePortfolioHierarchyView({
                       activeNode.accountNodes.map(
                         ({ account, assets, totalAssetCount, totalValue, activeStatus }) => {
                           const isAcctCollapsed = collapsedAccounts.has(account.id);
-                          const ownerName = getOwnerDisplayName(account.ownerId ?? null, people);
+                          const ownerName = getOwnerDisplayName(
+                            account.ownerId ?? null,
+                            people,
+                            account.ownerId ? undefined : account.jointOwnerIds
+                          );
                           const taxLabel = getAccountTaxLabel(account.taxType);
                           const categoryLabel = getAccountCategoryLabel(account.category);
                           const acctSharePct =
@@ -1717,6 +1752,7 @@ export function FirePortfolioHierarchyView({
                                       <PersonBadge
                                         personId={account.ownerId ?? null}
                                         people={people}
+                                        jointOwnerIds={account.ownerId ? undefined : account.jointOwnerIds}
                                         iconClassName="w-3 h-3 shrink-0"
                                         className="text-[10.5px] font-medium px-1.5 py-0.5 rounded"
                                         showJointIcon
@@ -2178,28 +2214,95 @@ export function FirePortfolioHierarchyView({
                 </p>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Owner
-                </label>
-                <select
-                  aria-label="Account owner"
-                  value={acctOwnerIdDraft}
-                  onChange={(e) => setAcctOwnerIdDraft(e.target.value)}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  <option value="">Joint</option>
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name ||
-                        (p.role === 'primary'
-                          ? 'Primary Planner'
-                          : p.role === 'spouse'
-                          ? 'Spouse / Partner'
-                          : 'Child')}
-                    </option>
-                  ))}
-                </select>
+              <div className="space-y-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                    Owner
+                  </label>
+                  <select
+                    aria-label="Account owner"
+                    value={acctOwnerIdDraft}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      setAcctOwnerIdDraft(nextVal);
+                      if (nextVal) {
+                        setAcctJointOwnerIdsDraft([]);
+                      }
+                    }}
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  >
+                    <option value="">Joint</option>
+                    {people.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name ||
+                          (p.role === 'primary'
+                            ? 'Primary Planner'
+                            : p.role === 'spouse'
+                            ? 'Spouse / Partner'
+                            : 'Child')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {acctOwnerIdDraft === '' && people.length > 0 && (
+                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#141A1F] p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                        Specific People (optional)
+                      </span>
+                      {acctJointOwnerIdsDraft.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setAcctJointOwnerIdsDraft([])}
+                          className="text-[10.5px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                        >
+                          Clear
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {people.map((p) => {
+                        const isSelected = acctJointOwnerIdsDraft.includes(p.id);
+                        const label =
+                          p.name.trim() ||
+                          (p.role === 'primary'
+                            ? 'Primary Planner'
+                            : p.role === 'spouse'
+                            ? 'Spouse / Partner'
+                            : 'Child');
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            aria-pressed={isSelected}
+                            onClick={() => {
+                              setAcctJointOwnerIdsDraft((prev) =>
+                                prev.includes(p.id)
+                                  ? prev.filter((id) => id !== p.id)
+                                  : [...prev, p.id]
+                              );
+                            }}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-blue-50 dark:bg-blue-950/45 border-blue-400 dark:border-blue-600 text-slate-900 dark:text-slate-100'
+                                : 'bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                            }`}
+                          >
+                            <PersonIcon person={p} people={people} className="w-3 h-3 shrink-0" />
+                            <span className="truncate max-w-[140px]">{label}</span>
+                            {isSelected && (
+                              <Check className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-slate-400 dark:text-slate-500">
+                      Leave unselected for a general joint account, or pick who shares it.
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-2.5">

@@ -11,6 +11,7 @@ import {
 } from '../utils/fireDefaults';
 import {
   getOwnerDisplayName,
+  getOwnerGroupKey,
   isAssetActiveOnDate,
   PortfolioValuationPoint,
   UNALLOCATED_ASSET_CLASS_ID,
@@ -43,6 +44,7 @@ export type PortfolioOverviewDrilldown =
       accountKey: string;
       accountLabel: string;
       ownerId: string | null;
+      jointOwnerIds?: string[];
       ownerLabel: string;
       assetIds: string[];
       point: PortfolioValuationPoint;
@@ -77,6 +79,7 @@ interface FirePortfolioOverviewPanelProps {
 interface ContributionRow {
   asset: FirePortfolioAsset;
   ownerId: string | null;
+  jointOwnerIds?: string[] | undefined;
   ownerLabel: string;
   accountLabel: string;
   institution: string;
@@ -161,11 +164,18 @@ export function FirePortfolioOverviewPanel({
   const getAssetMeta = (asset: FirePortfolioAsset) => {
     const acct = asset.accountId ? accountById.get(asset.accountId) : undefined;
     const resolvedOwnerId = acct ? acct.ownerId ?? null : asset.ownerId ?? null;
-    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
+    const resolvedJointOwnerIds =
+      resolvedOwnerId === null
+        ? acct
+          ? acct.jointOwnerIds
+          : asset.jointOwnerIds
+        : undefined;
+    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people, resolvedJointOwnerIds);
     const inst = (acct?.institution ?? asset.institution).trim() || 'Unspecified';
     const acctName = acct?.name ?? getPortfolioAssetTypeLabel(asset.type);
     return {
       ownerId: resolvedOwnerId,
+      jointOwnerIds: resolvedJointOwnerIds,
       ownerLabel,
       accountLabel: `${inst} · ${acctName}`,
       institution: inst,
@@ -205,6 +215,7 @@ export function FirePortfolioOverviewPanel({
           <PersonBadge
             personId={row.ownerId}
             people={people}
+            jointOwnerIds={row.jointOwnerIds}
             iconClassName="w-2.5 h-2.5 shrink-0"
             className="text-[10px] font-medium px-1.5 py-0.5 rounded"
             showJointIcon
@@ -532,6 +543,7 @@ export function FirePortfolioOverviewPanel({
             <PersonBadge
               personId={meta.ownerId}
               people={people}
+              jointOwnerIds={meta.jointOwnerIds}
               iconClassName="w-3 h-3 shrink-0"
               className="text-xs font-medium px-2 py-0.5 rounded-md"
               showJointIcon
@@ -641,6 +653,7 @@ export function FirePortfolioOverviewPanel({
           <PersonBadge
             personId={drilldown.ownerId}
             people={people}
+            jointOwnerIds={drilldown.jointOwnerIds}
             iconClassName="w-3 h-3 shrink-0"
             className="text-xs font-medium px-2 py-0.5 rounded-md"
             showJointIcon
@@ -693,7 +706,7 @@ export function FirePortfolioOverviewPanel({
     subtitle = `${subtitleMap[kind]} · As of ${point ? point.date : asOfDate}`;
 
     const rows: ContributionRow[] = assets
-      .map((asset) => {
+      .map((asset): ContributionRow | null => {
         const meta = getAssetMeta(asset);
         const assetTotal = getAssetValue(asset, point);
         if (assetTotal <= 0.5) return null;
@@ -716,7 +729,7 @@ export function FirePortfolioOverviewPanel({
             match = sharePct > 0.05;
           }
         } else if (kind === 'owner') {
-          const ownerKey = meta.ownerId ?? '__joint__';
+          const ownerKey = getOwnerGroupKey(meta.ownerId, meta.jointOwnerIds, people);
           match = ownerKey === key;
         }
 

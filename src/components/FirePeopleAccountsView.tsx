@@ -4,7 +4,6 @@ import {
   Plus,
   Trash2,
   UserPlus,
-  Wallet,
   X,
 } from 'lucide-react';
 import {
@@ -43,13 +42,11 @@ interface FirePeopleAccountsViewProps {
     updater: (prev: FireIncomeWorksheet) => FireIncomeWorksheet,
     label?: string
   ) => void;
-  onGoToPortfolio: () => void;
 }
 
 export function FirePeopleAccountsView({
   fireDoc,
   onUpdateIncomeWorksheet,
-  onGoToPortfolio,
 }: FirePeopleAccountsViewProps) {
   const { assumptions, portfolio } = fireDoc;
   const currentYear = new Date().getFullYear();
@@ -70,6 +67,42 @@ export function FirePeopleAccountsView({
     () => worksheet.people.filter((p) => p.role === 'child'),
     [worksheet.people]
   );
+  const countPersonAssets = (personId: string) => {
+    const accountById = new Map(fireDoc.accounts.map((a) => [a.id, a]));
+    return portfolio.assets.filter((a) => {
+      const linked = a.accountId ? accountById.get(a.accountId) : undefined;
+      const ownerId = linked ? linked.ownerId ?? null : a.ownerId ?? null;
+      if (ownerId === personId) return true;
+      const jointIds = ownerId === null ? (linked ? linked.jointOwnerIds : a.jointOwnerIds) : undefined;
+      return Boolean(jointIds?.includes(personId));
+    }).length;
+  };
+  const alignedPensions = useMemo(() => ensureAdultPensions(worksheet), [worksheet]);
+
+  const countPersonIncomeStreams = (person: FirePerson): number => {
+    let count = 0;
+    const isAdult = person.role === 'primary' || person.role === 'spouse';
+
+    for (const item of worksheet.employmentItems) {
+      if (item.personId === person.id && item.annualAmount > 0) count += 1;
+    }
+
+    if (isAdult) {
+      const plan = alignedPensions.find((p) => p.personId === person.id);
+      if (plan && plan.cppAnnualAmount > 0) count += 1;
+      if (plan && plan.oasAnnualAmount > 0) count += 1;
+    }
+
+    for (const cp of worksheet.customPensions ?? []) {
+      if (cp.personId === person.id && cp.annualAmount > 0) count += 1;
+    }
+
+    for (const wf of worksheet.windfallItems ?? []) {
+      if (wf.personId === person.id && wf.amount > 0) count += 1;
+    }
+
+    return count;
+  };
 
   // People Add / Edit Modal State
   const [personModalMode, setPersonModalMode] = useState<'add' | 'edit' | null>(null);
@@ -222,60 +255,41 @@ export function FirePeopleAccountsView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onGoToPortfolio}
-          className="min-h-[34px] px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+        <div
+          role="group"
+          aria-label="People actions"
+          className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
         >
-          <Wallet className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-          View Portfolio
-        </button>
+          <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
+            Actions
+          </span>
+          <span
+            aria-hidden="true"
+            className="hidden md:block w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"
+          />
+          {!summary.spousePerson && (
+            <button
+              type="button"
+              onClick={() => openAddPersonModal('spouse')}
+              className="min-h-[28px] px-2.5 py-1 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+              Add Spouse
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => openAddPersonModal('child')}
+            className="min-h-[28px] px-2.5 py-1 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 shrink-0" />
+            Add Child
+          </button>
+        </div>
       </div>
 
       {/* PEOPLE */}
       <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-              <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-                Household Members
-              </h2>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Click any member to edit name or birth year
-              </span>
-            </div>
-
-            <div
-              role="group"
-              aria-label="People actions"
-              className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
-            >
-              <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
-                Actions
-              </span>
-              <span
-                aria-hidden="true"
-                className="hidden md:block w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5"
-              />
-              {!summary.spousePerson && (
-                <button
-                  type="button"
-                  onClick={() => openAddPersonModal('spouse')}
-                  className="min-h-[28px] px-2.5 py-1 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <UserPlus className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
-                  Add Spouse
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => openAddPersonModal('child')}
-                className="min-h-[28px] px-2.5 py-1 rounded-md text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5 shrink-0" />
-                Add Child
-              </button>
-            </div>
-          </div>
 
           {/* Adults Card */}
           <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
@@ -293,12 +307,13 @@ export function FirePeopleAccountsView({
                 const age = calculateAgeFromBirthYear(person.birthYear, currentYear);
                 const isPrimary = person.role === 'primary';
                 const displayName = person.name.trim() || getPersonRoleLabel(person.role);
-                const assetCount = portfolio.assets.filter((a) => a.ownerId === person.id).length;
+                const assetCount = countPersonAssets(person.id);
                 const needsCustomization =
                   isPrimary &&
                   worksheet.people.length === 1 &&
                   person.name.trim() === 'Primary Planner' &&
                   person.birthYear === currentYear - DEFAULT_FIRE_ASSUMPTIONS.currentAge;
+                const incomeStreamCount = countPersonIncomeStreams(person);
 
                 return (
                   <div
@@ -333,6 +348,10 @@ export function FirePeopleAccountsView({
                         <span aria-hidden="true">·</span>
                         <span>
                           {assetCount} portfolio asset{assetCount === 1 ? '' : 's'}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>
+                          {incomeStreamCount} income stream{incomeStreamCount === 1 ? '' : 's'}
                         </span>
                       </div>
                     </div>
@@ -412,7 +431,8 @@ export function FirePeopleAccountsView({
                 {children.map((child, idx) => {
                   const age = calculateAgeFromBirthYear(child.birthYear, currentYear);
                   const displayName = child.name.trim() || `Child ${idx + 1}`;
-                  const assetCount = portfolio.assets.filter((a) => a.ownerId === child.id).length;
+                  const assetCount = countPersonAssets(child.id);
+                  const incomeStreamCount = countPersonIncomeStreams(child);
 
                   return (
                     <div
@@ -444,6 +464,10 @@ export function FirePeopleAccountsView({
                           <span aria-hidden="true">·</span>
                           <span>
                             {assetCount} portfolio asset{assetCount === 1 ? '' : 's'}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {incomeStreamCount} income stream{incomeStreamCount === 1 ? '' : 's'}
                           </span>
                         </div>
                       </div>

@@ -23,6 +23,8 @@ export interface FireAccount {
   name: string;
   institution: string;
   ownerId?: string | null;
+  /** Optional specific household member IDs when this is a joint account (ownerId is null) */
+  jointOwnerIds?: string[];
   category: FireAccountCategory;
   taxType: FireAccountTaxType;
   includeInFirePortfolio: boolean;
@@ -75,10 +77,12 @@ export interface FireGeographyAllocation {
 
 export interface FirePortfolioAsset {
   id: string;
-  /** Linked FireAccount id; institution, ownerId, and type are derived from this account */
+  /** Linked FireAccount id; institution, ownerId, jointOwnerIds, and type are derived from this account */
   accountId?: string | null;
   institution: string;
   ownerId: string | null;
+  /** Derived from linked account when ownerId is null */
+  jointOwnerIds?: string[];
   name: string;
   type: FirePortfolioAssetType;
   value: number;

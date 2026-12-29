@@ -268,14 +268,52 @@ export function formatShortActiveStatusLabel(
   return formatActiveDateRange(from, to);
 }
 
-export function getOwnerDisplayName(ownerId: string | null, people: FirePerson[]): string {
-  if (!ownerId) return 'Joint';
-  const person = people.find((p) => p.id === ownerId);
-  if (!person) return 'Joint';
+export function normalizeJointOwnerIds(
+  jointOwnerIds: ReadonlyArray<string> | undefined | null,
+  people: ReadonlyArray<FirePerson>
+): string[] {
+  if (!jointOwnerIds || jointOwnerIds.length === 0) return [];
+  const validSet = new Set(jointOwnerIds);
+  return people.filter((p) => validSet.has(p.id)).map((p) => p.id);
+}
+
+export function getOwnerGroupKey(
+  ownerId: string | null,
+  jointOwnerIds?: ReadonlyArray<string>,
+  people: ReadonlyArray<FirePerson> = []
+): string {
+  if (ownerId) return ownerId;
+  const resolved = people.length > 0 ? normalizeJointOwnerIds(jointOwnerIds, people) : [];
+  return resolved.length > 0 ? `__joint__:${resolved.join(',')}` : '__joint__';
+}
+
+function getPersonShortName(person: FirePerson): string {
   if (person.name.trim()) return person.name.trim();
   if (person.role === 'primary') return 'Primary Planner';
   if (person.role === 'spouse') return 'Spouse / Partner';
   return 'Child';
+}
+
+export function getOwnerDisplayName(
+  ownerId: string | null,
+  people: FirePerson[],
+  jointOwnerIds?: ReadonlyArray<string>
+): string {
+  if (ownerId) {
+    const person = people.find((p) => p.id === ownerId);
+    if (person) return getPersonShortName(person);
+  }
+  const resolvedJoint = normalizeJointOwnerIds(jointOwnerIds, people);
+  if (resolvedJoint.length > 0) {
+    const names = resolvedJoint
+      .map((id) => people.find((p) => p.id === id))
+      .filter((p): p is FirePerson => Boolean(p))
+      .map(getPersonShortName);
+    if (names.length === 1) return `Joint (${names[0]})`;
+    if (names.length === 2) return `Joint (${names[0]} & ${names[1]})`;
+    return `Joint (${names.slice(0, -1).join(', ')} & ${names[names.length - 1]})`;
+  }
+  return 'Joint';
 }
 
 export function sortValuationsAsc(
@@ -434,12 +472,23 @@ export function syncAssetsWithAccounts(
     if (!acct) {
       return { ...asset, accountId: null };
     }
-    return {
+    const nextOwnerId = acct.ownerId ?? null;
+    const nextJointOwnerIds =
+      nextOwnerId === null && acct.jointOwnerIds && acct.jointOwnerIds.length > 0
+        ? acct.jointOwnerIds
+        : undefined;
+    const next: FirePortfolioAsset = {
       ...asset,
       institution: acct.institution,
-      ownerId: acct.ownerId ?? null,
+      ownerId: nextOwnerId,
       type: mapAccountToPortfolioAssetType(acct),
     };
+    if (nextJointOwnerIds) {
+      next.jointOwnerIds = nextJointOwnerIds;
+    } else {
+      delete next.jointOwnerIds;
+    }
+    return next;
   });
 }
 
@@ -808,10 +857,8 @@ export function summarizePortfolio(
   const asOfDate = portfolio?.asOfDate ?? new Date().toISOString().slice(0, 10);
 
   const accountById = new Map<string, FireAccount>();
-  const accountOwnerById = new Map<string, string | null>();
   for (const acct of accounts) {
     accountById.set(acct.id, acct);
-    accountOwnerById.set(acct.id, acct.ownerId ?? null);
   }
   const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
 
@@ -841,12 +888,16 @@ export function summarizePortfolio(
     const prevType = typeMap.get(asset.type) ?? { total: 0, count: 0 };
     typeMap.set(asset.type, { total: prevType.total + val, count: prevType.count + 1 });
 
-    const resolvedOwnerId =
-      asset.accountId && accountOwnerById.has(asset.accountId)
-        ? accountOwnerById.get(asset.accountId) ?? null
-        : asset.ownerId ?? null;
-    const ownerKey = resolvedOwnerId ?? '__joint__';
-    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people);
+    const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
+    const resolvedOwnerId = linkedAcct ? linkedAcct.ownerId ?? null : asset.ownerId ?? null;
+    const resolvedJointOwnerIds =
+      resolvedOwnerId === null
+        ? linkedAcct
+          ? linkedAcct.jointOwnerIds
+          : asset.jointOwnerIds
+        : undefined;
+    const ownerKey = getOwnerGroupKey(resolvedOwnerId, resolvedJointOwnerIds, people);
+    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people, resolvedJointOwnerIds);
     const prevOwner = ownerMap.get(ownerKey) ?? { label: ownerLabel, total: 0, count: 0 };
     ownerMap.set(ownerKey, {
       label: ownerLabel,
