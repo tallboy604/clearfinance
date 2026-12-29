@@ -83,7 +83,7 @@ const PROJECTION_TABS: ReadonlyArray<SubpageTabItem<FireProjectionSubTab>> = [
   { id: 'overview', label: 'Overview', icon: TrendingUp },
   { id: 'basic', label: 'Basic', icon: Table2 },
   { id: 'montecarlo', label: 'Monte Carlo', icon: ChartScatter },
-  { id: 'backtesting', label: 'Back Testing', shortLabel: 'Backtest', icon: History },
+  { id: 'backtesting', label: 'Back Test', shortLabel: 'Back Test', icon: History },
 ];
 
 interface FireProjectionViewProps {
@@ -609,6 +609,14 @@ export function FireProjectionView({
         );
 
   const hasCelebratedRef = useRef(false);
+  const parametersSectionRef = useRef<HTMLDivElement>(null);
+
+  const openProjectionParameters = () => {
+    setIsControlsExpanded(true);
+    requestAnimationFrame(() => {
+      parametersSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
   const [showCelebration, setShowCelebration] = useState(false);
   const [celebrationKey, setCelebrationKey] = useState(0);
 
@@ -1392,7 +1400,10 @@ export function FireProjectionView({
           </button>
         </div>
       ) : (
-        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2 sm:space-y-3.5 shadow-sm transition-all">
+        <div
+          ref={parametersSectionRef}
+          className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2 sm:space-y-3.5 shadow-sm transition-all"
+        >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 sm:pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -1403,7 +1414,7 @@ export function FireProjectionView({
                   Projection Parameters
                 </h3>
                 <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                  Shared assumptions across Overview, Basic, Monte Carlo, and Back Testing
+                  Shared assumptions across Overview, Basic, Monte Carlo, and Back Test
                 </p>
               </div>
             </div>
@@ -2863,13 +2874,13 @@ export function FireProjectionView({
                   <div className="flex items-center justify-between gap-1.5 sm:gap-2">
                     <div className="inline-flex items-center gap-0.5 sm:gap-1 min-w-0">
                       <span className="text-[11.5px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                        Back Testing
+                        Back Test
                       </span>
                       <button
                         type="button"
                         onClick={() => setActiveModelInfo('backtesting')}
-                        aria-label="About the Back Testing model"
-                        title="About the Back Testing model"
+                        aria-label="About the Back Test model"
+                        title="About the Back Test model"
                         className="p-0.5 rounded-md text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                       >
                         <Info className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -2985,8 +2996,8 @@ export function FireProjectionView({
                     onClick={() => handleSelectSubTab('backtesting')}
                     className="pt-0.5 sm:pt-1 w-full inline-flex items-center justify-between text-[11px] sm:text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap"
                   >
-                    <span className="sm:hidden">Back Testing</span>
-                    <span className="hidden sm:inline">Explore Back Testing</span>
+                    <span className="sm:hidden">Back Test</span>
+                    <span className="hidden sm:inline">Explore Back Test</span>
                     <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                   </button>
                 </div>
@@ -4241,6 +4252,7 @@ export function FireProjectionView({
           precomputedMonteCarlo={monteCarlo}
           precomputedHistorical={historical}
           onUpdateModelingSettings={onUpdateModelingSettings}
+          onOpenProjectionParameters={openProjectionParameters}
           onGoToPortfolio={() => onGoToPortfolio('assets')}
           onGoToIncome={onGoToIncome ? () => onGoToIncome('employment') : undefined}
           onGoToExpenses={onGoToExpenses}
@@ -4260,6 +4272,7 @@ export function FireProjectionView({
           precomputedMonteCarlo={monteCarlo}
           precomputedHistorical={historical}
           onUpdateModelingSettings={onUpdateModelingSettings}
+          onOpenProjectionParameters={openProjectionParameters}
           onGoToPortfolio={() => onGoToPortfolio('assets')}
           onGoToIncome={onGoToIncome ? () => onGoToIncome('employment') : undefined}
           onGoToExpenses={onGoToExpenses}

@@ -1,4 +1,4 @@
-import { HelpCircle, Info, X } from 'lucide-react';
+import { Info, X } from 'lucide-react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import { FireAssumptions } from '../types/fire';
 import {
@@ -35,9 +35,7 @@ export type ModelingInfoTopic =
 
 interface FireModelingInfoModalsProps {
   mode: 'montecarlo' | 'backtesting';
-  showMethodModal: boolean;
   activeInfoTopic: ModelingInfoTopic | null;
-  onCloseMethodModal: () => void;
   onCloseInfoTopic: () => void;
   monteCarlo: MonteCarloSummary;
   historical: HistoricalBacktestSummary;
@@ -52,9 +50,7 @@ interface FireModelingInfoModalsProps {
 
 export function FireModelingInfoModals({
   mode,
-  showMethodModal,
   activeInfoTopic,
-  onCloseMethodModal,
   onCloseInfoTopic,
   monteCarlo,
   historical,
@@ -66,8 +62,7 @@ export function FireModelingInfoModals({
   retirementMilestoneRow,
   horizonMilestoneRow,
 }: FireModelingInfoModalsProps) {
-  useEscapeKey(showMethodModal || activeInfoTopic !== null, () => {
-    onCloseMethodModal();
+  useEscapeKey(activeInfoTopic !== null, () => {
     onCloseInfoTopic();
   });
 
@@ -297,158 +292,6 @@ export function FireModelingInfoModals({
   return (
     <>
       {/* Comprehensive Methodology Info Popout */}
-      {showMethodModal && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modeling-method-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onCloseMethodModal();
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-2xl`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>
-                  <HelpCircle className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id="modeling-method-modal-title" className={MODAL_TITLE}>
-                    {mode === 'montecarlo'
-                      ? 'How Monte Carlo Simulation Works'
-                      : 'How Historical Back Testing Works'}
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>
-                    {mode === 'montecarlo'
-                      ? 'Stochastic return sampling, cashflow replay, and percentile band interpretation'
-                      : 'Rolling 1928–2024 market cohorts, sequence-of-returns stress testing, and wrapping'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseMethodModal}
-                aria-label="Close methodology explanation"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className={`${MODAL_BODY} space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}>
-              {mode === 'montecarlo' ? (
-                <>
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      1. Randomized Annual Return &amp; Inflation Trials
-                    </h4>
-                    <p>
-                      Instead of applying a single smooth return every year, the simulator runs{' '}
-                      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                        {monteCarlo.trialCount.toLocaleString()}
-                      </span>{' '}
-                      independent lifetimes from your current age through Horizon Age{' '}
-                      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                        {monteCarlo.horizonAge}
-                      </span>
-                      . Each year draws correlated log-normal returns for Equities, Fixed Income/Bonds, and Cash plus stochastic CPI inflation around your configured regime.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      2. Portfolio Asset Mix &amp; Correlations
-                    </h4>
-                    <p>
-                      Your portfolio&apos;s Equities, Bonds, and Cash weights ({effectiveWeights.equityPct.toFixed(0)}% /{' '}
-                      {effectiveWeights.bondPct.toFixed(0)}% / {effectiveWeights.cashPct.toFixed(0)}%) set the blended expected return and volatility. Asset shocks preserve cross-asset behavior: equities carry the largest volatility, bonds cushion downturns with partial correlation, and inflation shocks lightly pressure real bond yields.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      3. Year-by-Year Cashflow &amp; Sequence Risk
-                    </h4>
-                    <p>
-                      Every trial applies your actual employment streams, CPP/OAS or pensions, life events, expenses, retirement tax assumptions, and custom year overrides. When negative returns strike just before or right after retirement, withdrawals lock in losses — creating sequence-of-returns risk even if long-term average returns look healthy.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      4. Reading Percentiles &amp; Success Rate
-                    </h4>
-                    <p>
-                      Success Rate is the share of simulated lifetimes that stay above zero all the way to Age{' '}
-                      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                        {monteCarlo.horizonAge}
-                      </span>
-                      . P10 represents the 10th percentile (90% of scenarios finished higher), P50 is the median path, and P90 represents strong favorable markets. Fixed-nominal pensions are discounted by each trial&apos;s cumulative CPI inflation.
-                    </p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      1. Rolling Historical Market Cohorts (1928–2024)
-                    </h4>
-                    <p>
-                      Every starting year in our 97-year historical dataset launches a complete{' '}
-                      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                        {historical.horizonYears}-year
-                      </span>{' '}
-                      cohort ({historical.totalCohorts} cohorts total). Each cohort applies actual year-by-year S&amp;P 500 equity total returns, US Treasury bond returns, 3-month T-bill cash yields, and CPI-U inflation in exact chronological order weighted by your Equities / Bonds / Cash split ({effectiveWeights.equityPct.toFixed(0)}% / {effectiveWeights.bondPct.toFixed(0)}% / {effectiveWeights.cashPct.toFixed(0)}%).
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      2. Inflation-Aware Cashflow Replay
-                    </h4>
-                    <p>
-                      Living expenses and inflation-indexed pensions adjust alongside each historical year&apos;s CPI-U inflation, while fixed-nominal pensions lose purchasing power during high-inflation decades such as the 1970s. Because real market cycles show autocorrelation and fat tails, backtesting captures multi-year recessions and inflation spikes more realistically than independent coin flips.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      3. Historical Stress Scenarios
-                    </h4>
-                    <p>
-                      Click any cohort row in the table (such as 1929 Great Depression, 1966 Stagflation, 1973 Oil Shock, 2000 Dot-Com Bust, or 2008 Global Financial Crisis) to trace its exact trajectory against the P10–P90 envelope.
-                    </p>
-                  </div>
-
-                  <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-1.5">
-                    <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                      4. Rolling Wrap Mode (2024 → 1928)
-                    </h4>
-                    <p>
-                      For horizons longer than the remaining years after a recent start year (for example starting in 2000 with a 50-year horizon), enabling wrapping seamlessly continues from 2024 into 1928 so recent start dates still receive full-length tests. Turn wrapping off in Assumptions to inspect only uninterrupted historical periods.
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-
-            <div className={MODAL_FOOTER}>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Horizon Age {mode === 'montecarlo' ? monteCarlo.horizonAge : historical.horizonAge} · Today&apos;s Dollars basis controls inflation display
-              </span>
-              <button
-                type="button"
-                onClick={onCloseMethodModal}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Contextual Chart & Percentile Info Popover */}
       {infoContent && (
         <div

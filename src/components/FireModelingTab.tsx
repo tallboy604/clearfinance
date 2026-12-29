@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Flame,
-  HelpCircle,
   Info,
+  Pencil,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
@@ -54,6 +56,7 @@ interface FireModelingTabProps {
     updater: (prev: FireModelingSettings) => FireModelingSettings,
     label?: string
   ) => void;
+  onOpenProjectionParameters?: () => void;
   onGoToPortfolio: () => void;
   onGoToIncome?: () => void;
   onGoToExpenses?: () => void;
@@ -74,6 +77,7 @@ export function FireModelingTab({
   precomputedMonteCarlo,
   precomputedHistorical,
   onUpdateModelingSettings,
+  onOpenProjectionParameters,
   onGoToPortfolio,
   onGoToIncome,
   onGoToExpenses,
@@ -93,8 +97,43 @@ export function FireModelingTab({
 
   const [showSamplePaths, setShowSamplePaths] = useState(true);
   const [showControls, setShowControls] = useState(true);
-  const [showMethodModal, setShowMethodModal] = useState(false);
+  const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [activeInfoTopic, setActiveInfoTopic] = useState<ModelingInfoTopic | null>(null);
+  const controlsSectionRef = useRef<HTMLDivElement>(null);
+  const wrapToggleRef = useRef<HTMLLabelElement>(null);
+
+  const scrollToControls = () => {
+    setShowControls(true);
+    requestAnimationFrame(() => {
+      controlsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const scrollToWrapToggle = () => {
+    wrapToggleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+
+  const renderParamChip = (
+    value: string,
+    title: string,
+    onClick?: () => void
+  ) =>
+    onClick ? (
+      <button
+        type="button"
+        onClick={onClick}
+        title={title}
+        aria-label={title}
+        className="inline-flex items-center gap-1 px-1.5 py-0 mx-0.5 rounded-md bg-blue-50/90 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 font-mono tabular-nums font-medium text-[11px] leading-snug align-baseline transition-colors cursor-pointer"
+      >
+        <span>{value}</span>
+        <Pencil className="w-2.5 h-2.5 opacity-75 shrink-0" />
+      </button>
+    ) : (
+      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+        {value}
+      </span>
+    );
   const [mcHoveredIdx, setMcHoveredIdx] = useState<number | null>(null);
   const [histHoveredIdx, setHistHoveredIdx] = useState<number | null>(null);
   const [curveHover, setCurveHover] = useState<{ key: NormalCurveKey; ratio: number } | null>(null);
@@ -579,27 +618,213 @@ export function FireModelingTab({
 
   return (
     <div className="space-y-4">
-      {/* Tab Intro Description + Detailed Methodology Trigger */}
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl">
+      {/* Tab Intro Description with Highlighted Settings & Expandable Methodology */}
+      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl px-4 py-3 space-y-3">
+        <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           {mode === 'montecarlo' ? (
             <>
-              Monte Carlo runs {monteCarlo.trialCount.toLocaleString()} randomized market &amp; inflation sequences around your asset mix to capture sequence-of-returns risk rather than assuming a flat return every year. Use the percentile cone to judge both your likelihood of staying funded through age {monteCarlo.horizonAge} and the likely range of outcomes in tough vs. favorable markets.
+              Monte Carlo runs
+              {renderParamChip(
+                monteCarlo.trialCount.toLocaleString(),
+                'Edit number of trials in Market Conditions & Trials',
+                scrollToControls
+              )}
+              randomized market &amp; inflation sequences around your asset mix (
+              {renderParamChip(
+                `${effectiveWeights.equityPct.toFixed(0)}% / ${effectiveWeights.bondPct.toFixed(0)}% / ${effectiveWeights.cashPct.toFixed(0)}%`,
+                'Edit Asset Mix in Projection Parameters',
+                onOpenProjectionParameters
+              )}
+              ) to capture sequence-of-returns risk rather than assuming a flat return every year. Use the percentile cone to judge both your likelihood of staying funded through age
+              {renderParamChip(
+                `${monteCarlo.horizonAge}`,
+                'Edit Horizon Age in Projection Parameters',
+                onOpenProjectionParameters
+              )}
+              and the likely range of outcomes in tough vs. favorable markets.{' '}
             </>
           ) : (
             <>
-              Back Testing replays your exact income, spending, and tax schedule sequentially through every rolling historical market era since 1928. Unlike synthetic simulations, it stress-tests your plan against real-world crashes, stagflation, and multi-decade recoveries using your asset weights.
+              Back Test replays your exact income, spending, and tax schedule sequentially through every rolling historical market era since 1928 ({historical.totalCohorts} cohorts over
+              {renderParamChip(
+                `${historical.horizonYears} yrs`,
+                'Edit Horizon Age in Projection Parameters',
+                onOpenProjectionParameters
+              )}
+              , cycle wrap
+              {renderParamChip(
+                settings.wrapHistoricalPeriods ? 'On' : 'Off',
+                'Toggle rolling wrap mode (2024 → 1928)',
+                scrollToWrapToggle
+              )}
+              ). Unlike synthetic simulations, it stress-tests your plan against real-world crashes, stagflation, and multi-decade recoveries using your asset weights (
+              {renderParamChip(
+                `${effectiveWeights.equityPct.toFixed(0)}% / ${effectiveWeights.bondPct.toFixed(0)}% / ${effectiveWeights.cashPct.toFixed(0)}%`,
+                'Edit Asset Mix in Projection Parameters',
+                onOpenProjectionParameters
+              )}
+              ).{' '}
             </>
           )}
+          <button
+            type="button"
+            onClick={() => setIsDescriptionExpanded((prev) => !prev)}
+            aria-expanded={isDescriptionExpanded}
+            className="inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
+          >
+            <span>{isDescriptionExpanded ? 'less' : 'more'}</span>
+            {isDescriptionExpanded ? (
+              <ChevronUp className="w-3 h-3" />
+            ) : (
+              <ChevronDown className="w-3 h-3" />
+            )}
+          </button>
         </p>
-        <button
-          type="button"
-          onClick={() => setShowMethodModal(true)}
-          className="min-h-[32px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-[#1B2329] hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
-        >
-          <HelpCircle className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-          How {mode === 'montecarlo' ? 'Monte Carlo' : 'Back Testing'} works
-        </button>
+
+        {isDescriptionExpanded && (
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {mode === 'montecarlo' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    1. Randomized Annual Return &amp; Inflation Trials
+                  </h4>
+                  <p>
+                    Instead of applying a single smooth return every year, the simulator runs
+                    {renderParamChip(
+                      monteCarlo.trialCount.toLocaleString(),
+                      'Edit number of trials',
+                      scrollToControls
+                    )}
+                    independent lifetimes through Horizon Age
+                    {renderParamChip(
+                      `${monteCarlo.horizonAge}`,
+                      'Edit Horizon Age in Projection Parameters',
+                      onOpenProjectionParameters
+                    )}
+                    . Each year draws correlated log-normal returns for Equities, Bonds, and Cash plus stochastic CPI inflation (σ
+                    {renderParamChip(
+                      `${settings.inflationStdDevPct.toFixed(1)}%`,
+                      'Edit inflation volatility',
+                      scrollToControls
+                    )}
+                    ) around your configured regime.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    2. Portfolio Asset Mix &amp; Correlations
+                  </h4>
+                  <p>
+                    Your Equities, Bonds, and Cash weights (
+                    {renderParamChip(
+                      `${effectiveWeights.equityPct.toFixed(0)}% / ${effectiveWeights.bondPct.toFixed(0)}% / ${effectiveWeights.cashPct.toFixed(0)}%`,
+                      'Edit Asset Mix in Projection Parameters',
+                      onOpenProjectionParameters
+                    )}
+                    ) set the blended expected return (
+                    {renderParamChip(
+                      `${monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom`,
+                      'Edit return assumptions in Market Conditions & Trials',
+                      scrollToControls
+                    )}
+                    ) and volatility (σ
+                    {renderParamChip(
+                      `${monteCarlo.estimatedPortfolioVolPct.toFixed(1)}%`,
+                      'Edit volatility assumptions in Market Conditions & Trials',
+                      scrollToControls
+                    )}
+                    ). Equities carry the largest swings, bonds cushion downturns with partial correlation, and inflation shocks pressure real bond yields.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    3. Year-by-Year Cashflow &amp; Sequence Risk
+                  </h4>
+                  <p>
+                    Every trial applies your actual employment streams, CPP/OAS or pensions, life events, expenses, retirement tax assumptions, and custom year overrides. When negative returns strike just before or right after retirement, withdrawals lock in losses — creating sequence-of-returns risk even if long-term average returns look healthy.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    4. Reading Percentiles &amp; Success Rate
+                  </h4>
+                  <p>
+                    Success Rate is the share of simulated lifetimes that stay above zero all the way to Age
+                    {renderParamChip(
+                      `${monteCarlo.horizonAge}`,
+                      'Edit Horizon Age in Projection Parameters',
+                      onOpenProjectionParameters
+                    )}
+                    . P10 represents the 10th percentile (90% of scenarios finished higher), P50 is the median path, and P90 represents strong favorable markets. Fixed-nominal pensions are discounted by each trial&apos;s cumulative CPI inflation.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    1. Rolling Historical Market Cohorts (1928–2024)
+                  </h4>
+                  <p>
+                    Every starting year in our 97-year historical dataset launches a complete
+                    {renderParamChip(
+                      `${historical.horizonYears}-year`,
+                      'Edit Horizon Age in Projection Parameters',
+                      onOpenProjectionParameters
+                    )}
+                    cohort ({historical.totalCohorts} cohorts total). Each cohort applies actual year-by-year S&amp;P 500 equity total returns, US Treasury bond returns, 3-month T-bill cash yields, and CPI-U inflation in exact chronological order weighted by your Equities / Bonds / Cash split (
+                    {renderParamChip(
+                      `${effectiveWeights.equityPct.toFixed(0)}% / ${effectiveWeights.bondPct.toFixed(0)}% / ${effectiveWeights.cashPct.toFixed(0)}%`,
+                      'Edit Asset Mix in Projection Parameters',
+                      onOpenProjectionParameters
+                    )}
+                    ).
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    2. Inflation-Aware Cashflow Replay
+                  </h4>
+                  <p>
+                    Living expenses and inflation-indexed pensions adjust alongside each historical year&apos;s CPI-U inflation, while fixed-nominal pensions lose purchasing power during high-inflation decades such as the 1970s. Because real market cycles show autocorrelation and fat tails, back testing captures multi-year recessions and inflation spikes more realistically than independent coin flips.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    3. Historical Stress Scenarios
+                  </h4>
+                  <p>
+                    Click any cohort row in the table (such as 1929 Great Depression, 1966 Stagflation, 1973 Oil Shock, 2000 Dot-Com Bust, or 2008 Global Financial Crisis) to trace its exact trajectory against the P10–P90 envelope.
+                  </p>
+                </div>
+
+                <div className="bg-slate-50/70 dark:bg-[#11161A]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1">
+                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
+                    4. Rolling Wrap Mode (2024 → 1928)
+                  </h4>
+                  <p>
+                    For horizons longer than the remaining years after a recent start year (for example starting in 2000 with a 50-year horizon), enabling wrapping (currently
+                    {renderParamChip(
+                      settings.wrapHistoricalPeriods ? 'On' : 'Off',
+                      'Toggle rolling wrap mode',
+                      scrollToWrapToggle
+                    )}
+                    ) seamlessly continues from 2024 into 1928 so recent start dates still receive full-length tests. Turn wrapping off to inspect only uninterrupted historical periods.
+                  </p>
+                </div>
+              </div>
+            )}
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Horizon Age {mode === 'montecarlo' ? monteCarlo.horizonAge : historical.horizonAge} · Today&apos;s Dollars basis controls inflation display
+            </p>
+          </div>
+        )}
       </div>
 
       {isEmptyPlan && (
@@ -1059,7 +1284,10 @@ export function FireModelingTab({
 
       {/* Market Conditions & Trial Controls (Monte Carlo only; Asset Mix lives in Projection Parameters) */}
       {mode === 'montecarlo' && (
-        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+        <div
+          ref={controlsSectionRef}
+          className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
+        >
           <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 border-b border-slate-200 dark:border-slate-800">
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
@@ -2197,7 +2425,10 @@ export function FireModelingTab({
                 </p>
               </div>
 
-              <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <label
+                ref={wrapToggleRef}
+                className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 cursor-pointer"
+              >
                 <input
                   type="checkbox"
                   checked={settings.wrapHistoricalPeriods}
@@ -3144,9 +3375,7 @@ export function FireModelingTab({
 
       <FireModelingInfoModals
         mode={mode}
-        showMethodModal={showMethodModal}
         activeInfoTopic={activeInfoTopic}
-        onCloseMethodModal={() => setShowMethodModal(false)}
         onCloseInfoTopic={() => setActiveInfoTopic(null)}
         monteCarlo={monteCarlo}
         historical={historical}
