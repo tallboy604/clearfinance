@@ -5,7 +5,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { getAssetUrl } from '../utils/urlRouting';
-import { ClearFireLogo } from './SuiteAppSwitcher';
+import { ClearFireLogo, SUITE_APP_SUBTITLES } from './SuiteAppSwitcher';
 
 interface SuiteSplashViewProps {
   isHydrating: boolean;
@@ -96,10 +96,10 @@ export function SuiteSplashView({
         {/* Hero Headline */}
         <section className="pt-10 sm:pt-14 pb-8 max-w-3xl space-y-4">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            Modern and secure personal finance
+            Take control of your finances.
           </p>
           <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-            Track every transaction today and plan financial independence for the decades ahead.
+            Inspect the past. Plan the future. Retire early.
           </h1>
           <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
             Simplify your personal finance, securely. Your data never leaves your own device.
@@ -124,6 +124,9 @@ export function SuiteSplashView({
                       <h2 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50">
                         ClearCashflow
                       </h2>
+                      <p className="text-xs font-medium text-blue-600 dark:text-blue-400 mt-0.5">
+                        {SUITE_APP_SUBTITLES.cashflow}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -139,9 +142,7 @@ export function SuiteSplashView({
                   onClick={onOpenCashflow}
                   className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>
-                    {hasCashflowStarted ? 'Open ClearCashflow' : 'Launch ClearCashflow'}
-                  </span>
+                  <span>Track your cashflow</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
                 <button
@@ -165,6 +166,9 @@ export function SuiteSplashView({
                       <h2 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50">
                         ClearFIRE
                       </h2>
+                      <p className="text-xs font-medium text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {SUITE_APP_SUBTITLES.fire}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -180,7 +184,7 @@ export function SuiteSplashView({
                   onClick={onOpenFire}
                   className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>{hasFireStarted ? 'Open ClearFIRE' : 'Launch ClearFIRE'}</span>
+                  <span>Model your retirement</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
                 </button>
                 <button

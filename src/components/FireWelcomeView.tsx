@@ -6,7 +6,7 @@ import {
   FolderOpen,
   HardDrive,
 } from 'lucide-react';
-import { SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
+import { SUITE_APP_SUBTITLES, SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
 
 interface FireWelcomeViewProps {
   isHydratingStorage: boolean;
@@ -97,6 +97,9 @@ export function FireWelcomeView({
       <main className="max-w-6xl mx-auto px-4 sm:px-8">
         <section className="py-10 sm:py-14 lg:py-16 grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           <div className="lg:col-span-5 space-y-5 lg:pt-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+              {SUITE_APP_SUBTITLES.fire}
+            </p>
             <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[44px] leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
               Model your path to financial independence with clarity.
             </h1>

@@ -26,17 +26,25 @@ interface SuiteAppSwitcherProps {
   align?: 'left' | 'right';
 }
 
+export const SUITE_APP_SUBTITLES: Record<Exclude<SuiteApp, 'suite'>, string> = {
+  cashflow: 'Inspect the past.',
+  fire: 'Plan the future. Retire early.',
+};
+
 const SUITE_APPS: Array<{
   id: Exclude<SuiteApp, 'suite'>;
   name: string;
+  subtitle: string;
 }> = [
   {
     id: 'cashflow',
     name: 'ClearCashflow',
+    subtitle: SUITE_APP_SUBTITLES.cashflow,
   },
   {
     id: 'fire',
     name: 'ClearFIRE',
+    subtitle: SUITE_APP_SUBTITLES.fire,
   },
 ];
 
@@ -52,7 +60,9 @@ export function SuiteAppSwitcher({
   useClickOutside(containerRef, open, () => setOpen(false));
   useEscapeKey(open, () => setOpen(false));
 
-  const activeName = activeApp === 'fire' ? 'ClearFIRE' : 'ClearCashflow';
+  const activeAppKey: Exclude<SuiteApp, 'suite'> = activeApp === 'fire' ? 'fire' : 'cashflow';
+  const activeName = activeAppKey === 'fire' ? 'ClearFIRE' : 'ClearCashflow';
+  const activeSubtitle = SUITE_APP_SUBTITLES[activeAppKey];
   const isCollapsed = variant === 'sidebar-collapsed';
 
   const renderLogo = (sizeClass: string) =>
@@ -91,8 +101,8 @@ export function SuiteAppSwitcher({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={`${activeName} — switch app`}
-        title={`${activeName} · Switch app`}
+        aria-label={`${activeName} — ${activeSubtitle} (switch app)`}
+        title={`${activeName} — ${activeSubtitle}`}
         className={triggerClass}
       >
         {renderLogo(logoSizeClass)}
@@ -122,7 +132,7 @@ export function SuiteAppSwitcher({
         <div
           role="menu"
           aria-label="ClearFinance Suite"
-          className={`absolute top-full mt-2 w-64 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50 space-y-1 ${
+          className={`absolute top-full mt-2 w-72 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl p-2 z-50 space-y-1 ${
             align === 'right' ? 'right-0' : 'left-0'
           }`}
         >
@@ -159,6 +169,9 @@ export function SuiteAppSwitcher({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold truncate">{app.name}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug truncate">
+                    {app.subtitle}
+                  </p>
                 </div>
                 {isCurrent && (
                   <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />

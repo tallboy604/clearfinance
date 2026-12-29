@@ -12,7 +12,7 @@ import {
   YoyComparisonPreview,
 } from './SplashPreviews';
 import { getAssetUrl } from '../utils/urlRouting';
-import { SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
+import { SUITE_APP_SUBTITLES, SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
 
 interface WelcomeViewProps {
   isHydratingStorage: boolean;
@@ -178,6 +178,9 @@ export function WelcomeView({
         {/* Hero Split */}
         <section className="py-10 sm:py-14 lg:py-16 grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           <div className="lg:col-span-5 space-y-5 lg:pt-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+              {SUITE_APP_SUBTITLES.cashflow}
+            </p>
             <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[44px] leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
               See where your money goes across every account and year.
             </h1>
