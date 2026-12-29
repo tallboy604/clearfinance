@@ -277,7 +277,7 @@ export function FireProjectionInfoModals({
       modelUsage: [
         {
           model: 'Basic',
-          detail: 'Converts projected portfolio balances, cashflows, and FI Target lines in charts and tables using your World Assumption Inflation Rate without altering depletion or FI timing.',
+          detail: 'Converts projected portfolio balances, cashflows, and FI Target lines in charts and tables using your Parameters Inflation Rate without altering depletion or FI timing.',
         },
         {
           model: 'Trinity Study',
@@ -302,7 +302,7 @@ export function FireProjectionInfoModals({
       modelUsage: [
         {
           model: 'Basic',
-          detail: 'Shown as portfolio context only—Basic calculates growth directly from your explicit Pre-Retirement and Post-Retirement Return settings in World Assumptions rather than blending asset weights.',
+          detail: 'Shown as portfolio context only—Basic calculates growth directly from your explicit Pre-Retirement and Post-Retirement Return settings in Parameters rather than blending asset weights.',
         },
         {
           model: 'Trinity Study',
@@ -734,7 +734,7 @@ export function FireProjectionInfoModals({
                           {
                             input: 'Dollar Basis (Today’s $ vs Nominal)',
                             basic:
-                              'Converts charts & table figures via World Assumption inflation; never changes FI age or survival.',
+                              'Converts charts & table figures via Parameters inflation; never changes FI age or survival.',
                             trinity:
                               'Formats FI Target, Retirement Portfolio, and SWR capacity without altering survival %.',
                             mc: 'Converts percentile bands & sample trajectories using each trial’s simulated inflation.',
@@ -743,14 +743,14 @@ export function FireProjectionInfoModals({
                           {
                             input: 'Asset Mix (Eq / Bd / Cash)',
                             basic:
-                              'Context only—Basic uses explicit World Assumptions Pre/Post returns instead of blending asset weights.',
+                              'Context only—Basic uses explicit Parameters Pre/Post returns instead of blending asset weights.',
                             trinity:
                               'Blends historical Equity, Bond, and Cash returns directly in rolling SWR tests.',
                             mc: 'Weights expected returns, volatilities, and correlation to synthesize random returns.',
                             bt: 'Blends actual historical annual Equity, Bond, and Cash returns year-by-year.',
                           },
                           {
-                            input: 'World Assumptions (Inflation, Pre/Post Return, Retire Spending %)',
+                            input: 'Parameters (Inflation, Pre/Post Return, Retire Spending %)',
                             basic:
                               'Uses all four directly: Pre/Post returns grow wealth, Inflation scales nominal columns, Retire Spending scales retirement draws.',
                             trinity:

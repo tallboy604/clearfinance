@@ -371,8 +371,8 @@ export function FireWorldAssumptionsSection({
     const presetUsed = detectPreset(draft);
     const label =
       presetUsed !== 'custom'
-        ? `Apply ${WORLD_ASSUMPTION_PRESETS[presetUsed].label} world assumptions`
-        : 'Update world assumptions';
+        ? `Apply ${WORLD_ASSUMPTION_PRESETS[presetUsed].label} parameters`
+        : 'Update parameters';
 
     if (onUpdateIncomeWorksheet) {
       onUpdateIncomeWorksheet(
@@ -556,7 +556,7 @@ export function FireWorldAssumptionsSection({
               <SlidersHorizontal className="w-3.5 h-3.5" />
             </span>
             <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-              World Assumptions
+              Parameters
             </h3>
             <span
               className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${PRESET_BADGE_STYLES[currentPreset]}`}
@@ -672,7 +672,7 @@ export function FireWorldAssumptionsSection({
                 </div>
                 <div className="min-w-0">
                   <h2 id="world-assumptions-modal-title" className={MODAL_TITLE}>
-                    World Assumptions
+                    Parameters
                   </h2>
                   <p className={`${MODAL_SUBTITLE} truncate`}>
                     Pick a scenario preset or fine-tune with scales and custom values
@@ -682,7 +682,7 @@ export function FireWorldAssumptionsSection({
               <button
                 type="button"
                 onClick={closeEditModal}
-                aria-label="Close world assumptions modal"
+                aria-label="Close parameters modal"
                 className={MODAL_CLOSE_BTN}
               >
                 <X className="w-4 h-4" />

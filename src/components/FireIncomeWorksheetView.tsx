@@ -163,7 +163,7 @@ export function FireIncomeWorksheetView({
   // Overview Table Year Drilldown State
   const [overviewDrilldown, setOverviewDrilldown] = useState<{
     year: number;
-    category: 'total' | 'employment' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
+    category: 'total' | 'employment' | 'pensions' | 'cpp' | 'oas' | 'otherPension' | 'windfall';
   } | null>(null);
 
   const effectiveCurrentAge = Math.max(
@@ -686,11 +686,9 @@ export function FireIncomeWorksheetView({
               <table className="w-full text-left border-collapse text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-[#13191D] border-b border-slate-200 dark:border-slate-800 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="py-2.5 pl-4 pr-3 font-medium">Year</th>
+                    <th className="py-2.5 pl-4 pr-3 font-medium">Year / Ages</th>
                     <th className="py-2.5 px-3 font-medium text-right">Employment</th>
-                    <th className="py-2.5 px-3 font-medium text-right">CPP</th>
-                    <th className="py-2.5 px-3 font-medium text-right">OAS</th>
-                    <th className="py-2.5 px-3 font-medium text-right">Other Pensions</th>
+                    <th className="py-2.5 px-3 font-medium text-right">Pensions</th>
                     <th className="py-2.5 px-3 font-medium text-right">Windfalls</th>
                     <th className="py-2.5 pl-3 pr-4 font-semibold text-right bg-slate-100/90 dark:bg-slate-800/70 text-slate-800 dark:text-slate-100 border-l border-slate-200 dark:border-slate-700/80">
                       Annual Total
@@ -753,52 +751,25 @@ export function FireIncomeWorksheetView({
                         </button>
                       </td>
                       <td className="py-2 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOverviewDrilldown({ year: pt.year, category: 'cpp' })
-                          }
-                          aria-label={`View CPP income for ${pt.year}`}
-                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
-                            pt.cppTotal > 0
-                              ? 'text-slate-700 dark:text-slate-200'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {fmt(pt.cppTotal)}
-                        </button>
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOverviewDrilldown({ year: pt.year, category: 'oas' })
-                          }
-                          aria-label={`View OAS income for ${pt.year}`}
-                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
-                            pt.oasTotal > 0
-                              ? 'text-slate-700 dark:text-slate-200'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {fmt(pt.oasTotal)}
-                        </button>
-                      </td>
-                      <td className="py-2 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setOverviewDrilldown({ year: pt.year, category: 'otherPension' })
-                          }
-                          aria-label={`View other pension income for ${pt.year}`}
-                          className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
-                            pt.otherPensionTotal > 0
-                              ? 'text-slate-700 dark:text-slate-200'
-                              : 'text-slate-400 dark:text-slate-500'
-                          }`}
-                        >
-                          {fmt(pt.otherPensionTotal)}
-                        </button>
+                        {(() => {
+                          const pensionsTotal = pt.cppTotal + pt.oasTotal + pt.otherPensionTotal;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOverviewDrilldown({ year: pt.year, category: 'pensions' })
+                              }
+                              aria-label={`View pension income for ${pt.year}`}
+                              className={`font-mono tabular-nums hover:text-blue-600 dark:hover:text-blue-400 hover:underline underline-offset-2 cursor-pointer ${
+                                pensionsTotal > 0
+                                  ? 'text-slate-700 dark:text-slate-200'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              {fmt(pensionsTotal)}
+                            </button>
+                          );
+                        })()}
                       </td>
                       <td className="py-2 px-3 text-right whitespace-nowrap">
                         <button
@@ -2507,7 +2478,14 @@ export function FireIncomeWorksheetView({
                   s.total > 0 ||
                   activeDrilldownPoint.items.some((i) => i.category === s.id)
               )
-            : sections.filter((s) => s.id === filterCat);
+            : filterCat === 'pensions'
+              ? sections.filter(
+                  (s) =>
+                    (s.id === 'cpp' || s.id === 'oas' || s.id === 'otherPension') &&
+                    (s.total > 0 ||
+                      activeDrilldownPoint.items.some((i) => i.category === s.id))
+                )
+              : sections.filter((s) => s.id === filterCat);
 
         const handleEditDrilldownItem = (item: (typeof activeDrilldownPoint.items)[number]) => {
           if (item.category === 'employment' && item.id) {
@@ -2584,9 +2562,7 @@ export function FireIncomeWorksheetView({
                   [
                     { id: 'total' as const, label: `Annual Total (${fmt(activeDrilldownPoint.totalIncome)})` },
                     { id: 'employment' as const, label: `Employment (${fmt(activeDrilldownPoint.employmentTotal)})` },
-                    { id: 'cpp' as const, label: `CPP (${fmt(activeDrilldownPoint.cppTotal)})` },
-                    { id: 'oas' as const, label: `OAS (${fmt(activeDrilldownPoint.oasTotal)})` },
-                    { id: 'otherPension' as const, label: `Other (${fmt(activeDrilldownPoint.otherPensionTotal)})` },
+                    { id: 'pensions' as const, label: `Pensions (${fmt(activeDrilldownPoint.cppTotal + activeDrilldownPoint.oasTotal + activeDrilldownPoint.otherPensionTotal)})` },
                     { id: 'windfall' as const, label: `Windfalls (${fmt(activeDrilldownPoint.windfallTotal)})` },
                   ] as const
                 ).map((tab) => {
@@ -2633,7 +2609,9 @@ export function FireIncomeWorksheetView({
           >
             {visibleSections.length === 0 ? (
               <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                No income sources active in {activeDrilldownPoint.year}.
+                {filterCat === 'pensions'
+                  ? `No pension income active in ${activeDrilldownPoint.year}.`
+                  : `No income sources active in ${activeDrilldownPoint.year}.`}
               </div>
             ) : (
               visibleSections.map((section) => {

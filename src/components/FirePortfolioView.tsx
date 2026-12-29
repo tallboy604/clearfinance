@@ -1923,7 +1923,7 @@ export function FirePortfolioView({
                           <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200">
                             <th
                               rowSpan={splitDisplayMode === 'both' ? 2 : 1}
-                              className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-left align-middle whitespace-nowrap border-r border-slate-200 dark:border-slate-800 min-w-[180px]"
+                              className="bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-left align-middle whitespace-nowrap border-r border-slate-200 dark:border-slate-800 min-w-[180px]"
                             >
                               Asset
                             </th>
@@ -2111,7 +2111,7 @@ export function FirePortfolioView({
                                     onClick={() => toggleOverviewFi(fiGroup.institution)}
                                     className="bg-slate-100/80 dark:bg-slate-800/65 hover:bg-slate-200/70 dark:hover:bg-slate-800/85 font-semibold cursor-pointer transition-colors"
                                   >
-                                    <td className="sticky left-0 z-10 bg-slate-100 dark:bg-[#1E272E] px-2.5 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
+                                    <td className="bg-slate-100 dark:bg-[#1E272E] px-2.5 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
                                       <div className="inline-flex items-center gap-1 text-slate-900 dark:text-slate-50">
                                         <button
                                           type="button"
@@ -2226,7 +2226,7 @@ export function FirePortfolioView({
                                             onClick={() => toggleOverviewAccount(acctCompositeKey)}
                                             className="bg-slate-50/80 dark:bg-slate-800/30 hover:bg-slate-100/80 dark:hover:bg-slate-800/50 cursor-pointer transition-colors"
                                           >
-                                            <td className="sticky left-0 z-10 bg-slate-50 dark:bg-[#192127] pl-4 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
+                                            <td className="bg-slate-50 dark:bg-[#192127] pl-4 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans">
                                               <div className="inline-flex items-center gap-1">
                                                 <button
                                                   type="button"
@@ -2331,7 +2331,7 @@ export function FirePortfolioView({
                                                 >
                                                   <td
                                                     onClick={() => openAssetPanel()}
-                                                    className="sticky left-0 z-10 bg-white dark:bg-[#161D22] group-hover:bg-slate-50 dark:group-hover:bg-[#1B2329] pl-9 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans cursor-pointer"
+                                                    className="bg-white dark:bg-[#161D22] group-hover:bg-slate-50 dark:group-hover:bg-[#1B2329] pl-9 pr-3 py-1 text-left whitespace-nowrap border-r border-slate-200 dark:border-slate-800 font-sans cursor-pointer"
                                                   >
                                                     <span className="text-slate-700 dark:text-slate-300 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                                                       {row.asset.name}
@@ -2398,7 +2398,7 @@ export function FirePortfolioView({
                                   dimension: isGeoTable ? 'geography' : 'assetClass',
                                 })
                               }
-                              className="sticky left-0 z-10 bg-[#EFF6FF] dark:bg-[#132030] hover:bg-blue-100/90 dark:hover:bg-blue-900/50 px-3 py-2 text-left whitespace-nowrap border-r border-blue-200 dark:border-blue-800/80 font-sans font-bold text-slate-950 dark:text-white cursor-pointer transition-colors"
+                              className="bg-[#EFF6FF] dark:bg-[#132030] hover:bg-blue-100/90 dark:hover:bg-blue-900/50 px-3 py-2 text-left whitespace-nowrap border-r border-blue-200 dark:border-blue-800/80 font-sans font-bold text-slate-950 dark:text-white cursor-pointer transition-colors"
                             >
                               <span>Total ({selectedAnnualPoint.year})</span>
                               <span className="ml-1.5 text-[10px] font-normal text-slate-500 dark:text-slate-400">

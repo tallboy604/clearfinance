@@ -160,6 +160,8 @@ export function FireProjectionView({
   const [ovNote, setOvNote] = useState('');
 
   const currentYear = new Date().getFullYear();
+  const defaultSnapshotYear = new Date().getMonth() < 6 ? currentYear : currentYear + 1;
+  const [selectedSnapshotYear, setSelectedSnapshotYear] = useState<number>(defaultSnapshotYear);
 
   const resolved = useMemo(
     () => resolveProjectionInputs(fireDoc, currentYear),
@@ -651,6 +653,22 @@ export function FireProjectionView({
     [householdPeople]
   );
 
+  const snapshotYearOptions = useMemo(() => {
+    const targetYears = Array.from({ length: 5 }, (_, i) => currentYear + i);
+    const matching = targetYears.filter((yr) => projection.rows.some((r) => r.year === yr));
+    if (matching.length > 0) return matching;
+    return projection.rows.slice(0, 5).map((r) => r.year);
+  }, [currentYear, projection.rows]);
+
+  const activeSnapshotRow = useMemo(() => {
+    const bySelected = projection.rows.find((r) => r.year === selectedSnapshotYear);
+    if (bySelected) return bySelected;
+    const byDefault = projection.rows.find((r) => r.year === defaultSnapshotYear);
+    return byDefault ?? projection.rows[0] ?? null;
+  }, [defaultSnapshotYear, projection.rows, selectedSnapshotYear]);
+
+  const activeSnapshotYear = activeSnapshotRow?.year ?? currentYear;
+
   const currentYearPeopleAges = useMemo(() => {
     const rawPeople = householdPeople;
     if (rawPeople.length === 0) {
@@ -658,7 +676,7 @@ export function FireProjectionView({
         {
           id: 'primary_fallback',
           name: sources.primaryName || 'Primary',
-          age: effectiveAssumptions.currentAge,
+          age: Math.max(0, effectiveAssumptions.currentAge + (activeSnapshotYear - currentYear)),
           role: 'primary' as const,
         },
       ];
@@ -675,16 +693,16 @@ export function FireProjectionView({
         return {
           id: p.id,
           name: p.name.trim() || fallback,
-          age: calculateAgeFromBirthYear(p.birthYear, currentYear),
+          age: calculateAgeFromBirthYear(p.birthYear, activeSnapshotYear),
           role: p.role,
         };
       });
-  }, [currentYear, effectiveAssumptions.currentAge, householdPeople, sources.primaryName]);
+  }, [activeSnapshotYear, currentYear, effectiveAssumptions.currentAge, householdPeople, sources.primaryName]);
 
   const currentYearSnapshot = useMemo(() => {
-    const firstRow = projection.rows[0];
-    if (!firstRow) return null;
-    const breakdown = buildProjectionYearBreakdown(fireDoc, firstRow, currentYear);
+    const targetRow = activeSnapshotRow;
+    if (!targetRow) return null;
+    const breakdown = buildProjectionYearBreakdown(fireDoc, targetRow, currentYear);
 
     const INCOME_COLORS = [
       '#059669', // emerald-600
@@ -723,8 +741,8 @@ export function FireProjectionView({
     }));
 
     const portfolioGrowthRaw = isReal
-      ? firstRow.investmentGrowthReal
-      : firstRow.investmentGrowthNominal;
+      ? targetRow.investmentGrowthReal
+      : targetRow.investmentGrowthNominal;
     const portfolioGrowth = Math.max(0, portfolioGrowthRaw);
 
     if (portfolioGrowth > 0) {
@@ -769,11 +787,17 @@ export function FireProjectionView({
     const totalExpenses = expenseSegments.reduce((sum, s) => sum + s.value, 0);
     const startBalance = Math.max(
       0,
-      isReal ? firstRow.startingPortfolioReal : firstRow.startingPortfolioNominal
+      isReal ? targetRow.startingPortfolioReal : targetRow.startingPortfolioNominal
+    );
+    const endBalance = Math.max(
+      0,
+      isReal ? targetRow.endingPortfolioReal : targetRow.endingPortfolioNominal
     );
     const swrAmount = startBalance * swrRateDecimal;
-    const maxBar = Math.max(1, totalIncomeWithGrowth, totalExpenses, swrAmount);
-    const netChange = totalIncomeWithGrowth - totalExpenses;
+    const netChange = endBalance - startBalance;
+    const netChangePct = startBalance > 0 ? (netChange / startBalance) * 100 : null;
+    const isWithinSwr = totalExpenses <= swrAmount;
+    const maxBar = Math.max(1, totalIncomeWithGrowth, totalExpenses, swrAmount, Math.abs(netChange));
 
     const buildCompactLegend = (
       segs: Array<{ key: string; label: string; color: string; value: number }>,
@@ -798,22 +822,25 @@ export function FireProjectionView({
     };
 
     return {
-      year: firstRow.year,
+      year: targetRow.year,
       totalIncomeEarned,
       portfolioGrowth,
       totalIncomeWithGrowth,
       totalExpenses,
       startBalance,
+      endBalance,
       swrAmount,
       swrPct: effectiveAssumptions.safeWithdrawalRatePct,
+      isWithinSwr,
       incomeSegments,
       incomeLegend: buildCompactLegend(incomeSegments, '__portfolio_growth__', 5),
       expenseSegments,
       expenseLegend: buildCompactLegend(expenseSegments, '__tax__', 5),
       maxBar,
       netChange,
+      netChangePct,
     };
-  }, [currentYear, effectiveAssumptions.safeWithdrawalRatePct, fireDoc, isReal, projection.rows, swrRateDecimal]);
+  }, [activeSnapshotRow, currentYear, effectiveAssumptions.safeWithdrawalRatePct, fireDoc, isReal, swrRateDecimal]);
 
   const formatYearOffsetLabel = (yearIndex: number) =>
     yearIndex === 0 ? 'Now' : `In ${yearIndex} ${yearIndex === 1 ? 'yr' : 'yrs'}`;
@@ -2396,9 +2423,6 @@ export function FireProjectionView({
                   Success &amp; readiness through Age {displayedHorizonAge} ({horizonYear})
                 </p>
               </div>
-              <span className="text-[10.5px] sm:text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                {effectiveWeights.equityPct.toFixed(0)}% Eq · {effectiveWeights.bondPct.toFixed(0)}% Bd · {effectiveWeights.cashPct.toFixed(0)}% Cash · {isReal ? "Today's $" : 'Nominal'}
-              </span>
             </div>
 
             <div className="border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 xl:grid-cols-4 gap-px bg-slate-200 dark:bg-slate-800">
@@ -2970,217 +2994,365 @@ export function FireProjectionView({
             </div>
           </div>
 
-      {/* Current Year Snapshot Panel (Household Ages + Mini Stacked Income/Growth vs Expense Chart) */}
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl px-3.5 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4">
-        {/* Left: This Year Header & Single-Line Household Ages */}
-        <div className="lg:col-span-4 flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
-              {currentYear} Snapshot
-            </span>
+      {/* Near Term Snapshot Section */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
+            Near Term
+          </h2>
+          {snapshotYearOptions.length > 0 && (
+            <div
+              role="tablist"
+              aria-label="Select near-term snapshot year"
+              className="inline-flex items-center gap-0.5 rounded-xl bg-slate-100 dark:bg-slate-900/80 p-0.5 border border-slate-200/80 dark:border-slate-800"
+            >
+              {snapshotYearOptions.map((yr) => {
+                const isSelected = yr === activeSnapshotYear;
+                return (
+                  <button
+                    key={yr}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedSnapshotYear(yr)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono tabular-nums font-medium transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-50 shadow-2xs border border-slate-200/70 dark:border-slate-700'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+                    }`}
+                  >
+                    {yr}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl px-3.5 py-3 grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4">
+          {/* Left: Selected Year Header, Expected Net Growth KPI & Household Ages */}
+          <div className="lg:col-span-4 flex flex-col justify-between gap-3 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
+                {activeSnapshotYear} Snapshot
+              </span>
+              <button
+                type="button"
+                onClick={() => onGoToIncome?.('overview')}
+                className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {effectiveAssumptions.preRetirementReturnPct.toFixed(1)}%/yr return
+              </button>
+            </div>
+
+            {/* Expected Net Portfolio Growth KPI */}
+            {currentYearSnapshot && (
+              <div
+                className={`rounded-xl border px-3 py-2 ${
+                  currentYearSnapshot.netChange >= 0
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/60'
+                    : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/60'
+                }`}
+              >
+                <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                  Expected Net Portfolio Growth
+                </p>
+                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 mt-0.5">
+                  <span
+                    className={`font-mono tabular-nums font-bold text-lg leading-tight privacy-blur ${
+                      currentYearSnapshot.netChange >= 0
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-rose-700 dark:text-rose-400'
+                    }`}
+                  >
+                    {currentYearSnapshot.netChange >= 0 ? '+' : '-'}
+                    {fmt(Math.abs(currentYearSnapshot.netChange))}
+                  </span>
+                  {currentYearSnapshot.netChangePct !== null && (
+                    <span
+                      className={`font-mono tabular-nums text-xs font-semibold ${
+                        currentYearSnapshot.netChange >= 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      ({currentYearSnapshot.netChangePct >= 0 ? '+' : ''}
+                      {currentYearSnapshot.netChangePct.toFixed(1)}%)
+                    </span>
+                  )}
+                </div>
+                <p className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5 privacy-blur">
+                  {formatCompactAxis(currentYearSnapshot.startBalance, currency)} →{' '}
+                  {formatCompactAxis(currentYearSnapshot.endBalance, currency)}
+                </p>
+              </div>
+            )}
+
             <button
               type="button"
-              onClick={() => onGoToIncome?.('overview')}
-              className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => onGoToPeopleAccounts?.('people')}
+              className="text-left group cursor-pointer space-y-0.5 min-w-0"
             >
-              {effectiveAssumptions.preRetirementReturnPct.toFixed(1)}%/yr return
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                Household Ages
+              </span>
+              <div className="flex items-center gap-x-2 overflow-x-auto no-scrollbar whitespace-nowrap text-xs text-slate-800 dark:text-slate-200">
+                {currentYearPeopleAges.map((person, idx) => (
+                  <span key={person.id} className="inline-flex items-center gap-1 shrink-0">
+                    {idx > 0 && (
+                      <span className="text-slate-300 dark:text-slate-600 mr-0.5" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <PersonBadge
+                      personId={person.id}
+                      people={fireDoc.incomeWorksheet?.people ?? []}
+                      iconClassName="w-3 h-3 shrink-0"
+                      className="text-xs font-medium px-1.5 py-0.5 rounded-md"
+                      showJointIcon={false}
+                    >
+                      {person.name}
+                    </PersonBadge>
+                    <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                      {person.age}
+                    </span>
+                  </span>
+                ))}
+              </div>
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => onGoToPeopleAccounts?.('people')}
-            className="text-left group cursor-pointer space-y-0.5 min-w-0"
-          >
-            <span className="block text-[11px] text-slate-500 dark:text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-              Household Ages
-            </span>
-            <div className="flex items-center gap-x-2 overflow-x-auto no-scrollbar whitespace-nowrap text-xs text-slate-800 dark:text-slate-200">
-              {currentYearPeopleAges.map((person, idx) => (
-                <span key={person.id} className="inline-flex items-center gap-1 shrink-0">
-                  {idx > 0 && (
-                    <span className="text-slate-300 dark:text-slate-600 mr-0.5" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <PersonBadge
-                    personId={person.id}
-                    people={fireDoc.incomeWorksheet?.people ?? []}
-                    iconClassName="w-3 h-3 shrink-0"
-                    className="text-xs font-medium px-1.5 py-0.5 rounded-md"
-                    showJointIcon={false}
+          {/* Right: Mini Horizontal Stacked Breakdown (Relative Bar Lengths) */}
+          {currentYearSnapshot && (
+            <div className="lg:col-span-8 lg:pl-4 lg:border-l border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100 dark:border-slate-800/80 space-y-3 min-w-0">
+              {/* Income + Portfolio Growth Row */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'income' })}
+                    className="font-medium text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
                   >
-                    {person.name}
-                  </PersonBadge>
-                  <span className="font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    {person.age}
+                    Income &amp; Growth
+                  </button>
+                  <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 privacy-blur">
+                    {fmt(currentYearSnapshot.totalIncomeWithGrowth)}
                   </span>
-                </span>
-              ))}
-            </div>
-          </button>
-        </div>
-
-        {/* Right: Mini Horizontal Stacked Breakdown (Relative Bar Lengths) */}
-        {currentYearSnapshot && (
-          <div className="lg:col-span-8 lg:pl-4 lg:border-l border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100 dark:border-slate-800/80 space-y-2.5 min-w-0">
-            {/* Income + Portfolio Growth Row */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
+                </div>
                 <button
                   type="button"
                   onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'income' })}
-                  className="font-medium text-slate-700 dark:text-slate-200 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
+                  title="Click to inspect this year's income & growth breakdown"
+                  aria-label={`Inspect ${currentYearSnapshot.year} income and growth breakdown`}
+                  className="w-full h-3 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800 flex cursor-pointer"
                 >
-                  Income &amp; Growth
-                </button>
-                <span className="font-mono tabular-nums font-semibold text-emerald-700 dark:text-emerald-400 privacy-blur">
-                  {fmt(currentYearSnapshot.totalIncomeWithGrowth)}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'income' })}
-                title="Click to inspect this year's income & growth breakdown"
-                aria-label={`Inspect ${currentYearSnapshot.year} income and growth breakdown`}
-                className="w-full h-3 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800 flex cursor-pointer"
-              >
-                {currentYearSnapshot.totalIncomeWithGrowth > 0 && (
-                  <span
-                    className="h-full flex overflow-hidden rounded-md transition-all duration-200"
-                    style={{
-                      width: `${(currentYearSnapshot.totalIncomeWithGrowth / currentYearSnapshot.maxBar) * 100}%`,
-                    }}
-                  >
-                    {currentYearSnapshot.incomeSegments.map((seg) => (
-                      <span
-                        key={seg.key}
-                        title={`${seg.label}: ${fmt(seg.value)}`}
-                        style={{
-                          width: `${(seg.value / currentYearSnapshot.totalIncomeWithGrowth) * 100}%`,
-                          backgroundColor: seg.color,
-                        }}
-                        className="h-full border-r border-white/60 dark:border-[#161D22]/80 last:border-r-0"
-                      />
-                    ))}
-                  </span>
-                )}
-              </button>
-              {currentYearSnapshot.incomeLegend.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {currentYearSnapshot.incomeLegend.map((seg) => (
-                    <span key={seg.key} className="inline-flex items-center gap-1 min-w-0">
-                      <span
-                        className="w-1.5 h-1.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: seg.color }}
-                      />
-                      <span className="truncate max-w-[115px]">{seg.label}</span>
-                      <span className="font-mono tabular-nums privacy-blur">
-                        {formatCompactAxis(seg.value, currency)}
-                      </span>
+                  {currentYearSnapshot.totalIncomeWithGrowth > 0 && (
+                    <span
+                      className="h-full flex overflow-hidden rounded-md transition-all duration-200"
+                      style={{
+                        width: `${(currentYearSnapshot.totalIncomeWithGrowth / currentYearSnapshot.maxBar) * 100}%`,
+                      }}
+                    >
+                      {currentYearSnapshot.incomeSegments.map((seg) => (
+                        <span
+                          key={seg.key}
+                          title={`${seg.label}: ${fmt(seg.value)}`}
+                          style={{
+                            width: `${(seg.value / currentYearSnapshot.totalIncomeWithGrowth) * 100}%`,
+                            backgroundColor: seg.color,
+                          }}
+                          className="h-full border-r border-white/60 dark:border-[#161D22]/80 last:border-r-0"
+                        />
+                      ))}
                     </span>
-                  ))}
-                </div>
-              )}
-            </div>
+                  )}
+                </button>
+                {currentYearSnapshot.incomeLegend.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {currentYearSnapshot.incomeLegend.map((seg) => (
+                      <span key={seg.key} className="inline-flex items-center gap-1 min-w-0">
+                        <span
+                          className="w-1.5 h-1.5 rounded-xs shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        <span className="truncate max-w-[115px]">{seg.label}</span>
+                        <span className="font-mono tabular-nums privacy-blur">
+                          {formatCompactAxis(seg.value, currency)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
 
-            {/* Expenses Row */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
+              {/* Expenses Row with Color-Coded SWR Marker */}
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'expenses' })}
+                    className="font-medium text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                  >
+                    Expenses
+                  </button>
+                  <div className="flex items-center gap-2 min-w-0">
+                    {currentYearSnapshot.swrAmount > 0 && (
+                      <span
+                        title={`${currentYearSnapshot.swrPct}% SWR of ${fmt(currentYearSnapshot.startBalance)} starting portfolio (${fmt(currentYearSnapshot.swrAmount / 12)}/mo) — expenses are ${currentYearSnapshot.isWithinSwr ? 'within' : 'above'} SWR`}
+                        className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums privacy-blur ${
+                          currentYearSnapshot.isWithinSwr
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        <span
+                          className={`w-[3px] h-2.5 rounded-full shrink-0 ${
+                            currentYearSnapshot.isWithinSwr
+                              ? 'bg-emerald-600 dark:bg-emerald-400'
+                              : 'bg-rose-600 dark:bg-rose-400'
+                          }`}
+                        />
+                        <span>
+                          SWR ({currentYearSnapshot.swrPct}%):{' '}
+                          {formatCompactAxis(currentYearSnapshot.swrAmount, currency)}
+                        </span>
+                      </span>
+                    )}
+                    <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400 privacy-blur">
+                      {fmt(currentYearSnapshot.totalExpenses)}
+                    </span>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'expenses' })}
-                  className="font-medium text-slate-700 dark:text-slate-200 hover:text-rose-600 dark:hover:text-rose-400 transition-colors cursor-pointer"
+                  title="Click to inspect this year's expense breakdown"
+                  aria-label={`Inspect ${currentYearSnapshot.year} expense breakdown`}
+                  className="relative w-full h-3 rounded-md bg-slate-100 dark:bg-slate-800 flex cursor-pointer"
                 >
-                  Expenses
-                </button>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 privacy-blur hidden sm:inline">
-                    Net {currentYearSnapshot.netChange >= 0 ? '+' : '-'}
-                    {formatCompactAxis(Math.abs(currentYearSnapshot.netChange), currency)}
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400 privacy-blur">
-                    {fmt(currentYearSnapshot.totalExpenses)}
-                  </span>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'expenses' })}
-                title="Click to inspect this year's expense breakdown"
-                aria-label={`Inspect ${currentYearSnapshot.year} expense breakdown`}
-                className="w-full h-3 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800 flex cursor-pointer"
-              >
-                {currentYearSnapshot.totalExpenses > 0 && (
-                  <span
-                    className="h-full flex overflow-hidden rounded-md transition-all duration-200"
-                    style={{
-                      width: `${(currentYearSnapshot.totalExpenses / currentYearSnapshot.maxBar) * 100}%`,
-                    }}
-                  >
-                    {currentYearSnapshot.expenseSegments.map((seg) => (
-                      <span
-                        key={seg.key}
-                        title={`${seg.label}: ${fmt(seg.value)}`}
-                        style={{
-                          width: `${(seg.value / currentYearSnapshot.totalExpenses) * 100}%`,
-                          backgroundColor: seg.color,
-                        }}
-                        className="h-full border-r border-white/60 dark:border-[#161D22]/80 last:border-r-0"
-                      />
-                    ))}
-                  </span>
-                )}
-              </button>
-              {currentYearSnapshot.expenseLegend.length > 0 && (
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
-                  {currentYearSnapshot.expenseLegend.map((seg) => (
-                    <span key={seg.key} className="inline-flex items-center gap-1 min-w-0">
-                      <span
-                        className="w-1.5 h-1.5 rounded-xs shrink-0"
-                        style={{ backgroundColor: seg.color }}
-                      />
-                      <span className="truncate max-w-[115px]">{seg.label}</span>
-                      <span className="font-mono tabular-nums privacy-blur">
-                        {formatCompactAxis(seg.value, currency)}
-                      </span>
+                  {currentYearSnapshot.totalExpenses > 0 && (
+                    <span
+                      className="h-full flex overflow-hidden rounded-md transition-all duration-200"
+                      style={{
+                        width: `${(currentYearSnapshot.totalExpenses / currentYearSnapshot.maxBar) * 100}%`,
+                      }}
+                    >
+                      {currentYearSnapshot.expenseSegments.map((seg) => (
+                        <span
+                          key={seg.key}
+                          title={`${seg.label}: ${fmt(seg.value)}`}
+                          style={{
+                            width: `${(seg.value / currentYearSnapshot.totalExpenses) * 100}%`,
+                            backgroundColor: seg.color,
+                          }}
+                          className="h-full border-r border-white/60 dark:border-[#161D22]/80 last:border-r-0"
+                        />
+                      ))}
                     </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* SWR Capacity Row */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-200">
-                  SWR ({currentYearSnapshot.swrPct}%)
-                </span>
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 privacy-blur hidden sm:inline">
-                    {fmt(currentYearSnapshot.swrAmount / 12)}/mo
-                  </span>
-                  <span className="font-mono tabular-nums font-semibold text-slate-600 dark:text-slate-300 privacy-blur">
-                    {fmt(currentYearSnapshot.swrAmount)}
-                  </span>
-                </div>
-              </div>
-              <div
-                title={`${currentYearSnapshot.swrPct}% of ${fmt(currentYearSnapshot.startBalance)} starting portfolio = ${fmt(currentYearSnapshot.swrAmount)}/yr`}
-                className="w-full h-3 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800 flex"
-              >
-                {currentYearSnapshot.swrAmount > 0 && (
-                  <span
-                    className="h-full rounded-md bg-slate-400 dark:bg-slate-500 transition-all duration-200"
-                    style={{
-                      width: `${(currentYearSnapshot.swrAmount / currentYearSnapshot.maxBar) * 100}%`,
-                    }}
-                  />
+                  )}
+                  {currentYearSnapshot.swrAmount > 0 && (
+                    <span
+                      aria-hidden="true"
+                      title={`SWR (${currentYearSnapshot.swrPct}%): ${fmt(currentYearSnapshot.swrAmount)}/yr — ${
+                        currentYearSnapshot.isWithinSwr ? 'Expenses within SWR' : 'Expenses exceed SWR'
+                      }`}
+                      style={{
+                        left: `${Math.min(
+                          100,
+                          Math.max(0, (currentYearSnapshot.swrAmount / currentYearSnapshot.maxBar) * 100)
+                        )}%`,
+                      }}
+                      className={`pointer-events-none absolute -top-1 -bottom-1 w-[3px] -translate-x-1/2 rounded-full ring-1 ring-white dark:ring-[#161D22] ${
+                        currentYearSnapshot.isWithinSwr
+                          ? 'bg-emerald-600 dark:bg-emerald-400'
+                          : 'bg-rose-600 dark:bg-rose-400'
+                      }`}
+                    />
+                  )}
+                </button>
+                {currentYearSnapshot.expenseLegend.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {currentYearSnapshot.expenseLegend.map((seg) => (
+                      <span key={seg.key} className="inline-flex items-center gap-1 min-w-0">
+                        <span
+                          className="w-1.5 h-1.5 rounded-xs shrink-0"
+                          style={{ backgroundColor: seg.color }}
+                        />
+                        <span className="truncate max-w-[115px]">{seg.label}</span>
+                        <span className="font-mono tabular-nums privacy-blur">
+                          {formatCompactAxis(seg.value, currency)}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
                 )}
               </div>
+
+              {/* Net Portfolio Increase Row */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDrillDownTarget({
+                        year: currentYearSnapshot.year,
+                        metric: currentYearSnapshot.netChange >= 0 ? 'income' : 'expenses',
+                      })
+                    }
+                    className="font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer"
+                  >
+                    {currentYearSnapshot.netChange >= 0
+                      ? 'Net Portfolio Increase'
+                      : 'Net Portfolio Drawdown'}
+                  </button>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {currentYearSnapshot.netChangePct !== null && (
+                      <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                        {currentYearSnapshot.netChangePct >= 0 ? '+' : ''}
+                        {currentYearSnapshot.netChangePct.toFixed(1)}%
+                      </span>
+                    )}
+                    <span
+                      className={`font-mono tabular-nums font-semibold privacy-blur ${
+                        currentYearSnapshot.netChange >= 0
+                          ? 'text-blue-700 dark:text-blue-400'
+                          : 'text-rose-700 dark:text-rose-400'
+                      }`}
+                    >
+                      {currentYearSnapshot.netChange >= 0 ? '+' : '-'}
+                      {fmt(Math.abs(currentYearSnapshot.netChange))}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setDrillDownTarget({
+                      year: currentYearSnapshot.year,
+                      metric: currentYearSnapshot.netChange >= 0 ? 'income' : 'expenses',
+                    })
+                  }
+                  title={`Income & growth minus expenses = ${currentYearSnapshot.netChange >= 0 ? '+' : '-'}${fmt(Math.abs(currentYearSnapshot.netChange))}`}
+                  aria-label={`Inspect ${currentYearSnapshot.year} net portfolio change`}
+                  className="w-full h-3 rounded-md overflow-hidden bg-slate-100 dark:bg-slate-800 flex cursor-pointer"
+                >
+                  {Math.abs(currentYearSnapshot.netChange) > 0 && (
+                    <span
+                      className={`h-full rounded-md transition-all duration-200 ${
+                        currentYearSnapshot.netChange >= 0
+                          ? 'bg-blue-600 dark:bg-blue-500'
+                          : 'bg-rose-500 dark:bg-rose-400'
+                      }`}
+                      style={{
+                        width: `${(Math.abs(currentYearSnapshot.netChange) / currentYearSnapshot.maxBar) * 100}%`,
+                      }}
+                    />
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
         </div>
       )}
