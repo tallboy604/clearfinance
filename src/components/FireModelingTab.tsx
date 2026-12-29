@@ -1321,7 +1321,7 @@ export function FireModelingTab({
                   {effectiveWeights.cashPct.toFixed(0)}
                 </span>
                 <span className="hidden sm:inline">
-                  Mix from Life Horizon: {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
+                  Mix from Future Forecast: {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
                   {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
                   {effectiveWeights.cashPct.toFixed(0)}% Cash
                 </span>

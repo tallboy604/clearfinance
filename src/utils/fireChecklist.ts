@@ -393,7 +393,7 @@ export function buildFireChecklistSummary(
         : 'Enter starting portfolio balance (or accounts)',
       description: includesPortfolio
         ? 'Create each financial institution and account (RRSP, TFSA, Cash, Non-Registered, RESP), then enter the current balance or holdings from your statements.'
-        : 'Add your accounts in Portfolio—or simply enter a Starting Balance override on Horizon Projection if you prefer not to track individual institutions.',
+        : 'Add your accounts in Portfolio—or simply enter a Starting Balance override on Future Forecast if you prefer not to track individual institutions.',
       tip: 'You can add one holding per account using its total statement balance—no need to list every individual stock or ETF.',
       isAutoCompleted: startReady,
       isChecked: resolveChecked('enter_accounts_portfolio', startReady),
@@ -492,7 +492,7 @@ export function buildFireChecklistSummary(
         stage: 'enter',
         title: 'Enter a rough Starting Balance override',
         description:
-          'Expand Projection Parameters at the top of Life Horizon Projection and type your total investable savings into Starting Balance—no account or FI setup needed.',
+          'Expand Projection Parameters at the top of Future Forecast and type your total investable savings into Starting Balance—no account or FI setup needed.',
         tip: 'You can always switch to full Portfolio tracking later and clear the override.',
         isAutoCompleted: quickBalanceReady,
         isChecked: resolveChecked('enter_quick_starting_balance', quickBalanceReady),
@@ -502,7 +502,7 @@ export function buildFireChecklistSummary(
           ? `Using Portfolio (${fmt(portfolioSummary.totalBalance)})`
           : 'Not set yet',
         destination: {
-          label: 'Open Horizon Projection',
+          label: 'Open Future Forecast',
           fireTab: 'projection',
           projectionSubTab: 'overview',
         },
@@ -626,13 +626,13 @@ export function buildFireChecklistSummary(
       description:
         planningDepth === 'quick'
           ? 'Review Monte Carlo, Historical Back Testing, and Trinity Rule results on the Overview tab, and tweak Withdrawal Rate (SWR) or Horizon Age to stress-test your plan.'
-          : 'Open the Basic tab on Horizon Projection to confirm your World & Plan Assumptions, target retirement age, life expectancy, inflation rate, and safe withdrawal rate (e.g., 4%), then inspect your projected charts and cashflow table.',
+          : 'Open the Basic tab on Future Forecast to confirm your Parameters, target retirement age, life expectancy, inflation rate, and safe withdrawal rate (e.g., 4%), then inspect your projected charts and cashflow table.',
       tip: 'Switch between Today’s Dollars and Future Nominal anytime to verify purchasing power.',
       isAutoCompleted: readyForReview,
       isChecked: resolveChecked('review_projection', readyForReview),
       statusDetail: `Retire age ${fireDoc.assumptions.targetRetirementAge} · Horizon ${fireDoc.assumptions.lifeExpectancyAge} · ${fireDoc.assumptions.safeWithdrawalRatePct}% SWR`,
       destination: {
-        label: 'Open Horizon Projection',
+        label: 'Open Future Forecast',
         fireTab: 'projection',
         projectionSubTab: planningDepth === 'quick' ? 'overview' : 'basic',
       },

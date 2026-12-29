@@ -769,7 +769,7 @@ const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
 };
 
 const FIRE_TAB_LABELS: Record<FireNavTab, string> = {
-  projection: 'Life Horizon',
+  projection: 'Future Forecast',
   portfolio: 'Portfolio',
   income: 'Income',
   expenses: 'Expenses',

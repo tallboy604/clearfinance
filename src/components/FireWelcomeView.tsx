@@ -334,7 +334,7 @@ export function FireWelcomeView({
           <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-2">
             <p className="text-xs font-mono tabular-nums text-blue-600 dark:text-blue-400">01.</p>
             <h2 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-              Life-horizon projection
+              Future forecast
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
               Adjust inflation, pre/post-retirement growth, safe withdrawal rate, tax drag, life events, and year overrides in real or nominal dollars.

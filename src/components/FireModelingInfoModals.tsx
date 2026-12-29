@@ -161,8 +161,8 @@ export function FireModelingInfoModals({
             {
               heading: 'What this milestone measures',
               body: horizonMilestoneRow
-                ? `Shows the spread of ending balances in ${horizonMilestoneRow.year} (Age ${horizonMilestoneRow.age}), the final year of your Life Horizon plan after funding all retirement living expenses, infrequent costs, and pension/income offsets.`
-                : 'Shows the spread of ending balances in the final year of your Life Horizon plan.',
+                ? `Shows the spread of ending balances in ${horizonMilestoneRow.year} (Age ${horizonMilestoneRow.age}), the final year of your Future Forecast plan after funding all retirement living expenses, infrequent costs, and pension/income offsets.`
+                : 'Shows the spread of ending balances in the final year of your Future Forecast plan.',
             },
             {
               heading: 'Interpreting the ending range',

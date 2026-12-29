@@ -1135,7 +1135,7 @@ export function FireProjectionView({
       {/* Header Row */}
       <div>
         <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
-          Life Horizon Projection
+          Future Forecast
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
           Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.{' '}
@@ -2377,7 +2377,7 @@ export function FireProjectionView({
       )}
 
       <SubpageTabs
-        ariaLabel="Life Horizon sections"
+        ariaLabel="Future Forecast sections"
         tabs={PROJECTION_TABS}
         activeId={activeSubTab}
         onSelect={handleSelectSubTab}
@@ -3015,10 +3015,55 @@ export function FireProjectionView({
             <div
               role="tablist"
               aria-label="Select near-term snapshot year"
-              className="inline-flex items-center gap-0.5 rounded-xl bg-slate-100 dark:bg-slate-900/80 p-0.5 border border-slate-200/80 dark:border-slate-800"
+              className="inline-flex items-stretch gap-1 rounded-xl bg-slate-100/90 dark:bg-slate-900/80 p-1 border border-slate-200/80 dark:border-slate-800 max-w-full overflow-x-auto"
             >
-              {snapshotYearOptions.map((yr) => {
+              {snapshotYearOptions.map((yr, idx) => {
                 const isSelected = yr === activeSnapshotYear;
+                const relativeLabel =
+                  yr === currentYear
+                    ? 'This year'
+                    : yr === currentYear + 1
+                    ? 'Next year'
+                    : null;
+                const gradientSteps = [
+                  {
+                    active: 'bg-blue-600 text-white shadow-xs ring-1 ring-blue-700/30',
+                    inactive:
+                      'bg-blue-500/10 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 hover:bg-blue-500/20 dark:hover:bg-blue-500/25',
+                    subActive: 'text-blue-100',
+                    subInactive: 'text-blue-600/85 dark:text-blue-300/80',
+                  },
+                  {
+                    active: 'bg-sky-700 text-white shadow-xs ring-1 ring-sky-800/30',
+                    inactive:
+                      'bg-sky-500/10 dark:bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 dark:hover:bg-sky-500/25',
+                    subActive: 'text-sky-100',
+                    subInactive: 'text-sky-700/80 dark:text-sky-300/80',
+                  },
+                  {
+                    active: 'bg-teal-700 text-white shadow-xs ring-1 ring-teal-800/30',
+                    inactive:
+                      'bg-teal-500/10 dark:bg-teal-500/15 text-teal-700 dark:text-teal-300 hover:bg-teal-500/20 dark:hover:bg-teal-500/25',
+                    subActive: 'text-teal-100',
+                    subInactive: 'text-teal-700/80 dark:text-teal-300/80',
+                  },
+                  {
+                    active: 'bg-emerald-700 text-white shadow-xs ring-1 ring-emerald-800/30',
+                    inactive:
+                      'bg-emerald-500/10 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 dark:hover:bg-emerald-500/25',
+                    subActive: 'text-emerald-100',
+                    subInactive: 'text-emerald-700/80 dark:text-emerald-300/80',
+                  },
+                  {
+                    active: 'bg-emerald-800 text-white shadow-xs ring-1 ring-emerald-900/30',
+                    inactive:
+                      'bg-emerald-600/12 dark:bg-emerald-600/18 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-600/22 dark:hover:bg-emerald-600/28',
+                    subActive: 'text-emerald-100',
+                    subInactive: 'text-emerald-800/80 dark:text-emerald-200/80',
+                  },
+                ];
+                const step = gradientSteps[Math.min(idx, gradientSteps.length - 1)];
+
                 return (
                   <button
                     key={yr}
@@ -3026,13 +3071,20 @@ export function FireProjectionView({
                     role="tab"
                     aria-selected={isSelected}
                     onClick={() => setSelectedSnapshotYear(yr)}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-mono tabular-nums font-medium transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-50 shadow-2xs border border-slate-200/70 dark:border-slate-700'
-                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 border border-transparent'
+                    className={`min-w-[54px] px-2.5 py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0 ${
+                      isSelected ? step.active : step.inactive
                     }`}
                   >
-                    {yr}
+                    <span className="text-[11px] font-mono tabular-nums font-semibold leading-none">
+                      {yr}
+                    </span>
+                    <span
+                      className={`text-[9px] font-medium leading-none whitespace-nowrap ${
+                        isSelected ? step.subActive : step.subInactive
+                      }`}
+                    >
+                      {relativeLabel ?? '\u00A0'}
+                    </span>
                   </button>
                 );
               })}

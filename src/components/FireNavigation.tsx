@@ -25,7 +25,7 @@ const FIRE_NAV_ITEMS: Array<{
   shortLabel: string;
   icon: typeof TrendingUp;
 }> = [
-  { id: 'projection', label: 'Horizon Projection', shortLabel: 'Plan', icon: TrendingUp },
+  { id: 'projection', label: 'Future Forecast', shortLabel: 'Forecast', icon: TrendingUp },
   { id: 'portfolio', label: 'Portfolio', shortLabel: 'Portfolio', icon: PieChart },
   { id: 'income', label: 'Income Worksheet', shortLabel: 'Income', icon: Banknote },
   { id: 'expenses', label: 'Expense Worksheet', shortLabel: 'Expenses', icon: ReceiptText },
