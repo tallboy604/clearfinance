@@ -297,7 +297,7 @@ export function WorksheetPieChart({
                         {slice.item.label}
                       </span>
                       {slice.item.badge && (
-                        <span className="shrink-0 rounded px-1 py-0.2 text-[9px] font-medium bg-amber-100/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70">
+                        <span className="shrink-0 text-[10px] italic text-slate-500 dark:text-slate-400">
                           {slice.item.badge}
                         </span>
                       )}
