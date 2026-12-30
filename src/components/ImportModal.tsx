@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
-  FileInput,
+  FileUp,
   FileSpreadsheet,
   Loader2,
   X,
@@ -701,7 +701,7 @@ export function ImportModal({
         <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
             <span className={MODAL_ICON_BLUE}>
-              <FileInput className="w-4 h-4" />
+              <FileUp className="w-4 h-4" />
             </span>
             <div className="min-w-0">
               <h2 id="import-modal-title" className={MODAL_TITLE}>
@@ -763,7 +763,7 @@ export function ImportModal({
                   previewRows.length > 0 || isBusy ? '' : 'mx-auto'
                 }`}
               >
-                {fileNames.length > 0 ? <FileSpreadsheet className="w-4 h-4" /> : <FileInput className="w-4 h-4" />}
+                {fileNames.length > 0 ? <FileSpreadsheet className="w-4 h-4" /> : <FileUp className="w-4 h-4" />}
               </div>
               <div className="min-w-0">
                 <p

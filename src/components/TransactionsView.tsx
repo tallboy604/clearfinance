@@ -7,7 +7,7 @@ import {
   ChevronRight,
   CopyCheck,
   Download,
-  FileInput,
+  FileUp,
   FileSpreadsheet,
   FileText,
   Landmark,
@@ -990,7 +990,7 @@ export function TransactionsView({
             title="Import CSV / XLSX / OFX / QFX / XHB"
             className="min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-50 hover:shadow-2xs inline-flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer"
           >
-            <FileInput className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+            <FileUp className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
             <span>Import</span>
           </button>
 
@@ -1715,7 +1715,7 @@ export function TransactionsView({
               onClick={onOpenImport}
               className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-2 transition-colors cursor-pointer"
             >
-              <FileInput className="w-4 h-4" />
+              <FileUp className="w-4 h-4" />
               Import Statement
             </button>
             <button

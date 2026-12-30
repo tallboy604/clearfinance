@@ -46,6 +46,7 @@ import {
   FireModelingInfoModals,
   ModelingInfoTopic,
 } from './FireModelingInfoModals';
+import { FiStatusIcon } from './FiStatusIcon';
 import { PersonIcon } from './PersonBadge';
 
 interface FireModelingTabProps {
@@ -965,7 +966,16 @@ export function FireModelingTab({
                 Target {formatCompactAxis(deterministicProjection.fiTargetToday, currency)}
               </span>
             </div>
-            <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <FiStatusIcon
+                achieved={monteCarlo.fiReachedNow}
+                yearsUntilFi={
+                  monteCarlo.fiYearMedian !== null
+                    ? Math.max(0, monteCarlo.fiYearMedian - baseYear)
+                    : null
+                }
+                isEmptyPlan={isEmptyPlan}
+              />
               <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate">
                 {mcFiSummary.headline}
               </p>
@@ -1124,7 +1134,16 @@ export function FireModelingTab({
                 Target {formatCompactAxis(deterministicProjection.fiTargetToday, currency)}
               </span>
             </div>
-            <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <FiStatusIcon
+                achieved={historical.fiReachedNow}
+                yearsUntilFi={
+                  historical.fiYearMedian !== null
+                    ? Math.max(0, historical.fiYearMedian - baseYear)
+                    : null
+                }
+                isEmptyPlan={isEmptyPlan}
+              />
               <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate">
                 {histFiSummary.headline}
               </p>

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { FileInput } from 'lucide-react';
+import { FileUp } from 'lucide-react';
 
 interface ReportEmptyStateProps {
   heading: string;
@@ -40,7 +40,7 @@ export function ReportEmptyState({
           onClick={onOpenImport}
           className="min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-2 transition-colors"
         >
-          <FileInput className="w-4 h-4" />
+          <FileUp className="w-4 h-4" />
           {ctaLabel}
         </button>
       </div>

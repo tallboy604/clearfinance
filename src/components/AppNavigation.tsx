@@ -3,7 +3,7 @@ import {
   Database,
   Eye,
   EyeOff,
-  FileInput,
+  FileUp,
   FolderOpen,
   LayoutList,
   Moon,
@@ -170,7 +170,7 @@ export function AppSidebar({
               collapsed ? 'px-0 py-1.5' : 'px-3 py-1.5 gap-1.5'
             }`}
           >
-            <FileInput className={collapsed ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
+            <FileUp className={collapsed ? 'w-4 h-4' : 'w-3.5 h-3.5'} />
             {!collapsed && <span>Import Statement</span>}
           </button>
         </div>
@@ -482,7 +482,7 @@ export function MobileTopBar({
           title="Import statement"
           className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
-          <FileInput className="w-4 h-4" />
+          <FileUp className="w-4 h-4" />
         </button>
         <button
           type="button"

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Check,
-  FileInput,
+  FileUp,
   FolderOpen,
   PenLine,
 } from 'lucide-react';
@@ -29,7 +29,7 @@ interface CashflowUseCaseWelcomeModalProps {
 
 function getUseCaseIcon(id: CashflowChecklistUseCase) {
   if (id === 'manual_tracking') return PenLine;
-  return FileInput;
+  return FileUp;
 }
 
 export function CashflowUseCaseWelcomeModal({

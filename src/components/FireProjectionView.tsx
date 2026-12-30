@@ -65,6 +65,7 @@ import {
   FireProjectionSubTab,
 } from '../utils/urlRouting';
 import { FiCelebration } from './FiCelebration';
+import { FiStatusIcon } from './FiStatusIcon';
 import {
   FireProjectionDrillDownSheet,
   ProjectionDrillDownMetric,
@@ -3815,7 +3816,12 @@ export function FireProjectionView({
               Target {formatCompactAxis(projection.fiTargetToday, currency)}
             </span>
           </div>
-          <div className="flex items-baseline gap-1.5 sm:gap-2.5 min-w-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <FiStatusIcon
+              achieved={isFiReachedNow}
+              yearsUntilFi={yearsUntilFi}
+              isEmptyPlan={isEmptyPlan}
+            />
             <p className="font-mono tabular-nums font-bold text-lg sm:text-2xl leading-tight text-slate-900 dark:text-slate-50 truncate">
               {isEmptyPlan
                 ? '-'
