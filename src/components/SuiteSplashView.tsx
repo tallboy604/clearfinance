@@ -238,7 +238,7 @@ export function SuiteSplashView({
 
                 <div className="space-y-2">
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Project your retirement readiness, organize portfolio assets, and build income and expense baselines.{' '}
+                    Track and organize portfolio assets, plan income and expense streams, then forecast your future finances using de facto standard simulation models.{' '}
                     <button
                       type="button"
                       onClick={() => setShowModels((prev) => !prev)}
