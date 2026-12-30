@@ -105,7 +105,7 @@ export function SuiteSplashView({
       <main className="max-w-6xl mx-auto px-4 sm:px-8">
         {/* Hero Headline */}
         <section className="pt-10 sm:pt-14 pb-6 max-w-3xl space-y-3">
-          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          <p className="text-sm sm:text-base font-medium text-slate-500 dark:text-slate-400">
             Take control of your finances.
           </p>
           <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
