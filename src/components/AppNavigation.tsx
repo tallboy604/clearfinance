@@ -6,11 +6,13 @@ import {
   FileInput,
   FolderOpen,
   LayoutList,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   Save,
   Settings,
+  Sun,
   Undo2,
 } from 'lucide-react';
 import { getAssetUrl } from '../utils/urlRouting';
@@ -49,6 +51,8 @@ interface AppSidebarProps {
   onSaveToLocalFile: () => void;
   onOpenDataFileModal: () => void;
   onSwitchApp?: (app: SuiteApp) => void;
+  isDark: boolean;
+  onSetDarkMode: (isDark: boolean) => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
   todoByTab?: Partial<Record<NavTab, string>>;
@@ -73,6 +77,8 @@ export function AppSidebar({
   onSaveToLocalFile,
   onOpenDataFileModal,
   onSwitchApp,
+  isDark,
+  onSetDarkMode,
   privacyMode,
   onTogglePrivacyMode,
   todoByTab,
@@ -241,6 +247,23 @@ export function AppSidebar({
       <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800">
         <button
           type="button"
+          onClick={() => onSetDarkMode(!isDark)}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className={`w-full min-h-[36px] py-1.5 rounded-xl text-xs font-medium flex items-center transition-colors border bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
+            collapsed ? 'px-0 justify-center' : 'px-3 gap-2'
+          }`}
+        >
+          {isDark ? (
+            <Sun className={collapsed ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+          ) : (
+            <Moon className={collapsed ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+          )}
+          {!collapsed && <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>}
+        </button>
+
+        <button
+          type="button"
           onClick={onTogglePrivacyMode}
           aria-pressed={privacyMode}
           title={privacyMode ? 'Show values (turn off Privacy Mode)' : 'Blur values (Privacy Mode)'}
@@ -364,6 +387,8 @@ interface MobileTopBarProps {
   onOpenImport: () => void;
   onOpenDataFileModal: () => void;
   onSwitchApp?: (app: SuiteApp) => void;
+  isDark: boolean;
+  onSetDarkMode: (isDark: boolean) => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
 }
@@ -378,6 +403,8 @@ export function MobileTopBar({
   onOpenImport,
   onOpenDataFileModal,
   onSwitchApp,
+  isDark,
+  onSetDarkMode,
   privacyMode,
   onTogglePrivacyMode,
 }: MobileTopBarProps) {
@@ -400,6 +427,15 @@ export function MobileTopBar({
       )}
 
       <div className="flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onSetDarkMode(!isDark)}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
         <button
           type="button"
           onClick={onTogglePrivacyMode}

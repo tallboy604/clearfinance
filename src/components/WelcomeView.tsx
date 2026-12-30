@@ -5,6 +5,8 @@ import {
   Database,
   FolderOpen,
   HardDrive,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import {
   AccountCashflowPreview,
@@ -18,6 +20,8 @@ import { SUITE_APP_SUBTITLES, SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitc
 interface WelcomeViewProps {
   isHydratingStorage: boolean;
   isLoadingFile?: boolean;
+  isDark: boolean;
+  onSetDarkMode: (isDark: boolean) => void;
   notice: string | null;
   onLoadFromFile: () => void;
   onGetStarted: () => void;
@@ -94,6 +98,8 @@ export function StorageLoadingSpinner() {
 export function WelcomeView({
   isHydratingStorage,
   isLoadingFile = false,
+  isDark,
+  onSetDarkMode,
   notice,
   onLoadFromFile,
   onGetStarted,
@@ -167,13 +173,24 @@ export function WelcomeView({
             </a>
           </nav>
 
-          <button
-            type="button"
-            onClick={onGetStarted}
-            className="min-h-[36px] px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Get started
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onSetDarkMode(!isDark)}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            >
+              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={onGetStarted}
+              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Get started
+            </button>
+          </div>
         </div>
       </header>
 

@@ -2389,6 +2389,8 @@ export default function App() {
           <FireWelcomeView
             isHydratingStorage={isHydratingFire}
             isLoadingFile={fireIsFileBusy}
+            isDark={isDark}
+            onSetDarkMode={handleSetDarkMode}
             onGetStarted={() => enterFireWorkspace(createEmptyFireDocument(ledger.currency || 'CAD'))}
             onStartWithChecklist={() => {
               enterFireWorkspace(createEmptyFireDocument(ledger.currency || 'CAD'));
@@ -2416,6 +2418,8 @@ export default function App() {
               onSaveToLocalFile={() => void handleSaveFireToLocalFile(undefined, false)}
               onOpenDataFileModal={() => setFireDataFileModalOpen(true)}
               onSwitchApp={setSuiteApp}
+              isDark={isDark}
+              onSetDarkMode={handleSetDarkMode}
               privacyMode={privacyMode}
               onTogglePrivacyMode={togglePrivacyMode}
             />
@@ -2433,6 +2437,8 @@ export default function App() {
                 onUndo={handleFireUndo}
                 onOpenDataFileModal={() => setFireDataFileModalOpen(true)}
                 onSwitchApp={setSuiteApp}
+                isDark={isDark}
+                onSetDarkMode={handleSetDarkMode}
                 privacyMode={privacyMode}
                 onTogglePrivacyMode={togglePrivacyMode}
               />
@@ -2756,6 +2762,8 @@ export default function App() {
         <WelcomeView
           isHydratingStorage={isHydratingStorage}
           isLoadingFile={isFileBusy}
+          isDark={isDark}
+          onSetDarkMode={handleSetDarkMode}
           notice={welcomeNotice}
           onLoadFromFile={() => handleRequestLoadCashflowWithConfirm(closeDataFileModal)}
           onGetStarted={handleGetStarted}
@@ -2787,6 +2795,8 @@ export default function App() {
             onSaveToLocalFile={() => void handleSaveToLocalFile(undefined, false)}
             onOpenDataFileModal={() => setDataFileModalOpen(true)}
             onSwitchApp={setSuiteApp}
+            isDark={isDark}
+            onSetDarkMode={handleSetDarkMode}
             privacyMode={privacyMode}
             onTogglePrivacyMode={togglePrivacyMode}
           />
@@ -2806,6 +2816,8 @@ export default function App() {
               onOpenImport={() => setImportOpen(true)}
               onOpenDataFileModal={() => setDataFileModalOpen(true)}
               onSwitchApp={setSuiteApp}
+              isDark={isDark}
+              onSetDarkMode={handleSetDarkMode}
               privacyMode={privacyMode}
               onTogglePrivacyMode={togglePrivacyMode}
             />

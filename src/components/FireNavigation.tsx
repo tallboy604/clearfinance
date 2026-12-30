@@ -5,12 +5,14 @@ import {
   Eye,
   EyeOff,
   FolderOpen,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   PieChart,
   ReceiptText,
   Save,
   Settings,
+  Sun,
   TrendingUp,
   Undo2,
   Users,
@@ -53,6 +55,8 @@ interface FireSidebarProps {
   onSaveToLocalFile: () => void;
   onOpenDataFileModal: () => void;
   onSwitchApp: (app: SuiteApp) => void;
+  isDark: boolean;
+  onSetDarkMode: (isDark: boolean) => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
 }
@@ -74,6 +78,8 @@ export function FireSidebar({
   onSaveToLocalFile,
   onOpenDataFileModal,
   onSwitchApp,
+  isDark,
+  onSetDarkMode,
   privacyMode,
   onTogglePrivacyMode,
 }: FireSidebarProps) {
@@ -173,6 +179,23 @@ export function FireSidebar({
 
       {/* Bottom Storage & Data File Controls */}
       <div className="space-y-1.5 pt-3 border-t border-slate-200 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => onSetDarkMode(!isDark)}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className={`w-full min-h-[36px] py-1.5 rounded-xl text-xs font-medium flex items-center transition-colors border bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer ${
+            collapsed ? 'px-0 justify-center' : 'px-3 gap-2'
+          }`}
+        >
+          {isDark ? (
+            <Sun className={collapsed ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+          ) : (
+            <Moon className={collapsed ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
+          )}
+          {!collapsed && <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>}
+        </button>
+
         <button
           type="button"
           onClick={onTogglePrivacyMode}
@@ -294,6 +317,8 @@ interface FireMobileTopBarProps {
   onUndo: () => void;
   onOpenDataFileModal: () => void;
   onSwitchApp: (app: SuiteApp) => void;
+  isDark: boolean;
+  onSetDarkMode: (isDark: boolean) => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
 }
@@ -306,6 +331,8 @@ export function FireMobileTopBar({
   onUndo,
   onOpenDataFileModal,
   onSwitchApp,
+  isDark,
+  onSetDarkMode,
   privacyMode,
   onTogglePrivacyMode,
 }: FireMobileTopBarProps) {
@@ -314,6 +341,15 @@ export function FireMobileTopBar({
       <SuiteAppSwitcher activeApp="fire" onSwitchApp={onSwitchApp} variant="mobile" />
 
       <div className="flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => onSetDarkMode(!isDark)}
+          aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+        >
+          {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+        </button>
         <button
           type="button"
           onClick={onTogglePrivacyMode}

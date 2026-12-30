@@ -13,6 +13,7 @@ import {
   ClipboardCheck,
   Edit3,
   Flame,
+  Hand,
   History,
   Hourglass,
   Info,
@@ -26,6 +27,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Table2,
+  ThumbsUp,
   TrendingUp,
   Unlock,
   X,
@@ -668,6 +670,22 @@ export function FireProjectionView({
     return projection.rows.slice(0, 5).map((r) => r.year);
   }, [currentYear, projection.rows]);
 
+  const snapshotSwrStatusByYear = useMemo(() => {
+    const map = new Map<number, boolean>();
+    for (const yr of snapshotYearOptions) {
+      const row = projection.rows.find((r) => r.year === yr);
+      if (!row) continue;
+      const startBalance = Math.max(
+        0,
+        isReal ? row.startingPortfolioReal : row.startingPortfolioNominal
+      );
+      const totalExpenses = Math.max(0, isReal ? row.expensesReal : row.expensesNominal);
+      const swrAmount = startBalance * swrRateDecimal;
+      map.set(yr, totalExpenses <= swrAmount);
+    }
+    return map;
+  }, [isReal, projection.rows, snapshotYearOptions, swrRateDecimal]);
+
   const activeSnapshotRow = useMemo(() => {
     const bySelected = projection.rows.find((r) => r.year === selectedSnapshotYear);
     if (bySelected) return bySelected;
@@ -805,6 +823,9 @@ export function FireProjectionView({
     const netChange = endBalance - startBalance;
     const netChangePct = startBalance > 0 ? (netChange / startBalance) * 100 : null;
     const isWithinSwr = totalExpenses <= swrAmount;
+    const swrDelta = totalExpenses - swrAmount;
+    const swrDiffPct = swrAmount > 0 ? (swrDelta / swrAmount) * 100 : null;
+    const effectiveWithdrawalRatePct = startBalance > 0 ? (totalExpenses / startBalance) * 100 : null;
     const maxBar = Math.max(1, totalIncomeWithGrowth, totalExpenses, swrAmount, Math.abs(netChange));
 
     const buildCompactLegend = (
@@ -840,6 +861,9 @@ export function FireProjectionView({
       swrAmount,
       swrPct: effectiveAssumptions.safeWithdrawalRatePct,
       isWithinSwr,
+      swrDelta,
+      swrDiffPct,
+      effectiveWithdrawalRatePct,
       incomeSegments,
       incomeLegend: buildCompactLegend(incomeSegments, '__portfolio_growth__', 5),
       expenseSegments,
@@ -3087,6 +3111,7 @@ export function FireProjectionView({
                   },
                 ];
                 const step = gradientSteps[Math.min(idx, gradientSteps.length - 1)];
+                const isWithinSwr = snapshotSwrStatusByYear.get(yr);
 
                 return (
                   <button
@@ -3094,13 +3119,42 @@ export function FireProjectionView({
                     type="button"
                     role="tab"
                     aria-selected={isSelected}
+                    title={
+                      isWithinSwr === undefined
+                        ? `${yr}`
+                        : `${yr}: Expenses ${
+                            isWithinSwr ? 'within' : 'above'
+                          } ${effectiveAssumptions.safeWithdrawalRatePct}% SWR`
+                    }
                     onClick={() => setSelectedSnapshotYear(yr)}
-                    className={`min-w-[54px] px-2.5 py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0 ${
+                    className={`min-w-[60px] px-2.5 py-1 rounded-lg flex flex-col items-center justify-center gap-0.5 transition-all cursor-pointer shrink-0 ${
                       isSelected ? step.active : step.inactive
                     }`}
                   >
-                    <span className="text-[11px] font-mono tabular-nums font-semibold leading-none">
-                      {yr}
+                    <span className="inline-flex items-center gap-1">
+                      <span className="text-[11px] font-mono tabular-nums font-semibold leading-none">
+                        {yr}
+                      </span>
+                      {isWithinSwr !== undefined &&
+                        (isSelected ? (
+                          <span className="w-3.5 h-3.5 rounded-full bg-white/95 inline-flex items-center justify-center shrink-0 shadow-2xs">
+                            {isWithinSwr ? (
+                              <ThumbsUp className="w-2.5 h-2.5 text-emerald-600" aria-hidden="true" />
+                            ) : (
+                              <Hand className="w-2.5 h-2.5 text-rose-600" aria-hidden="true" />
+                            )}
+                          </span>
+                        ) : isWithinSwr ? (
+                          <ThumbsUp
+                            className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Hand
+                            className="w-3 h-3 text-rose-600 dark:text-rose-400 shrink-0"
+                            aria-hidden="true"
+                          />
+                        ))}
                     </span>
                     <span
                       className={`text-[9px] font-medium leading-none whitespace-nowrap ${
@@ -3171,6 +3225,85 @@ export function FireProjectionView({
                 <p className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5 privacy-blur">
                   {formatCompactAxis(currentYearSnapshot.startBalance, currency)} →{' '}
                   {formatCompactAxis(currentYearSnapshot.endBalance, currency)}
+                </p>
+              </div>
+            )}
+
+            {/* Expenses vs Safe Withdrawal Rate (SWR) KPI */}
+            {currentYearSnapshot && (
+              <div
+                className={`rounded-xl border px-3 py-2 ${
+                  currentYearSnapshot.isWithinSwr
+                    ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-900/60'
+                    : 'bg-rose-50/70 dark:bg-rose-950/30 border-rose-200/80 dark:border-rose-900/60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                    Expenses vs {currentYearSnapshot.swrPct}% SWR
+                  </p>
+                  {currentYearSnapshot.effectiveWithdrawalRatePct !== null && (
+                    <span className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {currentYearSnapshot.effectiveWithdrawalRatePct.toFixed(1)}% rate
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2 mt-0.5">
+                  <div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0">
+                    {Math.abs(currentYearSnapshot.swrDelta) < 1 ? (
+                      <span className="font-mono tabular-nums font-bold text-base leading-tight text-emerald-700 dark:text-emerald-400">
+                        At {currentYearSnapshot.swrPct}% SWR
+                      </span>
+                    ) : (
+                      <>
+                        <span
+                          className={`font-mono tabular-nums font-bold text-lg leading-tight privacy-blur ${
+                            currentYearSnapshot.isWithinSwr
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {fmt(Math.abs(currentYearSnapshot.swrDelta))}
+                        </span>
+                        <span
+                          className={`text-xs font-semibold ${
+                            currentYearSnapshot.isWithinSwr
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-rose-700 dark:text-rose-400'
+                          }`}
+                        >
+                          {currentYearSnapshot.isWithinSwr ? 'below SWR' : 'above SWR'}
+                        </span>
+                        {currentYearSnapshot.swrDiffPct !== null && (
+                          <span
+                            className={`font-mono tabular-nums text-xs font-semibold ${
+                              currentYearSnapshot.isWithinSwr
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-rose-700 dark:text-rose-400'
+                            }`}
+                          >
+                            ({currentYearSnapshot.swrDiffPct > 0 ? '+' : ''}
+                            {currentYearSnapshot.swrDiffPct.toFixed(1)}%)
+                          </span>
+                        )}
+                      </>
+                    )}
+                  </div>
+                  {currentYearSnapshot.isWithinSwr ? (
+                    <ThumbsUp
+                      className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Hand
+                      className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+                <p className="text-[10.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-0.5 privacy-blur">
+                  {formatCompactAxis(currentYearSnapshot.totalExpenses, currency)} expenses vs{' '}
+                  {formatCompactAxis(currentYearSnapshot.swrAmount, currency)} SWR
                 </p>
               </div>
             )}
