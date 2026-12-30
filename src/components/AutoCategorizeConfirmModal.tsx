@@ -16,6 +16,18 @@ import {
 import { compareCategoryNames } from '../utils/categories';
 import { buildCategoryDisplayNameMap, formatCurrency } from '../utils/defaults';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import {
+  MODAL_BACKDROP,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_BLUE,
+  MODAL_PANEL_BASE,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from './modalStyles';
 
 interface AutoCategorizeConfirmModalProps {
   open: boolean;
@@ -363,7 +375,7 @@ export function AutoCategorizeConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      className={MODAL_BACKDROP}
       role="dialog"
       aria-modal="true"
       aria-labelledby="autocat-confirm-title"
@@ -371,21 +383,21 @@ export function AutoCategorizeConfirmModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+      <div className={`max-w-4xl ${MODAL_PANEL_BASE}`}>
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+            <span className={MODAL_ICON_BLUE}>
               <Sparkles className="w-4 h-4" />
             </span>
             <div className="min-w-0">
               <h2
                 id="autocat-confirm-title"
-                className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                className={MODAL_TITLE}
               >
                 Apply Automation Rules
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className={MODAL_SUBTITLE}>
                 {scopedTransactionIds && (
                   <span className="font-medium text-blue-700 dark:text-blue-300 mr-1.5">
                     Filtered{scopeLabel ? ` (${scopeLabel})` : ''} ·{' '}
@@ -404,7 +416,7 @@ export function AutoCategorizeConfirmModal({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_CLOSE_BTN}
           >
             <X className="w-4 h-4" />
           </button>
@@ -999,11 +1011,11 @@ export function AutoCategorizeConfirmModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <div className={`${MODAL_FOOTER} justify-end`}>
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+            className={MODAL_SECONDARY_BTN}
           >
             {analysis.applicableCount > 0 ? 'Cancel' : 'Close'}
           </button>
@@ -1023,7 +1035,7 @@ export function AutoCategorizeConfirmModal({
                   }
                 )
               }
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
             >
               <Sparkles className="w-3.5 h-3.5" />
               Apply {uncatCount.toLocaleString()} Categorization{uncatCount === 1 ? '' : 's'}

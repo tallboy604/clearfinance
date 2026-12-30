@@ -718,7 +718,7 @@ export function FirePeopleAccountsView({
                   })}
                   <label
                     htmlFor="person-custom-color"
-                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
                   >
                     <input
                       id="person-custom-color"

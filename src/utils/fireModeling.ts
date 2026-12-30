@@ -842,6 +842,7 @@ export interface HistoricalCohortResult {
   endingReal: number;
   endingNominal: number;
   first5YrRealCagrPct: number;
+  first5YrRealReturns: Array<{ year: number; returnPct: number }>;
   notableEventLabel: string | null;
   notableEventShort: string | null;
   realPath: number[];
@@ -919,6 +920,7 @@ export function runHistoricalBacktest(
     let fiAge: number | null = fiReachedNow ? currentAge : null;
     let first5Compounded = 1;
     const first5Window = Math.min(5, horizonYears);
+    const first5YrRealReturns: Array<{ year: number; returnPct: number }> = [];
 
     const realPath = new Array<number>(horizonYears);
     const nominalPath = new Array<number>(horizonYears);
@@ -934,6 +936,10 @@ export function runHistoricalBacktest(
 
       if (y < first5Window) {
         first5Compounded *= Math.max(0.05, 1 + realRet);
+        first5YrRealReturns.push({
+          year: m.year,
+          returnPct: realRet * 100,
+        });
       }
 
       const fixedFlowReal = cumInflation > 0 ? slot.fixedNominalNetFlow / cumInflation : 0;
@@ -989,6 +995,7 @@ export function runHistoricalBacktest(
       endingReal: balReal,
       endingNominal: nominalPath[nominalPath.length - 1] ?? startBal,
       first5YrRealCagrPct,
+      first5YrRealReturns,
       notableEventLabel: notable?.label ?? null,
       notableEventShort: notable?.shortLabel ?? null,
       realPath,

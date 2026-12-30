@@ -1,27 +1,22 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
   ChevronDown,
   ChevronUp,
   Flame,
-  HelpCircle,
   Link2,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   TrendingUp,
-  X,
 } from 'lucide-react';
 import { FireAssumptions, FireDocument, FireIncomeWorksheet } from '../types/fire';
 import {
   WORLD_ASSUMPTION_PRESETS,
   WorldAssumptionPresetId,
 } from '../utils/fireDefaults';
-import {
-  MODAL_CLOSE_BTN,
-  MODAL_PRIMARY_BTN,
-} from './modalStyles';
+import { InfoIconButton, InfoModal } from './InfoModal';
 import { NumericInput } from './NumericInput';
 
 interface LandmarkPreset {
@@ -249,15 +244,6 @@ export function FireWorldAssumptionsSection({
     ]
   );
 
-  useEffect(() => {
-    if (!activeHelpKey) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveHelpKey(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [activeHelpKey]);
-
   const applyPreset = (presetId: WorldAssumptionPresetId) => {
     const preset = WORLD_ASSUMPTION_PRESETS[presetId];
     const values = preset.values;
@@ -398,20 +384,12 @@ export function FireWorldAssumptionsSection({
     const isShowing = activeHelpKey === key;
 
     return (
-      <button
-        type="button"
+      <InfoIconButton
+        label={`About ${explanation.title}`}
+        expanded={isShowing}
+        active={isShowing}
         onClick={() => setActiveHelpKey((prev) => (prev === key ? null : key))}
-        aria-expanded={isShowing}
-        aria-label={`About ${explanation.title}`}
-        title={`About ${explanation.title}`}
-        className={`w-4 h-4 rounded-full inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
-          isShowing
-            ? 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300'
-            : 'text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
-        }`}
-      >
-        <HelpCircle className="w-3.5 h-3.5" />
-      </button>
+      />
     );
   };
 
@@ -536,6 +514,9 @@ export function FireWorldAssumptionsSection({
         /* COLLAPSED BASIC PARAMETERS BAR (matches global Projection Parameters strip) */
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 shadow-2xs">
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3.5 sm:gap-y-1 text-[11px] sm:text-xs leading-tight min-w-0 flex-1">
+            <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300 shrink-0">
+              Basic
+            </span>
             {/* Metric 1: Inflation */}
             <div className="flex items-center gap-1 min-w-0 truncate">
               <Flame className="w-3 h-3 text-orange-600 dark:text-orange-400 shrink-0" aria-hidden="true" />
@@ -616,17 +597,16 @@ export function FireWorldAssumptionsSection({
             onClick={() => setIsExpanded(true)}
             aria-expanded={false}
             aria-label="Edit Basic Parameters"
-            className="min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            className="min-h-[34px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <SlidersHorizontal className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span className="sm:hidden">Edit</span>
-            <span className="hidden sm:inline">Adjust Parameters</span>
+            <span>Edit</span>
             <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
         </div>
       ) : (
         /* INLINE EXPANDED BASIC PARAMETERS EDITOR (matches Projection Parameters card) */
-        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 shadow-sm transition-all">
+        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 shadow-sm transition-all">
           {/* Header */}
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 sm:pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
@@ -657,7 +637,7 @@ export function FireWorldAssumptionsSection({
                 type="button"
                 onClick={() => setIsExpanded(false)}
                 aria-expanded={true}
-                className="min-h-[28px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="min-h-[34px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Done</span>
                 <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -869,62 +849,23 @@ export function FireWorldAssumptionsSection({
         </div>
       )}
 
-      {/* Help Explanation Popover */}
-      {activeExplanation && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-[1px] p-4"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setActiveHelpKey(null);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`About ${activeExplanation.title}`}
-            className="w-full max-w-sm bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
-          >
-            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <HelpCircle className="w-3.5 h-3.5" />
-                </div>
-                <span className="font-display font-bold text-sm text-slate-900 dark:text-slate-50 truncate">
-                  {activeExplanation.title}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveHelpKey(null)}
-                aria-label="Close explanation"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="p-4 space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-50/50 dark:bg-[#11161A]">
-              <p>{activeExplanation.whatItIs}</p>
-              <p className="text-slate-600 dark:text-slate-400">
-                {activeExplanation.howItAffects}
-              </p>
-              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-blue-700 dark:text-blue-300">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
-                  Guideline:{' '}
-                </span>
-                {activeExplanation.reasonableRange}
-              </div>
-            </div>
-            <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex justify-end bg-white dark:bg-[#161D22]">
-              <button
-                type="button"
-                onClick={() => setActiveHelpKey(null)}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Unified Info Modal */}
+      <InfoModal
+        open={Boolean(activeExplanation)}
+        title={activeExplanation?.title ?? ''}
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[60]"
+        onClose={() => setActiveHelpKey(null)}
+        sections={
+          activeExplanation
+            ? [
+                { heading: 'What it is', body: activeExplanation.whatItIs },
+                { heading: 'How it affects your forecast', body: activeExplanation.howItAffects },
+              ]
+            : undefined
+        }
+        guideline={activeExplanation?.reasonableRange}
+      />
     </>
   );
 }

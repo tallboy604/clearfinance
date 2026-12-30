@@ -457,8 +457,11 @@ export default function App() {
         }),
         label
       );
+      if (/^(Apply |Reset )/.test(label)) {
+        showToast(label, true);
+      }
     },
-    [updateFireDoc]
+    [showToast, updateFireDoc]
   );
 
   const handleUpdateFireModelingSettings = useCallback(
@@ -473,8 +476,11 @@ export default function App() {
         }),
         label
       );
+      if (/^(Apply |Reset )/.test(label)) {
+        showToast(label, true);
+      }
     },
-    [updateFireDoc]
+    [showToast, updateFireDoc]
   );
 
   const handleUpdateFireYearOverride = useCallback(
@@ -2632,9 +2638,9 @@ export default function App() {
                   onClick={() => handleSetChecklistButtonHidden(true, true)}
                   aria-label="Hide Setup Checklist button"
                   title="Hide button (restore in Settings → Display)"
-                  className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
+                  className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
                 >
-                  <X className="w-2.5 h-2.5" />
+                  <X className="w-3 h-3" />
                 </button>
               </div>
             )}
@@ -3083,9 +3089,9 @@ export default function App() {
                 onClick={() => handleSetCashflowChecklistButtonHidden(true, true)}
                 aria-label="Hide Setup Checklist button"
                 title="Hide button (restore in Settings → Display)"
-                className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
+                className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
               >
-                <X className="w-2.5 h-2.5" />
+                <X className="w-3 h-3" />
               </button>
             </div>
           )}

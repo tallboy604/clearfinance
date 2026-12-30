@@ -1304,6 +1304,9 @@ export function FireProjectionView({
       {!isControlsExpanded ? (
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 shadow-2xs">
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3.5 sm:gap-y-1 text-[11px] sm:text-xs leading-tight min-w-0 flex-1">
+            <span className="hidden lg:inline-flex items-center px-1.5 py-0.5 rounded-md bg-blue-50 dark:bg-blue-950/60 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300 shrink-0">
+              Global
+            </span>
             {/* Metric 0: Retirement Age */}
             <div className="flex items-center gap-1 min-w-0 truncate">
               <Sunset className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
@@ -1489,19 +1492,18 @@ export function FireProjectionView({
             type="button"
             onClick={() => setIsControlsExpanded(true)}
             aria-expanded={false}
-            aria-label="Adjust Projection Parameters"
-            className="min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+            aria-label="Edit Projection Parameters"
+            className="min-h-[34px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
           >
             <SlidersHorizontal className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-            <span className="sm:hidden">Edit</span>
-            <span className="hidden sm:inline">Adjust Settings</span>
+            <span>Edit</span>
             <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
         </div>
       ) : (
         <div
           ref={parametersSectionRef}
-          className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2 sm:space-y-3.5 shadow-sm transition-all"
+          className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-xl p-2.5 sm:p-4 space-y-2 sm:space-y-3.5 shadow-sm transition-all"
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 sm:pb-2.5">
             <div className="flex items-center gap-2 min-w-0">
@@ -1547,7 +1549,7 @@ export function FireProjectionView({
                 type="button"
                 onClick={() => setIsControlsExpanded(false)}
                 aria-expanded={true}
-                className="min-h-[28px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+                className="min-h-[34px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Done</span>
                 <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
@@ -3736,15 +3738,6 @@ export function FireProjectionView({
             </div>
           )}
 
-          {/* World Assumptions (Read-Only Summary + Edit Modal) */}
-      <FireWorldAssumptionsSection
-        fireDoc={fireDoc}
-        effectiveAssumptions={effectiveAssumptions}
-        sources={sources}
-        onUpdateAssumptions={onUpdateAssumptions}
-        onUpdateIncomeWorksheet={onUpdateIncomeWorksheet}
-      />
-
       {/* Primary Outcome Highlight Strip (matching Monte Carlo & Back Test) */}
       <div className="bg-slate-200 dark:bg-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden grid grid-cols-2 xl:grid-cols-4 gap-px">
         {/* Card 1: Plan Funded through Horizon Age */}
@@ -3899,6 +3892,15 @@ export function FireProjectionView({
           </p>
         </div>
       </div>
+
+      {/* Basic Parameters (Summary Strip + Inline Editor) */}
+      <FireWorldAssumptionsSection
+        fireDoc={fireDoc}
+        effectiveAssumptions={effectiveAssumptions}
+        sources={sources}
+        onUpdateAssumptions={onUpdateAssumptions}
+        onUpdateIncomeWorksheet={onUpdateIncomeWorksheet}
+      />
 
       {/* Full-Width Chart Card */}
       <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3">

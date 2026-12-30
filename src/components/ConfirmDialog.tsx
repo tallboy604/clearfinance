@@ -1,4 +1,4 @@
-import { AlertTriangle, HelpCircle, X } from 'lucide-react';
+import { AlertTriangle, Info, X } from 'lucide-react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
 import {
   MODAL_BACKDROP,
@@ -63,7 +63,7 @@ export function ConfirmDialog({
               {destructive ? (
                 <AlertTriangle className="w-4 h-4" />
               ) : (
-                <HelpCircle className="w-4 h-4" />
+                <Info className="w-4 h-4" />
               )}
             </span>
             <h3 id="confirm-dialog-title" className={MODAL_TITLE}>

@@ -350,7 +350,7 @@ export function AppSidebar({
             }`}
           >
             <Save className={collapsed ? 'w-4 h-4 shrink-0' : 'w-3.5 h-3.5 shrink-0'} />
-            {!collapsed && <span>Save</span>}
+            {!collapsed && <span>Save File</span>}
           </button>
         </div>
 

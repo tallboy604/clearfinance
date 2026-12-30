@@ -140,7 +140,7 @@ export function DataFileModalShell({
 
   const statusBadge = hasUnsavedFileChanges ? (
     badgeVariant === 'pill' ? (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 shrink-0">
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 shrink-0">
         Unsaved
       </span>
     ) : (
@@ -150,7 +150,7 @@ export function DataFileModalShell({
     )
   ) : hasLocalFileHandle ? (
     badgeVariant === 'pill' ? (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1 shrink-0">
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1 shrink-0">
         <Check className="w-2.5 h-2.5" />
         Linked
       </span>
@@ -162,7 +162,7 @@ export function DataFileModalShell({
     )
   ) : localFileName ? (
     badgeVariant === 'pill' ? (
-      <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
         Loaded
       </span>
     ) : (

@@ -9,6 +9,18 @@ import { getAssetUrl } from '../utils/urlRouting';
 import { normalizeCategorySortKey } from '../utils/categories';
 import { NumericInput } from './NumericInput';
 import { useEscapeKey } from '../hooks/useEscapeKey';
+import {
+  MODAL_BACKDROP,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_BLUE,
+  MODAL_PANEL_BASE,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from './modalStyles';
 
 interface ExpenseCompareActualsModalProps {
   open: boolean;
@@ -350,7 +362,7 @@ export function ExpenseCompareActualsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
+      className={MODAL_BACKDROP}
       role="dialog"
       aria-modal="true"
       aria-labelledby="compare-actuals-modal-title"
@@ -358,11 +370,11 @@ export function ExpenseCompareActualsModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
+      <div className={`max-w-4xl ${MODAL_PANEL_BASE}`}>
         {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 flex items-center justify-center shrink-0">
+            <div className={MODAL_ICON_BLUE}>
               <img
                 src={getAssetUrl('assets/clear-cashflow-logo.png')}
                 alt="ClearCashflow"
@@ -373,14 +385,14 @@ export function ExpenseCompareActualsModal({
             <div className="min-w-0">
               <h2
                 id="compare-actuals-modal-title"
-                className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+                className={MODAL_TITLE}
               >
                 Compare to ClearCashflow Actuals
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 sm:hidden font-mono tabular-nums">
+              <p className={`${MODAL_SUBTITLE} sm:hidden font-mono tabular-nums`}>
                 {activePeriodLabel} 12-month actuals
               </p>
-              <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400">
+              <p className={`hidden sm:block ${MODAL_SUBTITLE}`}>
                 Compare your projected expenses with 12-month ClearCashflow spending ({activePeriodLabel}). Add missing categories, update individual rows from actuals, or edit amounts manually.
               </p>
             </div>
@@ -390,7 +402,7 @@ export function ExpenseCompareActualsModal({
             type="button"
             onClick={onClose}
             aria-label="Close compare to actuals modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_CLOSE_BTN}
           >
             <X className="w-4 h-4" />
           </button>
@@ -895,7 +907,7 @@ export function ExpenseCompareActualsModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+        <div className={MODAL_FOOTER}>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
             {draftRows.length} worksheet item{draftRows.length === 1 ? '' : 's'} · New regular total{' '}
             <strong className="text-slate-800 dark:text-slate-200">{fmt(totals.projectedTotal)}/yr</strong>
@@ -905,14 +917,14 @@ export function ExpenseCompareActualsModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+              className={MODAL_SECONDARY_BTN}
             >
               Cancel
             </button>
             <button
               type="button"
               onClick={handleCommit}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
             >
               <Check className="w-3.5 h-3.5 shrink-0" />
               <span>Save Changes</span>
