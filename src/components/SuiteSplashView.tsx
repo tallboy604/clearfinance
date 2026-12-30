@@ -58,34 +58,36 @@ export function SuiteSplashView({
             ClearFinance
           </span>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onOpenCashflow}
-              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-blue-50 dark:bg-[#161D22] dark:hover:bg-blue-950/40 border border-blue-600 dark:border-blue-500 text-blue-700 dark:text-blue-300 text-xs font-medium inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Open ClearCashflow"
+              title="Open ClearCashflow"
+              className="group w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <img
                 src={getAssetUrl('assets/clear-cashflow-logo.png')}
                 alt=""
                 aria-hidden="true"
                 referrerPolicy="no-referrer"
-                className="w-4 h-4 object-contain shrink-0"
+                className="w-5 h-5 object-contain grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 transition-all"
               />
-              <span>Open ClearCashflow</span>
             </button>
             <button
               type="button"
               onClick={onOpenFire}
-              className="min-h-[36px] px-3 sm:px-3.5 py-1.5 rounded-lg bg-white hover:bg-emerald-50 dark:bg-[#161D22] dark:hover:bg-emerald-950/40 border border-emerald-600 dark:border-emerald-500 text-emerald-700 dark:text-emerald-300 text-xs font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              aria-label="Open ClearFIRE"
+              title="Open ClearFIRE"
+              className="group w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <img
                 src={getAssetUrl('assets/clear-fire-logo.png')}
                 alt=""
                 aria-hidden="true"
                 referrerPolicy="no-referrer"
-                className="w-4 h-4 object-contain shrink-0"
+                className="w-5 h-5 object-contain grayscale opacity-60 group-hover:grayscale-0 group-hover:opacity-100 transition-all"
               />
-              <span>Open ClearFIRE</span>
             </button>
             <button
               type="button"
