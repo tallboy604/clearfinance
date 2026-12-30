@@ -2315,6 +2315,10 @@ export default function App() {
                     cashflowCategories={ledger.categories}
                     onUpdateWorksheet={handleUpdateFireExpenseWorksheet}
                     onUpdateAssumptions={handleUpdateFireAssumptions}
+                    onOpenCashflow={() => {
+                      setActiveTab('transactions');
+                      setSuiteApp('cashflow');
+                    }}
                   />
                 )}
 
@@ -2322,6 +2326,14 @@ export default function App() {
                   <FirePeopleAccountsView
                     fireDoc={fireDoc}
                     onUpdateIncomeWorksheet={handleUpdateFireIncomeWorksheet}
+                    onGoToIncome={(subTab) => {
+                      if (subTab) setFireIncomeSubTab(subTab);
+                      setFireTab('income');
+                    }}
+                    onGoToPortfolio={(subTab) => {
+                      if (subTab) setFirePortfolioSubTab(subTab);
+                      setFireTab('portfolio');
+                    }}
                   />
                 )}
 
@@ -2341,6 +2353,7 @@ export default function App() {
                     isFileBusy={fireIsFileBusy}
                     onRequestClearBrowserStorage={() => setFireConfirmClearStorageOpen(true)}
                     onUpdateAssumptions={handleUpdateFireAssumptions}
+                    onOpenCashflow={() => setSuiteApp('cashflow')}
                     onChangeCurrency={(nextCurrency) => {
                       updateFireDoc(
                         (prev) => ({ ...prev, currency: nextCurrency }),
@@ -2602,6 +2615,10 @@ export default function App() {
                   onDrillDown={setDrillDown}
                   onOpenImport={() => setImportOpen(true)}
                   onGoToUncategorized={() => setActiveTab('transactions')}
+                  onGoToTagsSettings={() => {
+                    setSettingsSubTab('tags');
+                    setActiveTab('settings');
+                  }}
                   onEditTransaction={(tx) => setEditorState({ open: true, transaction: tx })}
                   onQuickCategorize={handleQuickCategorize}
                   onOpenRuleModal={(tx, matchingRules) =>

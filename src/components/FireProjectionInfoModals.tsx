@@ -146,7 +146,7 @@ export function FireProjectionInfoModals({
           detail: `Sets the ${horizonSpanYears}-year simulation length for all ${monteCarlo.trialCount.toLocaleString()} trials; a trial counts as successful only if wealth stays above $0 through Age ${displayedHorizonAge}.`,
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: `Sets each historical cohort window to ${horizonSpanYears} years from your current age through Age ${displayedHorizonAge}, wrapping past the dataset end if needed.`,
         },
       ],
@@ -176,7 +176,7 @@ export function FireProjectionInfoModals({
           detail: `Initializes every one of the ${monteCarlo.trialCount.toLocaleString()} randomized lifetime trials at this exact Year 1 balance.`,
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: `Sets the identical Year 1 starting portfolio across all ${historical.totalCohorts} historical market starting years.`,
         },
       ],
@@ -206,7 +206,7 @@ export function FireProjectionInfoModals({
           detail: 'Feeds your real annual net cashflow schedule so pre-retirement savings compound across randomized returns and inflation before withdrawals begin.',
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: 'Feeds the same annual net cashflow schedule into every historical cohort, testing how working-year savings interact with real historical crashes and booms.',
         },
       ],
@@ -236,7 +236,7 @@ export function FireProjectionInfoModals({
           detail: 'Drives annual retirement withdrawals across every simulated path and sets the FI Target milestone tracked for FI Success % and FI timing percentiles.',
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: 'Drives real cash outflows replayed through historical bear markets and inflation spikes, and defines the FI Target milestone across every historical cohort.',
         },
       ],
@@ -260,7 +260,7 @@ export function FireProjectionInfoModals({
           detail: 'Sets the FI Target wealth threshold used to measure FI Success % and P10/Median/P90 FI Years; trial withdrawals still use your modeled cashflows.',
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: 'Sets the FI Target threshold tracked across historical cohorts (FI Success % and Median FI Year); cohort withdrawals still use your modeled cashflows.',
         },
       ],
@@ -288,7 +288,7 @@ export function FireProjectionInfoModals({
           detail: 'Displays percentile bands (P10–P90), sample trajectories, and terminal balances in either constant purchasing power or each trial’s compounded random inflation.',
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: 'Scales every historical cohort trajectory and FI Target line by either constant today’s dollars or cumulative historical inflation for that era.',
         },
       ],
@@ -313,7 +313,7 @@ export function FireProjectionInfoModals({
           detail: 'Blends expected returns, standard deviations, and equity-bond correlation across these three asset classes to generate randomized annual returns in every trial.',
         },
         {
-          model: 'Back Testing',
+          model: 'Back Test',
           detail: 'Blends actual historical annual Equity, Bond, and Cash returns year-by-year across every historical market cohort.',
         },
       ],
@@ -335,7 +335,7 @@ export function FireProjectionInfoModals({
       subtitle: `Deterministic steady-return forecast through Age ${displayedHorizonAge}`,
       paragraphs: [
         'Applies your expected pre- and post-retirement returns, fixed inflation, tax rate, income streams, expenses, and one-time life events evenly each year.',
-        'Best for understanding your year-by-year budget baseline and checking exact cashflows. Because real markets swing up and down, always cross-check this result against Monte Carlo and Back Testing.',
+        'Best for understanding your year-by-year budget baseline and checking exact cashflows. Because real markets swing up and down, always cross-check this result against Monte Carlo and Back Test.',
       ],
       ctaLabel: 'Explore Basic',
       ctaTab: 'basic',
@@ -362,13 +362,13 @@ export function FireProjectionInfoModals({
       ctaTab: 'montecarlo',
     },
     backtesting: {
-      title: 'Historical Back Testing',
+      title: 'Back Test',
       subtitle: `${historical.totalCohorts} real-world market cohorts through Age ${displayedHorizonAge}`,
       paragraphs: [
         `Replays your exact plan starting in ${historical.totalCohorts} historical market years across nearly a century of actual returns and inflation—including crashes, stagflation, and bull markets.`,
         `Instead of assuming random curves, this stress-tests whether your savings and withdrawal plan would have survived real historical sequences (${historical.survivedCount}/${historical.totalCohorts} eras survived).`,
       ],
-      ctaLabel: 'Explore Back Testing',
+      ctaLabel: 'Explore Back Test',
       ctaTab: 'backtesting',
     },
   };
@@ -601,14 +601,14 @@ export function FireProjectionInfoModals({
                       actionLabel: 'Open Monte Carlo',
                     },
                     {
-                      title: 'Historical Back Testing',
+                      title: 'Back Test',
                       subtitle: 'Century of actual annual returns & CPI',
                       strengths:
                         'Stress-tests your real plan against authentic historical crises—1929 Depression, 1970s stagflation, dot-com bust, 2008—preserving real multi-year crash and inflation clusters.',
                       weaknesses:
                         'Past market regimes may not repeat identically; overlapping historical eras share major shocks, and long horizons wrap around when datasets reach the latest year.',
                       tab: 'backtesting' as FireProjectionSubTab,
-                      actionLabel: 'Open Back Testing',
+                      actionLabel: 'Open Back Test',
                     },
                   ].map((item) => (
                     <div
@@ -681,7 +681,7 @@ export function FireProjectionInfoModals({
                           <th className="py-2.5 px-3 w-[21%]">Basic Projection</th>
                           <th className="py-2.5 px-3 w-[21%]">Trinity Study</th>
                           <th className="py-2.5 px-3 w-[21%]">Monte Carlo</th>
-                          <th className="py-2.5 px-3 w-[21%]">Back Testing</th>
+                          <th className="py-2.5 px-3 w-[21%]">Back Test</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px] leading-snug align-top">

@@ -104,7 +104,7 @@ export function FireWelcomeView({
               Model your path to financial independence with clarity.
             </h1>
             <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-              Project year-by-year net worth over your entire life horizon, track portfolio assets across institutions and family members, and build realistic income and expense baselines—stored privately on your device.
+              Build a Future Forecast, organize portfolio assets across institutions and family members, and plan income and expense baselines—stored privately on your device.
             </p>
 
             <div className="pt-1 space-y-2.5 max-w-sm">
@@ -355,7 +355,7 @@ export function FireWelcomeView({
               Income &amp; expense worksheets
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              Convert 12-month Cashflow history, multi-year periodic outlays, employment streams, and CPP/OAS pensions directly into your projection.
+              Convert 12-month Cashflow history, infrequent expenses, employment streams, and CPP/OAS pensions directly into your projection.
             </p>
           </div>
         </section>

@@ -1138,7 +1138,31 @@ export function FireProjectionView({
           Future Forecast
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 max-w-3xl leading-relaxed">
-          Project your financial trajectory using the defacto methodologies: Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study (4% rule). Or, map out your own planned income streams, expenses and experiment with your own expectations for inflation and market returns.{' '}
+          Forecast your financial trajectory using market models or your own{' '}
+          {onGoToIncome ? (
+            <button
+              type="button"
+              onClick={() => onGoToIncome()}
+              className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              income
+            </button>
+          ) : (
+            'income'
+          )}
+          ,{' '}
+          {onGoToExpenses ? (
+            <button
+              type="button"
+              onClick={onGoToExpenses}
+              className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+            >
+              spending
+            </button>
+          ) : (
+            'spending'
+          )}
+          , and return assumptions.{' '}
           <button
             type="button"
             onClick={() => setIsModelsDetailOpen(true)}
@@ -2895,7 +2919,7 @@ export function FireProjectionView({
                       <button
                         type="button"
                         onClick={triggerCelebration}
-                        aria-label="Celebrate Back Testing success"
+                        aria-label="Celebrate Back Test success"
                         title="Celebrate!"
                         className="shrink-0 p-0.5 -m-0.5 rounded-md hover:bg-orange-100/70 dark:hover:bg-orange-950/40 hover:scale-110 active:scale-95 transition-transform cursor-pointer"
                       >
@@ -3250,7 +3274,7 @@ export function FireProjectionView({
 
               {/* Expenses Row with Color-Coded SWR Marker */}
               <div className="space-y-1">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => setDrillDownTarget({ year: currentYearSnapshot.year, metric: 'expenses' })}
@@ -3258,33 +3282,9 @@ export function FireProjectionView({
                   >
                     Expenses
                   </button>
-                  <div className="flex items-center gap-2 min-w-0">
-                    {currentYearSnapshot.swrAmount > 0 && (
-                      <span
-                        title={`${currentYearSnapshot.swrPct}% SWR of ${fmt(currentYearSnapshot.startBalance)} starting portfolio (${fmt(currentYearSnapshot.swrAmount / 12)}/mo) — expenses are ${currentYearSnapshot.isWithinSwr ? 'within' : 'above'} SWR`}
-                        className={`inline-flex items-center gap-1 text-[11px] font-mono tabular-nums privacy-blur ${
-                          currentYearSnapshot.isWithinSwr
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-rose-700 dark:text-rose-400'
-                        }`}
-                      >
-                        <span
-                          className={`w-[3px] h-2.5 rounded-full shrink-0 ${
-                            currentYearSnapshot.isWithinSwr
-                              ? 'bg-emerald-600 dark:bg-emerald-400'
-                              : 'bg-rose-600 dark:bg-rose-400'
-                          }`}
-                        />
-                        <span>
-                          SWR ({currentYearSnapshot.swrPct}%):{' '}
-                          {formatCompactAxis(currentYearSnapshot.swrAmount, currency)}
-                        </span>
-                      </span>
-                    )}
-                    <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400 privacy-blur">
-                      {fmt(currentYearSnapshot.totalExpenses)}
-                    </span>
-                  </div>
+                  <span className="font-mono tabular-nums font-semibold text-rose-700 dark:text-rose-400 privacy-blur">
+                    {fmt(currentYearSnapshot.totalExpenses)}
+                  </span>
                 </div>
                 <button
                   type="button"
@@ -3333,7 +3333,7 @@ export function FireProjectionView({
                     />
                   )}
                 </button>
-                {currentYearSnapshot.expenseLegend.length > 0 && (
+                {(currentYearSnapshot.expenseLegend.length > 0 || currentYearSnapshot.swrAmount > 0) && (
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                     {currentYearSnapshot.expenseLegend.map((seg) => (
                       <span key={seg.key} className="inline-flex items-center gap-1 min-w-0">
@@ -3347,6 +3347,28 @@ export function FireProjectionView({
                         </span>
                       </span>
                     ))}
+                    {currentYearSnapshot.swrAmount > 0 && (
+                      <span
+                        title={`${currentYearSnapshot.swrPct}% SWR of ${fmt(currentYearSnapshot.startBalance)} starting portfolio (${fmt(currentYearSnapshot.swrAmount / 12)}/mo) — expenses are ${currentYearSnapshot.isWithinSwr ? 'within' : 'above'} SWR`}
+                        className={`inline-flex items-center gap-1 font-mono tabular-nums privacy-blur ${
+                          currentYearSnapshot.isWithinSwr
+                            ? 'text-emerald-700 dark:text-emerald-400'
+                            : 'text-rose-700 dark:text-rose-400'
+                        }`}
+                      >
+                        <span
+                          className={`w-[3px] h-2.5 rounded-full shrink-0 ${
+                            currentYearSnapshot.isWithinSwr
+                              ? 'bg-emerald-600 dark:bg-emerald-400'
+                              : 'bg-rose-600 dark:bg-rose-400'
+                          }`}
+                        />
+                        <span>
+                          SWR ({currentYearSnapshot.swrPct}%):{' '}
+                          {formatCompactAxis(currentYearSnapshot.swrAmount, currency)}
+                        </span>
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

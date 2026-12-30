@@ -672,7 +672,7 @@ export function FireModelingTab({
             aria-expanded={isDescriptionExpanded}
             className="inline-flex items-center gap-0.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
           >
-            <span>{isDescriptionExpanded ? 'less' : 'more'}</span>
+            <span>{isDescriptionExpanded ? 'Hide methodology' : 'Methodology'}</span>
             {isDescriptionExpanded ? (
               <ChevronUp className="w-3 h-3" />
             ) : (
@@ -791,7 +791,7 @@ export function FireModelingTab({
                     2. Inflation-Aware Cashflow Replay
                   </h4>
                   <p>
-                    Living expenses and inflation-indexed pensions adjust alongside each historical year&apos;s CPI-U inflation, while fixed-nominal pensions lose purchasing power during high-inflation decades such as the 1970s. Because real market cycles show autocorrelation and fat tails, back testing captures multi-year recessions and inflation spikes more realistically than independent coin flips.
+                    Living expenses and inflation-indexed pensions adjust alongside each historical year&apos;s CPI-U inflation, while fixed-nominal pensions lose purchasing power during high-inflation decades such as the 1970s. Because real market cycles show autocorrelation and fat tails, historical backtesting captures multi-year recessions and inflation spikes more realistically than independent coin flips.
                   </p>
                 </div>
 

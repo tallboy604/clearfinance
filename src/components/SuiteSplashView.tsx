@@ -1,7 +1,13 @@
+import { useState } from 'react';
 import {
   ArrowRight,
+  ChevronDown,
+  ChevronUp,
   FolderOpen,
+  Laptop,
+  Layers,
   Moon,
+  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import { getAssetUrl } from '../utils/urlRouting';
@@ -30,6 +36,8 @@ export function SuiteSplashView({
   onLoadCashflowFile,
   onLoadFireFile,
 }: SuiteSplashViewProps) {
+  const [showModels, setShowModels] = useState(false);
+
   if (isHydrating) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#F6F8F9] dark:bg-[#0D1114] px-6">
@@ -94,16 +102,69 @@ export function SuiteSplashView({
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8">
         {/* Hero Headline */}
-        <section className="pt-10 sm:pt-14 pb-8 max-w-3xl space-y-4">
+        <section className="pt-10 sm:pt-14 pb-6 max-w-3xl space-y-3">
           <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
             Take control of your finances.
           </p>
-          <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.08] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-            Inspect the past. Plan the future. Retire early.
+          <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
+            Inspect the past. Plan the future.{' '}
+            <span className="inline-block whitespace-nowrap pb-1 -mb-1 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 dark:from-emerald-400 dark:via-emerald-300 dark:to-teal-300 bg-clip-text text-transparent">
+              Retire early.
+            </span>
           </h1>
-          <p className="text-base text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl">
-            Simplify your personal finance, securely. Your data never leaves your own device.
-          </p>
+        </section>
+
+        {/* Key Suite Benefits */}
+        <section aria-label="Key benefits" className="pb-6 sm:pb-7">
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3.5">
+              <Layers
+                className="w-8 h-8 sm:w-10 sm:h-10 text-blue-600 dark:text-blue-400 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <div className="space-y-1 min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  All your finances in one place
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Past spending, portfolio assets, and retirement forecasts connected in one suite.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3.5">
+              <ShieldCheck
+                className="w-8 h-8 sm:w-10 sm:h-10 text-emerald-600 dark:text-emerald-400 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <div className="space-y-1 min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  Private by design
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Your data stays on your device—no accounts, no tracking, and nothing in the cloud.
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-5 flex flex-col sm:flex-row items-center sm:items-start text-center sm:text-left gap-2 sm:gap-3.5">
+              <Laptop
+                className="w-8 h-8 sm:w-10 sm:h-10 text-slate-700 dark:text-slate-200 shrink-0"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              <div className="space-y-1 min-w-0">
+                <h2 className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+                  Works on any device
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  Use any desktop, tablet, or mobile browser and move plans with portable backup files.
+                </p>
+              </div>
+            </div>
+          </div>
         </section>
 
         {/* Primary Entry Points for Both Applications */}
@@ -132,7 +193,7 @@ export function SuiteSplashView({
                 </div>
 
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Get a clear view of your cashflow—income and expenses. Import and categorize transactions from your banks and credit cards quickly and easily, then visualize how your money is flowing with intuitive visualizations.
+                  Import bank and credit card statements, auto-categorize transactions, and visualize your income and spending.
                 </p>
               </div>
 
@@ -173,9 +234,29 @@ export function SuiteSplashView({
                   </div>
                 </div>
 
-                <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Build a plan towards Financial Independence and Retire Early! Project your financial trajectory using the Monte Carlo simulation, back testing using a century of past economic data, and the Trinity study 4% rule. Build an income and expense baseline and organize portfolio assets across institutions and family members.
-                </p>
+                <div className="space-y-2">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Project your retirement readiness, organize portfolio assets, and build income and expense baselines.{' '}
+                    <button
+                      type="button"
+                      onClick={() => setShowModels((prev) => !prev)}
+                      aria-expanded={showModels}
+                      className="inline-flex items-center gap-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
+                    >
+                      <span>Models included</span>
+                      {showModels ? (
+                        <ChevronUp className="w-3 h-3" />
+                      ) : (
+                        <ChevronDown className="w-3 h-3" />
+                      )}
+                    </button>
+                  </p>
+                  {showModels && (
+                    <div className="rounded-xl bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Includes deterministic steady-return projections, Monte Carlo simulation, historical backtesting (since 1928), and the Trinity study (4% rule).
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="space-y-2.5 pt-2">

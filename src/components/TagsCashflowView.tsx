@@ -37,6 +37,7 @@ interface TagsCashflowViewProps {
   onDrillDown: (context: DrillDownContext) => void;
   onOpenImport: () => void;
   onGoToUncategorized: () => void;
+  onGoToTagsSettings?: () => void;
   hideTitle?: boolean;
 }
 
@@ -279,6 +280,7 @@ export function TagsCashflowView({
   onDrillDown,
   onOpenImport,
   onGoToUncategorized,
+  onGoToTagsSettings,
   hideTitle = false,
 }: TagsCashflowViewProps) {
   const activeYear = selectedYear;
@@ -549,7 +551,23 @@ export function TagsCashflowView({
         heading="Tags Cashflow"
         subheading="Tag × month cashflow breakdown and spreadsheet export"
         promptTitle="Import your statements to build your tags report"
-        promptDescription="Once you import transactions and add tags, your monthly tag totals, charts, and drill-down cells appear here automatically."
+        promptDescription={
+          <>
+            Once you import transactions and{' '}
+            {onGoToTagsSettings ? (
+              <button
+                type="button"
+                onClick={onGoToTagsSettings}
+                className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                add tags
+              </button>
+            ) : (
+              'add tags'
+            )}
+            , your monthly tag totals, charts, and drill-down cells appear here automatically.
+          </>
+        }
         ctaLabel="Import Statement"
         onOpenImport={onOpenImport}
       />

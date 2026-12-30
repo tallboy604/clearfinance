@@ -16,19 +16,19 @@ const FIRE_SETTINGS_TABS: Array<{
   {
     id: 'display',
     label: 'Display',
-    description: 'Choose shared light/dark theme, display currency, and trajectory scale',
+    description: 'Shared light/dark theme, display currency, and trajectory scale.',
     icon: Palette,
   },
   {
     id: 'storage',
     label: 'Storage',
-    description: 'Manage automatic browser storage for ClearFIRE on this device',
+    description: 'Manage automatic browser storage for ClearFIRE on this device.',
     icon: Database,
   },
   {
     id: 'about',
     label: 'About',
-    description: 'Release notes and changelog for ClearFIRE',
+    description: 'Release notes and changelog for ClearFIRE.',
     icon: Info,
   },
 ];
@@ -49,6 +49,7 @@ interface FireSettingsViewProps {
   onRequestClearBrowserStorage: () => void;
   onUpdateAssumptions: (updater: (prev: FireAssumptions) => FireAssumptions, label?: string) => void;
   onChangeCurrency: (currency: string) => void;
+  onOpenCashflow?: () => void;
 }
 
 export function FireSettingsView({
@@ -67,6 +68,7 @@ export function FireSettingsView({
   onRequestClearBrowserStorage,
   onUpdateAssumptions,
   onChangeCurrency,
+  onOpenCashflow,
 }: FireSettingsViewProps) {
   const { assumptions, currency } = fireDoc;
   const activeMeta = FIRE_SETTINGS_TABS.find((t) => t.id === subTab) ?? FIRE_SETTINGS_TABS[0];
@@ -112,7 +114,19 @@ export function FireSettingsView({
                 Suite Appearance
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Shared across both ClearCashflow and ClearFIRE on this device.
+                Shared across both{' '}
+                {onOpenCashflow ? (
+                  <button
+                    type="button"
+                    onClick={onOpenCashflow}
+                    className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                  >
+                    ClearCashflow
+                  </button>
+                ) : (
+                  'ClearCashflow'
+                )}{' '}
+                and ClearFIRE on this device.
               </p>
             </div>
             <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl self-start sm:self-auto">

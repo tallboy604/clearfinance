@@ -737,7 +737,7 @@ const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
   projection: {
     basic: 'Basic Schedule',
     montecarlo: 'Monte Carlo',
-    backtesting: 'Back Testing',
+    backtesting: 'Back Test',
     overview: 'Overview',
   },
   portfolio: {
@@ -773,7 +773,7 @@ const FIRE_TAB_LABELS: Record<FireNavTab, string> = {
   portfolio: 'Portfolio',
   income: 'Income',
   expenses: 'Expenses',
-  'people-accounts': 'People & Accounts',
+  'people-accounts': 'People',
   settings: 'Settings',
 };
 

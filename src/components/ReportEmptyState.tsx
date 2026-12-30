@@ -1,10 +1,11 @@
+import type { ReactNode } from 'react';
 import { FileInput } from 'lucide-react';
 
 interface ReportEmptyStateProps {
   heading: string;
   subheading: string;
   promptTitle: string;
-  promptDescription: string;
+  promptDescription: ReactNode;
   ctaLabel: string;
   onOpenImport: () => void;
 }

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Combine,
   Eye,
   Pencil,
@@ -227,6 +228,7 @@ export function RulesView({
   onClearCategoryFilter,
 }: RulesViewProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [showRulesInfo, setShowRulesInfo] = useState(false);
   const [keywords, setKeywords] = useState<string[]>(['']);
   const [matchType, setMatchType] = useState<RuleMatchType>('contains');
   const [appliesTo, setAppliesTo] = useState<RuleAppliesTo>('all');
@@ -959,13 +961,33 @@ export function RulesView({
         }`}
       >
         {!embedded && (
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
-              Automation Rules
-            </h1>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Automate categorization of your transactions using your own customized matching rules. Rules are evaluated top to bottom.
-            </span>
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h1 className="font-display font-bold text-xl text-slate-900 dark:text-slate-50 tracking-tight">
+                Automation Rules
+              </h1>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Match and categorize transactions automatically, top to bottom.{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowRulesInfo((prev) => !prev)}
+                  aria-expanded={showRulesInfo}
+                  className="inline-flex items-center gap-0.5 font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
+                >
+                  <span>How rules run</span>
+                  {showRulesInfo ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </button>
+              </span>
+            </div>
+            {showRulesInfo && (
+              <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl px-3.5 py-2 leading-relaxed max-w-2xl">
+                Rules are evaluated in order from top to bottom. The first matching rule assigns its category—move specific merchants above broader keyword rules.
+              </p>
+            )}
           </div>
         )}
 

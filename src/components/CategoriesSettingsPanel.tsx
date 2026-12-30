@@ -526,7 +526,7 @@ export function CategoriesSettingsPanel({
             {...sharedGroupProps}
             type="excluded"
             title="Excluded"
-            subtitle="Categories of transactions to be excluded from reports and totals (e.g. Internal transfers, credit card payments)"
+            subtitle="Excluded from reports and totals (e.g., internal transfers, card payments)."
           />
         </div>
       </div>

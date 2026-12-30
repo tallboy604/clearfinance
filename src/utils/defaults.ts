@@ -38,7 +38,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'hb_cat_143', name: '🛠️ Vehicle Maintenance', type: 'expense', parentId: 'hb_cat_139', sortOrder: 34 },
   { id: 'hb_cat_182', name: '🚙 Vehicle Purchase', type: 'expense', parentId: 'hb_cat_139', sortOrder: 35 },
   { id: 'hb_cat_144', name: '✈️ Travel', type: 'expense', parentId: null, sortOrder: 36 },
-  { id: 'hb_cat_146', name: '🏨 Accomodation', type: 'expense', parentId: 'hb_cat_144', sortOrder: 37 },
+  { id: 'hb_cat_146', name: '🏨 Accommodation', type: 'expense', parentId: 'hb_cat_144', sortOrder: 37 },
   { id: 'hb_cat_148', name: '🎭 Entertainment', type: 'expense', parentId: 'hb_cat_144', sortOrder: 38 },
   { id: 'hb_cat_145', name: '🥗 Food', type: 'expense', parentId: 'hb_cat_144', sortOrder: 39 },
   { id: 'hb_cat_149', name: '🛍️ Gifts', type: 'expense', parentId: 'hb_cat_144', sortOrder: 40 },

@@ -185,7 +185,7 @@ export function WelcomeView({
               See where your money goes across every account and year.
             </h1>
             <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-              Import bank and credit transactions data, auto-categorize transactions with automation rules, explore cashflow reports, and keep everything privately on your own device (mobile, tablet, and/or desktop!).
+              Import statements, auto-categorize spending, and explore cashflow reports—all stored privately on your device.
             </p>
 
             <div className="pt-1 space-y-2.5 max-w-sm">

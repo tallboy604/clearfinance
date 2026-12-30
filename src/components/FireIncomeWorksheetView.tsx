@@ -642,7 +642,31 @@ export function FireIncomeWorksheetView({
           Income Worksheet
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          Model employment income, government and workplace pensions, and one-time windfalls.
+          Model{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('employment')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            employment income
+          </button>
+          , government and workplace{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('pensions')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            pensions
+          </button>
+          , and one-time{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('windfalls')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            windfalls
+          </button>
+          .
         </p>
       </div>
 

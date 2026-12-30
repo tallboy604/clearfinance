@@ -2,8 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowDownRight,
   CalendarClock,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   ExternalLink,
   LayoutDashboard,
   Pencil,
@@ -77,6 +79,7 @@ interface FireExpenseWorksheetViewProps {
     label?: string
   ) => void;
   onUpdateAssumptions: (updater: (prev: FireAssumptions) => FireAssumptions, label?: string) => void;
+  onOpenCashflow?: () => void;
 }
 
 export function FireExpenseWorksheetView({
@@ -87,6 +90,7 @@ export function FireExpenseWorksheetView({
   cashflowCategories,
   onUpdateWorksheet,
   onUpdateAssumptions,
+  onOpenCashflow,
 }: FireExpenseWorksheetViewProps) {
   const { currency, assumptions } = fireDoc;
   const worksheet: FireExpenseWorksheet = fireDoc.expenseWorksheet ?? {
@@ -112,6 +116,8 @@ export function FireExpenseWorksheetView({
   const [selectedWindow, setSelectedWindow] = useState<'prev12' | 'latest12'>('prev12');
   const [expenseSortMode, setExpenseSortMode] = useState<'amount' | 'alpha'>('amount');
   const [showAmortizedInfrequent, setShowAmortizedInfrequent] = useState(true);
+  const [showInfrequentInfo, setShowInfrequentInfo] = useState(false);
+  const [showTaxInfo, setShowTaxInfo] = useState(false);
 
   // Annual Expense Modal State
   const [annualModalMode, setAnnualModalMode] = useState<'add' | 'edit' | null>(null);
@@ -868,7 +874,31 @@ export function FireExpenseWorksheetView({
           Expense Worksheet
         </h1>
         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-          A worksheet to help you calculate your total annual expenses over time, with tools to help you define regular annual expenses, irregular expense that occur one-time or recur every X years, and income tax drag.
+          Estimate total annual spending from{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('regular')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            regular costs
+          </button>
+          ,{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('infrequent')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            infrequent outlays
+          </button>
+          , and{' '}
+          <button
+            type="button"
+            onClick={() => onSelectSubTab('tax')}
+            className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            income tax
+          </button>
+          .
         </p>
       </div>
 
@@ -879,7 +909,18 @@ export function FireExpenseWorksheetView({
         latest12Period && (
           <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/70 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900 dark:text-blue-200">
             <span>
-              ClearCashflow has no expense transactions in {prev12FullLabel}, but has historical transactions ending in {latest12Label}.
+              {onOpenCashflow ? (
+                <button
+                  type="button"
+                  onClick={onOpenCashflow}
+                  className="font-semibold underline underline-offset-2 hover:text-blue-700 dark:hover:text-blue-100 cursor-pointer"
+                >
+                  ClearCashflow
+                </button>
+              ) : (
+                'ClearCashflow'
+              )}{' '}
+              has no expense transactions in {prev12FullLabel}, but has historical transactions ending in {latest12Label}.
             </span>
             <button
               type="button"
@@ -1128,7 +1169,15 @@ export function FireExpenseWorksheetView({
               Regular Annual Expenses
             </h2>
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Click any expense card to adjust projected annual spend or move to infrequent expenses
+              Click an item to edit or move to{' '}
+              <button
+                type="button"
+                onClick={() => onSelectSubTab('infrequent')}
+                className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Infrequent
+              </button>
+              .
             </span>
           </div>
 
@@ -1367,24 +1416,44 @@ export function FireExpenseWorksheetView({
       {/* Section 2: Infrequent Expenses (Cards & Modal) */}
       {subTab === 'infrequent' && (
       <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-              Infrequent Expenses
-            </h2>
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              Irregular multi-year outlays (vehicles, home maintenance, trips) amortized into an annual reserve
-            </span>
-          </div>
+        <div className="space-y-2">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
+                Infrequent Expenses
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Multi-year costs amortized into an annual reserve.{' '}
+                <button
+                  type="button"
+                  onClick={() => setShowInfrequentInfo((prev) => !prev)}
+                  aria-expanded={showInfrequentInfo}
+                  className="inline-flex items-center gap-0.5 font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
+                >
+                  <span>How this works</span>
+                  {showInfrequentInfo ? (
+                    <ChevronUp className="w-3 h-3" />
+                  ) : (
+                    <ChevronDown className="w-3 h-3" />
+                  )}
+                </button>
+              </span>
+            </div>
 
-          <button
-            type="button"
-            onClick={openAddPeriodicModal}
-            className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 whitespace-nowrap cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            Add Infrequent Expense
-          </button>
+            <button
+              type="button"
+              onClick={openAddPeriodicModal}
+              className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Infrequent Expense
+            </button>
+          </div>
+          {showInfrequentInfo && (
+            <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl px-3.5 py-2 leading-relaxed max-w-2xl">
+              Track one-time or recurring multi-year outlays (such as vehicles, home maintenance, or major trips). Recurring items are divided by their cycle length to estimate the annual reserve needed alongside your regular spending.
+            </p>
+          )}
         </div>
 
         <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
@@ -1639,22 +1708,51 @@ export function FireExpenseWorksheetView({
       {/* Section 3: Tax (Withdrawal Tax Drag) */}
       {subTab === 'tax' && (
       <div className="space-y-3">
-        <div className="space-y-0.5 min-w-0">
-          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-            Income Tax
-          </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Your annual income tax amount either set as a fixed amount or a configured tax drag (i.e. your average tax rate) applied to your annual expense total. WealthSimple provides a free, easy to use{' '}
-            <a
-              href="https://www.wealthsimple.com/en-ca/tool/tax-calculator"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline"
-            >
-              <span>Income Tax Calculator for Canada</span>
-              <ExternalLink className="w-3 h-3 shrink-0" />
-            </a>
-          </p>
+        <div className="space-y-2 min-w-0">
+          <div className="space-y-0.5">
+            <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
+              Income Tax
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Set a fixed annual tax or an average tax rate applied to{' '}
+              <button
+                type="button"
+                onClick={() => onSelectSubTab('regular')}
+                className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                expenses
+              </button>
+              .{' '}
+              <button
+                type="button"
+                onClick={() => setShowTaxInfo((prev) => !prev)}
+                aria-expanded={showTaxInfo}
+                className="inline-flex items-center gap-0.5 font-medium text-blue-600 dark:text-blue-400 hover:underline underline-offset-2 cursor-pointer align-baseline whitespace-nowrap"
+              >
+                <span>Tax estimate help</span>
+                {showTaxInfo ? (
+                  <ChevronUp className="w-3 h-3" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" />
+                )}
+              </button>
+            </p>
+          </div>
+          {showTaxInfo && (
+            <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl px-3.5 py-2 leading-relaxed max-w-2xl">
+              Your annual income tax can be entered as a fixed dollar amount or as an average tax drag percentage applied to your total annual expenses (regular plus infrequent). For a quick estimate in Canada, try the{' '}
+              <a
+                href="https://www.wealthsimple.com/en-ca/tool/tax-calculator"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-blue-600 dark:text-blue-400 hover:underline"
+              >
+                <span>WealthSimple Income Tax Calculator</span>
+                <ExternalLink className="w-3 h-3 shrink-0" />
+              </a>
+              .
+            </p>
+          )}
         </div>
 
         <section

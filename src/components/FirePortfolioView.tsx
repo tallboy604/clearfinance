@@ -2613,7 +2613,7 @@ export function FirePortfolioView({
                 </button>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 leading-snug">
-                Track your portfolio's value and shape over time and institutions.
+                Track portfolio value and allocation across institutions over time.
               </p>
             </div>
             <button
@@ -2630,7 +2630,15 @@ export function FirePortfolioView({
           {portfolio.assets.length === 0 ? (
             <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-2 shadow-xs">
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Add at least one portfolio asset before capturing dated valuations.
+                Add at least{' '}
+                <button
+                  type="button"
+                  onClick={() => setActiveSubTab('assets')}
+                  className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  one portfolio asset
+                </button>{' '}
+                before capturing dated valuations.
               </p>
               <button
                 type="button"

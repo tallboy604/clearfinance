@@ -575,8 +575,8 @@ export function buildFireChecklistSummary(
       stage: 'enter',
       title: 'Enter regular & infrequent expenses + tax rate',
       description:
-        'Enter annual living expenses from your credit card and bank statements (or sync them manually if you imported transactions into ClearCashflow). Add multi-year periodic outlays like vehicles or home repairs, and set your retirement tax rate.',
-      tip: 'Separating regular spending from 5–10 year periodic expenses prevents surprises in retirement.',
+        'Enter annual living expenses from your credit card and bank statements (or sync them manually if you imported transactions into ClearCashflow). Add infrequent expenses like vehicles or home repairs, and set your retirement tax rate.',
+      tip: 'Separating regular spending from infrequent expenses prevents surprises in retirement.',
       isAutoCompleted: expensesConfigured,
       isChecked: resolveChecked('enter_expenses_tax', expensesConfigured),
       statusDetail:
@@ -625,7 +625,7 @@ export function buildFireChecklistSummary(
           : 'Review assumptions & check your FI projection',
       description:
         planningDepth === 'quick'
-          ? 'Review Monte Carlo, Historical Back Testing, and Trinity Rule results on the Overview tab, and tweak Withdrawal Rate (SWR) or Horizon Age to stress-test your plan.'
+          ? 'Review Monte Carlo, Back Test, and Trinity Rule results on the Overview tab, and tweak Withdrawal Rate (SWR) or Horizon Age to stress-test your plan.'
           : 'Open the Basic tab on Future Forecast to confirm your Parameters, target retirement age, life expectancy, inflation rate, and safe withdrawal rate (e.g., 4%), then inspect your projected charts and cashflow table.',
       tip: 'Switch between Today’s Dollars and Future Nominal anytime to verify purchasing power.',
       isAutoCompleted: readyForReview,

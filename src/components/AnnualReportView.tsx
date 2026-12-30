@@ -106,6 +106,7 @@ interface AnnualReportViewProps {
   onDrillDown: (context: DrillDownContext) => void;
   onOpenImport: () => void;
   onGoToUncategorized: () => void;
+  onGoToTagsSettings?: () => void;
   onEditTransaction?: (tx: Transaction) => void;
   onQuickCategorize?: (txId: string, categoryId: string | null) => void;
   onApplyRuleForTransaction?: (tx: Transaction, rule: CategorizationRule) => void;
@@ -137,6 +138,7 @@ export function AnnualReportView({
   onDrillDown,
   onOpenImport,
   onGoToUncategorized,
+  onGoToTagsSettings,
   onEditTransaction,
   onQuickCategorize,
   onApplyRuleForTransaction,
@@ -591,7 +593,7 @@ export function AnnualReportView({
         heading="Annual Cashflow Report"
         subheading="Monthly income, expenses, and spending breakdown"
         promptTitle="Import your statements to build your annual report"
-        promptDescription="Once you import CSV, Excel (.xlsx), OFX, or QFX files, your monthly category totals, charts, and drill-down breakdowns appear here automatically."
+        promptDescription="Once you import CSV, Excel (.xlsx), OFX, QFX, or HomeBank (.xhb) files, your monthly category totals, charts, and drill-down breakdowns appear here automatically."
         ctaLabel="Import Statement"
         onOpenImport={onOpenImport}
       />
@@ -663,6 +665,7 @@ export function AnnualReportView({
           onDrillDown={onDrillDown}
           onOpenImport={onOpenImport}
           onGoToUncategorized={onGoToUncategorized}
+          onGoToTagsSettings={onGoToTagsSettings}
           hideTitle={true}
         />
       )}

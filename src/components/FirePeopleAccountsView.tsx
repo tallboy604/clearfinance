@@ -12,6 +12,7 @@ import {
   FirePensionPlan,
   FirePerson,
 } from '../types/fire';
+import { FireIncomeSubTab } from '../utils/urlRouting';
 import { generateId } from '../utils/defaults';
 import {
   createEmptyIncomeWorksheet,
@@ -42,11 +43,15 @@ interface FirePeopleAccountsViewProps {
     updater: (prev: FireIncomeWorksheet) => FireIncomeWorksheet,
     label?: string
   ) => void;
+  onGoToIncome?: (subTab?: FireIncomeSubTab) => void;
+  onGoToPortfolio?: (subTab?: 'overview' | 'assets' | 'valuations') => void;
 }
 
 export function FirePeopleAccountsView({
   fireDoc,
   onUpdateIncomeWorksheet,
+  onGoToIncome,
+  onGoToPortfolio,
 }: FirePeopleAccountsViewProps) {
   const { assumptions, portfolio } = fireDoc;
   const currentYear = new Date().getFullYear();
@@ -251,7 +256,31 @@ export function FirePeopleAccountsView({
             People
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Manage household members used for pensions, ownership, and timelines.
+            Manage household members used for{' '}
+            {onGoToIncome ? (
+              <button
+                type="button"
+                onClick={() => onGoToIncome('pensions')}
+                className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                pensions
+              </button>
+            ) : (
+              'pensions'
+            )}
+            ,{' '}
+            {onGoToPortfolio ? (
+              <button
+                type="button"
+                onClick={() => onGoToPortfolio('assets')}
+                className="font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                ownership
+              </button>
+            ) : (
+              'ownership'
+            )}
+            , and timelines.
           </p>
         </div>
 

@@ -1,5 +1,23 @@
 # Change Log
 
+## 2026-12-29
+
+### Features
+
+- Updated suite branding, tagline (*"Take control of your finances. Inspect the past. Plan the future. Retire early."*), Splash card copy (with a **Models included** toggle), and app switcher subtitles (*"Plan the future. Retire early."*).
+- Renamed *Life Horizon Projection* to **Future Forecast** across navigation, page headers, welcome copy, and checklist descriptions.
+- Added **This year** and **Next year** sub-labels and a nearest-to-furthest color gradient to the Near Term 5-year selector.
+- Added optional specific people selection for Joint accounts, with overlapping owner icons and updated owner labels and filters across Portfolio and Assets.
+- Updated People cards to show income stream and portfolio asset counts (including assigned joint assets), removed the redundant sub-heading and View Portfolio button, and moved **Add Spouse** / **Add Child** actions into the page header.
+- Tightened suite copy and added expandable detail toggles (**How this works** on Infrequent Expenses, **Tax estimate help** on Income Tax, and **Methodology** on Monte Carlo / Back Test).
+- Added contextual in-app links across People (→ Pensions, Assets), Future Forecast (→ Income, Expenses), Income Worksheet (→ subtabs), Expense Worksheet (→ subtabs, ClearCashflow), Valuations (→ Assets), and Settings (→ ClearCashflow).
+- Standardized terminology on **Back Test** / **historical backtesting** and **Infrequent Expenses** across views, modals, and checklists.
+
+### Bug Fixes
+
+- Updated the browser tab title for the People page from *People & Accounts* to *People*.
+- Fixed grammar and spelling in Future Forecast (*de facto*), Expense Worksheet, and Valuations copy.
+
 ## 2026-12-28
 
 ### Features

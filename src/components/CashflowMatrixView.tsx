@@ -515,7 +515,7 @@ export function CashflowMatrixView({
         heading="Category Cashflow"
         subheading="Category × month cashflow breakdown and spreadsheet export"
         promptTitle="Import your statements to build your cashflow matrix"
-        promptDescription="Once you import CSV, Excel (.xlsx), OFX, or QFX files, your monthly category totals, averages, and drill-down cells appear here automatically."
+        promptDescription="Once you import CSV, Excel (.xlsx), OFX, QFX, or HomeBank (.xhb) files, your monthly category totals, averages, and drill-down cells appear here automatically."
         ctaLabel="Import Statement"
         onOpenImport={onOpenImport}
       />
