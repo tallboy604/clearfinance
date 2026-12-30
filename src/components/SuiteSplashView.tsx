@@ -195,7 +195,7 @@ export function SuiteSplashView({
                 </div>
 
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Import bank and credit card statements, auto-categorize transactions, and visualize your income and spending.
+                  Take control of your personal cash flow. Import bank and credit card statements, auto-categorize transactions, and visualize your income and spending.
                 </p>
               </div>
 
