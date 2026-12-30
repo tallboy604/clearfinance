@@ -91,7 +91,7 @@ export const MODERATE_FIRE_ASSUMPTIONS: WorldAssumptionValues =
 
 export const DEFAULT_FIRE_ASSUMPTIONS: FireAssumptions = {
   currentAge: 35,
-  targetRetirementAge: 50,
+  targetRetirementAge: 60,
   lifeExpectancyAge: 88,
   annualIncome: 0,
   annualExpenses: 0,

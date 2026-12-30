@@ -17,6 +17,7 @@ const COLOR_WINDFALL = '#F59E0B'; // amber-500
 interface IncomeTimelineChartProps {
   worksheet: FireIncomeWorksheet;
   currentAge: number;
+  retirementAge?: number;
   inflationRatePct: number;
   fullHorizonYears: number;
   currency: string;
@@ -26,6 +27,7 @@ interface IncomeTimelineChartProps {
 export function IncomeTimelineChart({
   worksheet,
   currentAge,
+  retirementAge,
   inflationRatePct,
   fullHorizonYears,
   currency,
@@ -51,9 +53,10 @@ export function IncomeTimelineChart({
     () =>
       buildAnnualIncomeTimeline(worksheet, startYear, horizonYears, {
         currentAge,
+        retirementAge,
         inflationRatePct: 0,
       }),
-    [currentAge, horizonYears, startYear, worksheet]
+    [currentAge, horizonYears, retirementAge, startYear, worksheet]
   );
 
   const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });

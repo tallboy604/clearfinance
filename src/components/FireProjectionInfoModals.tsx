@@ -9,6 +9,7 @@ import {
   ReceiptText,
   ShieldCheck,
   SlidersHorizontal,
+  Sunset,
   X,
 } from 'lucide-react';
 import { useEscapeKey } from '../hooks/useEscapeKey';
@@ -34,6 +35,7 @@ import {
 } from './modalStyles';
 
 export type ProjectionControlInfoKey =
+  | 'retirementAge'
   | 'horizonAge'
   | 'startingBalance'
   | 'annualIncome'
@@ -127,11 +129,36 @@ export function FireProjectionInfoModals({
       note?: string;
     }
   > = {
+    retirementAge: {
+      title: 'Retirement Age',
+      subtitle: `Target retirement at Age ${effectiveAssumptions.targetRetirementAge} (${new Date().getFullYear() + Math.max(0, Math.round(effectiveAssumptions.targetRetirementAge - effectiveAssumptions.currentAge))} · ${trinity.retirementSpanYears}-yr retirement span)`,
+      icon: <Sunset className="w-4 h-4" />,
+      overview: `Marks the age when you transition from working/accumulating into retirement (defaults to 60). Raising it above Horizon Age automatically extends Horizon Age. Individual employment streams on the Income Worksheet stop at this age unless you enable "Continue after retirement" on a stream.`,
+      modelUsage: [
+        {
+          model: 'Basic',
+          detail: `Stops employment streams (unless marked "Continue after retirement"), switches recurring spending to your Retire Spending % (${effectiveAssumptions.retirementExpenseRatioPct}%), switches growth from Pre- to Post-Retirement Return, and drives the At Retirement KPI.`,
+        },
+        {
+          model: 'Trinity Study',
+          detail: `Picks the projected Portfolio at Retirement balance and sets the rolling historical withdrawal duration to ${trinity.retirementSpanYears} years (Age ${trinity.targetRetirementAge} through Age ${displayedHorizonAge}).`,
+        },
+        {
+          model: 'Monte Carlo',
+          detail: `Used inside the year-by-year net cashflow schedule to toggle Retire Spending %, stop default employment income, and measure portfolio balance at Age ${effectiveAssumptions.targetRetirementAge}.`,
+        },
+        {
+          model: 'Back Test',
+          detail: `Used inside the exact same annual net cashflow schedule replayed across all ${historical.totalCohorts} historical eras to toggle Retire Spending % and stop default employment income.`,
+        },
+      ],
+      note: 'Want to model part-time consulting, phased retirement, or a spouse working longer? Edit that stream on the Income Worksheet and turn on "Continue after retirement" (with an optional End Year).',
+    },
     horizonAge: {
       title: 'Horizon Age',
       subtitle: `Shared finish line at Age ${displayedHorizonAge} (${horizonYear} · ${horizonSpanYears} yrs)`,
       icon: <Hourglass className="w-4 h-4" />,
-      overview: `Sets the final age your portfolio must support—currently Age ${displayedHorizonAge} (${horizonYear}), spanning ${horizonSpanYears} years from today. Must stay at or above your target retirement age (Age ${minHorizonAge}).`,
+      overview: `Sets the final age your portfolio must support—currently Age ${displayedHorizonAge} (${horizonYear}), spanning ${horizonSpanYears} years from today. Must stay at or above your Retirement Age (Age ${minHorizonAge}).`,
       modelUsage: [
         {
           model: 'Basic',
@@ -687,6 +714,15 @@ export function FireProjectionInfoModals({
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px] leading-snug align-top">
                         {[
                           {
+                            input: 'Retirement Age',
+                            basic:
+                              'Transitions spending to Retire Spending %, switches Pre→Post return, stops default employment streams, and anchors the At Retirement KPI.',
+                            trinity:
+                              'Picks Portfolio at Retirement and sets withdrawal span (Horizon Age − Retire Age + 1 years).',
+                            mc: 'Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.',
+                            bt: 'Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.',
+                          },
+                          {
                             input: 'Horizon Age',
                             basic:
                               'End age of the deterministic year-by-year table; checks if balance lasts or depletes.',
@@ -707,11 +743,11 @@ export function FireProjectionInfoModals({
                           {
                             input: 'Annual Income / Income Sheet',
                             basic:
-                              'Applies employment streams (or baseline × wage growth) until retirement to compute annual surplus savings.',
+                              'Applies employment streams until Retirement Age (unless marked "Continue after retirement") to compute annual surplus savings.',
                             trinity:
                               'Not added inside the post-retirement SWR loop; indirectly shapes projected Portfolio at Retirement.',
-                            mc: 'Feeds real annual net cashflow before retirement while random market returns apply.',
-                            bt: 'Feeds exact same pre-retirement net cashflow schedule into every historical era.',
+                            mc: 'Feeds real annual net cashflow while random market returns apply.',
+                            bt: 'Feeds exact same annual net cashflow schedule into every historical era.',
                           },
                           {
                             input: 'Annual Expenses / Expense Sheet',

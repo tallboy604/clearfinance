@@ -29,6 +29,7 @@ export interface EmploymentStreamInput {
   inflationIndexed?: boolean;
   startYear?: number | null;
   endYear?: number | null;
+  continueInRetirement?: boolean;
 }
 
 export interface PeriodicExpenseInput {
@@ -120,6 +121,7 @@ export function resolveProjectionInputs(
           inflationIndexed: item.inflationIndexed !== false,
           startYear: item.startYear ?? null,
           endYear: item.endYear ?? null,
+          continueInRetirement: item.continueInRetirement === true,
         }))
       : [];
 
@@ -203,18 +205,10 @@ export function resolveProjectionInputs(
         }
       : null;
 
-  const primaryBirthYear = incomeSummary?.primaryPerson
-    ? Math.round(incomeSummary.primaryPerson.birthYear)
-    : baseYear - effectiveAge;
-  const rawEmploymentItems = incomeWorksheet?.employmentItems ?? [];
-  const allActiveEmploymentHaveEndYear =
-    rawEmploymentItems.length > 0 && rawEmploymentItems.every((s) => s.endYear != null);
-  const inferredRetirementAge = allActiveEmploymentHaveEndYear
-    ? Math.max(
-        effectiveAge,
-        Math.max(...rawEmploymentItems.map((s) => s.endYear!)) + 1 - primaryBirthYear
-      )
-    : Math.max(effectiveAge, assumptions.targetRetirementAge);
+  const explicitRetirementAge = Math.max(
+    effectiveAge,
+    Math.round(assumptions.targetRetirementAge)
+  );
 
   const peopleLabels = (incomeWorksheet?.people ?? []).map((p) => {
     const age = calculateAgeFromBirthYear(p.birthYear, baseYear);
@@ -226,8 +220,8 @@ export function resolveProjectionInputs(
     effectiveAssumptions: {
       ...assumptions,
       currentAge: effectiveAge,
-      targetRetirementAge: inferredRetirementAge,
-      lifeExpectancyAge: Math.max(inferredRetirementAge, assumptions.lifeExpectancyAge),
+      targetRetirementAge: explicitRetirementAge,
+      lifeExpectancyAge: Math.max(explicitRetirementAge, assumptions.lifeExpectancyAge),
       annualIncome: effectiveIncome,
       incomeGrowthRatePct: effectiveIncomeGrowthPct,
       preRetirementReturnPct: effectivePreReturnPct,
@@ -368,6 +362,7 @@ function simulateHorizon(
         const stream = employmentStreams[s];
         if (stream.startYear != null && year < stream.startYear) continue;
         if (stream.endYear != null && year > stream.endYear) continue;
+        if (isRetired && !stream.continueInRetirement) continue;
         const indexed = stream.inflationIndexed !== false;
         baseIncomeNominal +=
           stream.annualAmount *
@@ -763,6 +758,21 @@ export function buildProjectionYearBreakdown(
         continue;
       }
 
+      if (isRetired && !item.continueInRetirement) {
+        incomeInactiveLines.push({
+          id: item.id,
+          label: item.label,
+          sourceLabel: `Employment · ${earner}`,
+          category: 'employment',
+          baseAmount: amt,
+          nominalAmount: 0,
+          realAmount: 0,
+          formulaText: `Stopped at retirement age ${effectiveAssumptions.targetRetirementAge}`,
+          statusNote: `Retired (${effectiveAssumptions.targetRetirementAge})`,
+        });
+        continue;
+      }
+
       const nominalVal = amt * Math.pow(1 + growthPct / 100, yearIndex);
       const realVal = nominalVal / inflationFactor;
       const growthExpr =
@@ -772,6 +782,7 @@ export function buildProjectionYearBreakdown(
       const rangeParts = [
         item.startYear != null ? `Starts ${item.startYear}` : null,
         item.endYear != null ? `Ends ${item.endYear}` : null,
+        item.continueInRetirement ? 'Continues in retirement' : null,
       ].filter(Boolean);
 
       incomeBaseLines.push({

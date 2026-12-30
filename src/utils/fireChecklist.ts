@@ -538,7 +538,7 @@ export function buildFireChecklistSummary(
       title: 'Enter annual employment income from T4s',
       description:
         'Add each salary or self-employment income stream, link its owner, set your expected annual raise %, and specify the year or age you plan to stop working.',
-      tip: 'Adding an end year or retirement age stops salary automatically in the projection.',
+      tip: 'Streams stop at your configured Retirement Age (or earlier end year) unless you enable "Continue after retirement".',
       isAutoCompleted: employmentConfigured,
       isChecked: resolveChecked('enter_employment_income', employmentConfigured),
       statusDetail:

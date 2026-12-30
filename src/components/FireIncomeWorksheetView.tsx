@@ -127,6 +127,7 @@ export function FireIncomeWorksheetView({
   const [draftEmpInflationIndexed, setDraftEmpInflationIndexed] = useState(true);
   const [draftEmpStartYear, setDraftEmpStartYear] = useState<number | null>(null);
   const [draftEmpEndYear, setDraftEmpEndYear] = useState<number | null>(null);
+  const [draftEmpContinueInRetirement, setDraftEmpContinueInRetirement] = useState(false);
   const [draftEmpNotes, setDraftEmpNotes] = useState('');
 
   // Government Pension Modal State (CPP or OAS individually)
@@ -192,13 +193,26 @@ export function FireIncomeWorksheetView({
     return `Age ${pAge}`;
   };
 
+  const effectiveRetirementAge = Math.max(
+    effectiveCurrentAge,
+    Math.round(assumptions.targetRetirementAge)
+  );
+
   const overviewTimeline = useMemo(
     () =>
       buildAnnualIncomeTimeline(worksheet, currentYear, fullHorizonYears, {
         currentAge: effectiveCurrentAge,
+        retirementAge: effectiveRetirementAge,
         inflationRatePct: assumptions.inflationRatePct,
       }),
-    [assumptions.inflationRatePct, currentYear, effectiveCurrentAge, fullHorizonYears, worksheet]
+    [
+      assumptions.inflationRatePct,
+      currentYear,
+      effectiveCurrentAge,
+      effectiveRetirementAge,
+      fullHorizonYears,
+      worksheet,
+    ]
   );
 
   const activeDrilldownPoint = useMemo(() => {
@@ -282,6 +296,7 @@ export function FireIncomeWorksheetView({
     setDraftEmpInflationIndexed(true);
     setDraftEmpStartYear(null);
     setDraftEmpEndYear(null);
+    setDraftEmpContinueInRetirement(false);
     setDraftEmpNotes('');
     setEmpModalMode('add');
   };
@@ -295,6 +310,7 @@ export function FireIncomeWorksheetView({
     setDraftEmpInflationIndexed(item.inflationIndexed !== false);
     setDraftEmpStartYear(item.startYear ?? null);
     setDraftEmpEndYear(item.endYear ?? null);
+    setDraftEmpContinueInRetirement(item.continueInRetirement === true);
     setDraftEmpNotes(item.notes ?? '');
     setEmpModalMode('edit');
   };
@@ -331,6 +347,7 @@ export function FireIncomeWorksheetView({
         inflationIndexed: draftEmpInflationIndexed,
         startYear: normalizedStart,
         endYear: normalizedEnd,
+        continueInRetirement: draftEmpContinueInRetirement,
         notes,
       };
       onUpdateWorksheet(
@@ -355,6 +372,7 @@ export function FireIncomeWorksheetView({
                   inflationIndexed: draftEmpInflationIndexed,
                   startYear: normalizedStart,
                   endYear: normalizedEnd,
+                  continueInRetirement: draftEmpContinueInRetirement,
                   notes,
                 }
               : item
@@ -684,6 +702,7 @@ export function FireIncomeWorksheetView({
           <IncomeTimelineChart
             worksheet={worksheet}
             currentAge={effectiveCurrentAge}
+            retirementAge={effectiveRetirementAge}
             inflationRatePct={assumptions.inflationRatePct}
             fullHorizonYears={fullHorizonYears}
             currency={currency}
@@ -841,7 +860,7 @@ export function FireIncomeWorksheetView({
                 Employment &amp; Earned Income
               </h2>
               <span className="text-xs text-slate-500 dark:text-slate-400">
-                Click any income card to adjust salary, growth rate, or end year
+                Click any income card to adjust salary, growth, end year, or retirement continuation
               </span>
             </div>
 
@@ -979,6 +998,18 @@ export function FireIncomeWorksheetView({
                               </span>
                               <span aria-hidden="true">·</span>
                               <span>{rangeLabel}</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={`font-sans ${
+                                  item.continueInRetirement
+                                    ? 'text-teal-700 dark:text-teal-400 font-medium'
+                                    : ''
+                                }`}
+                              >
+                                {item.continueInRetirement
+                                  ? `Continues past retirement (Age ${effectiveRetirementAge})`
+                                  : `Stops at retirement (Age ${effectiveRetirementAge})`}
+                              </span>
                               <span aria-hidden="true">·</span>
                               <span>
                                 In 5 yrs ({fiveYrYear}, {fiveYrAgeLabel}): {fmt(fiveYrValue)}
@@ -1771,20 +1802,43 @@ export function FireIncomeWorksheetView({
                   />
                 </div>
 
-                <label className="inline-flex items-center gap-2 pt-0.5 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={draftEmpInflationIndexed}
-                    onChange={(e) => setDraftEmpInflationIndexed(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
-                  />
-                  <span>Inflation-indexed</span>
-                  <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
-                    {draftEmpInflationIndexed
-                      ? '(growth is above inflation)'
-                      : '(fixed nominal growth)'}
-                  </span>
-                </label>
+                <div className="space-y-2 pt-0.5">
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={draftEmpInflationIndexed}
+                      onChange={(e) => setDraftEmpInflationIndexed(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-blue-600 cursor-pointer"
+                    />
+                    <span>Inflation-indexed</span>
+                    <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+                      {draftEmpInflationIndexed
+                        ? '(growth is above inflation)'
+                        : '(fixed nominal growth)'}
+                    </span>
+                  </label>
+
+                  <label className="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={draftEmpContinueInRetirement}
+                      onChange={(e) => setDraftEmpContinueInRetirement(e.target.checked)}
+                      className="mt-0.5 w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-600 text-teal-600 cursor-pointer shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <span className="font-medium">
+                        Continue after retirement (Age {effectiveRetirementAge})
+                      </span>
+                      <span className="block text-[10.5px] text-slate-500 dark:text-slate-400">
+                        {draftEmpContinueInRetirement
+                          ? draftEmpEndYear != null
+                            ? `Continues past Age ${effectiveRetirementAge} until End Year ${draftEmpEndYear}.`
+                            : `Continues past Age ${effectiveRetirementAge} for the rest of your forecast (or until an End Year is set).`
+                          : `Stops automatically once you reach Age ${effectiveRetirementAge} (or earlier if an End Year is set).`}
+                      </span>
+                    </span>
+                  </label>
+                </div>
               </div>
 
               <div className="px-3.5 sm:px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">

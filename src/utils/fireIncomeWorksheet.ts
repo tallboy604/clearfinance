@@ -289,6 +289,7 @@ export interface AnnualIncomeTimelinePoint {
 export interface AnnualIncomeTimelineOptions {
   currentAge: number;
   inflationRatePct: number;
+  retirementAge?: number;
 }
 
 export function buildAnnualIncomeTimeline(
@@ -326,6 +327,13 @@ export function buildAnnualIncomeTimeline(
       if (item.annualAmount <= 0) continue;
       if (item.startYear != null && year < item.startYear) continue;
       if (item.endYear != null && year > item.endYear) continue;
+      if (
+        options.retirementAge != null &&
+        primaryAge >= options.retirementAge &&
+        !item.continueInRetirement
+      ) {
+        continue;
+      }
       const growthRate = Number.isFinite(item.annualGrowthPct) ? item.annualGrowthPct / 100 : 0;
       const indexed = item.inflationIndexed !== false;
       const grownAmount = item.annualAmount * Math.pow(1 + growthRate, yearIndex);

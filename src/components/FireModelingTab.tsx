@@ -1,13 +1,17 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   ChevronDown,
   ChevronUp,
   Flame,
   Info,
   Pencil,
+  PieChart,
   RefreshCw,
+  Repeat,
   RotateCcw,
   SlidersHorizontal,
+  TrendingUp,
 } from 'lucide-react';
 import {
   FireAssumptions,
@@ -96,7 +100,7 @@ export function FireModelingTab({
   const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
 
   const [showSamplePaths, setShowSamplePaths] = useState(true);
-  const [showControls, setShowControls] = useState(true);
+  const [showControls, setShowControls] = useState(false);
   const [isDescriptionExpanded, setIsDescriptionExpanded] = useState(false);
   const [activeInfoTopic, setActiveInfoTopic] = useState<ModelingInfoTopic | null>(null);
   const controlsSectionRef = useRef<HTMLDivElement>(null);
@@ -1283,62 +1287,135 @@ export function FireModelingTab({
       )}
 
       {/* Market Conditions & Trial Controls (Monte Carlo only; Asset Mix lives in Projection Parameters) */}
-      {mode === 'montecarlo' && (
-        <div
-          ref={controlsSectionRef}
-          className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden"
-        >
-          <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-2.5 border-b border-slate-200 dark:border-slate-800">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                  <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                  <h2 className="font-display font-semibold text-[13px] sm:text-sm text-slate-900 dark:text-slate-100 truncate">
-                    Market Conditions &amp; Trials
-                  </h2>
-                  <span className="hidden sm:inline text-xs font-mono tabular-nums text-slate-600 dark:text-slate-300">
-                    E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
-                    {monteCarlo.expectedRealReturnPct.toFixed(1)}% real · σ:{' '}
-                    {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}%
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowControls((v) => !v)}
-                  className="sm:hidden min-h-[26px] px-2 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 cursor-pointer transition-colors shrink-0"
-                >
-                  <SlidersHorizontal className="w-3 h-3" />
-                  {showControls ? 'Hide' : 'Tune'}
-                </button>
+      {mode === 'montecarlo' && (() => {
+        const activeRegime = MODELING_REGIME_PRESETS.find(
+          (preset) =>
+            Math.abs(settings.equityMeanPct - preset.patch.equityMeanPct) < 0.05 &&
+            Math.abs(settings.equityStdDevPct - preset.patch.equityStdDevPct) < 0.1 &&
+            Math.abs(settings.bondMeanPct - preset.patch.bondMeanPct) < 0.05 &&
+            Math.abs(settings.bondStdDevPct - preset.patch.bondStdDevPct) < 0.1 &&
+            Math.abs(settings.cashMeanPct - preset.patch.cashMeanPct) < 0.05 &&
+            Math.abs(settings.inflationStdDevPct - preset.patch.inflationStdDevPct) < 0.05 &&
+            Math.abs(settings.equityBondCorr - preset.patch.equityBondCorr) < 0.03
+        );
+        return !showControls ? (
+          <div
+            ref={controlsSectionRef}
+            className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 shadow-2xs"
+          >
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3.5 sm:gap-y-1 text-[11px] sm:text-xs leading-tight min-w-0 flex-1">
+              {/* Metric 1: Expected Return */}
+              <div className="flex items-center gap-1 min-w-0 truncate">
+                <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">E[r]</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
+                  {monteCarlo.expectedNominalReturnPct.toFixed(1)}%
+                </span>
+                <span className="hidden xl:inline text-slate-400 dark:text-slate-500 font-mono tabular-nums">
+                  ({monteCarlo.expectedRealReturnPct.toFixed(1)}% real)
+                </span>
               </div>
-              <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono tabular-nums leading-tight">
-                <span className="sm:hidden">
-                  E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
-                  {monteCarlo.expectedRealReturnPct.toFixed(1)}% real · σ:{' '}
-                  {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}% · Mix:{' '}
-                  {effectiveWeights.equityPct.toFixed(0)}/{effectiveWeights.bondPct.toFixed(0)}/
-                  {effectiveWeights.cashPct.toFixed(0)}
+
+              <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+              {/* Metric 2: Volatility */}
+              <div className="flex items-center gap-1 min-w-0 truncate">
+                <Activity className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                  <span className="sm:hidden">Vol (σ)</span>
+                  <span className="hidden sm:inline">Volatility (σ)</span>
                 </span>
-                <span className="hidden sm:inline">
-                  Mix from Future Forecast: {effectiveWeights.equityPct.toFixed(0)}% Equities ·{' '}
-                  {effectiveWeights.bondPct.toFixed(0)}% Bonds ·{' '}
-                  {effectiveWeights.cashPct.toFixed(0)}% Cash
+                <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
+                  {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}%
                 </span>
-              </p>
+              </div>
+
+              <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+              {/* Metric 3: Trials */}
+              <div className="flex items-center gap-1 min-w-0 truncate">
+                <Repeat className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" aria-hidden="true" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Trials</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
+                  {monteCarlo.trialCount.toLocaleString()}
+                </span>
+              </div>
+
+              <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+              {/* Metric 4: Asset Mix */}
+              <div className="flex items-center gap-1 min-w-0 truncate">
+                <PieChart className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" aria-hidden="true" />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Mix</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
+                  {effectiveWeights.equityPct.toFixed(0)}/{effectiveWeights.bondPct.toFixed(0)}/{effectiveWeights.cashPct.toFixed(0)}
+                </span>
+              </div>
+
+              <span className="hidden lg:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+              {/* Metric 5: Active Regime */}
+              <div className="hidden sm:flex items-center gap-1.5 min-w-0 truncate">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    activeRegime ? 'bg-indigo-500' : 'bg-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="text-slate-500 dark:text-slate-400 shrink-0">Regime</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {activeRegime ? activeRegime.label : 'Custom'}
+                </span>
+              </div>
             </div>
 
             <button
               type="button"
-              onClick={() => setShowControls((v) => !v)}
-              className="hidden sm:inline-flex min-h-[30px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-200 items-center gap-1.5 cursor-pointer transition-colors shrink-0"
+              onClick={() => setShowControls(true)}
+              aria-expanded={false}
+              aria-label="Edit Market Conditions and Trials"
+              className="min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-              {showControls ? 'Hide Controls' : 'Tune Parameters'}
+              <SlidersHorizontal className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>Edit</span>
+              <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
             </button>
           </div>
+        ) : (
+          <div
+            ref={controlsSectionRef}
+            className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl overflow-hidden shadow-sm transition-all"
+          >
+            <div className="px-3 py-2 sm:px-4 sm:py-2.5 flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
+                  <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+                    Market Conditions &amp; Trials
+                  </h2>
+                  <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+                    E[r]: {monteCarlo.expectedNominalReturnPct.toFixed(1)}% nom /{' '}
+                    {monteCarlo.expectedRealReturnPct.toFixed(1)}% real · σ:{' '}
+                    {monteCarlo.estimatedPortfolioVolPct.toFixed(1)}% · Mix:{' '}
+                    {effectiveWeights.equityPct.toFixed(0)}/{effectiveWeights.bondPct.toFixed(0)}/
+                    {effectiveWeights.cashPct.toFixed(0)}
+                  </p>
+                </div>
+              </div>
 
-          {showControls && (
+              <button
+                type="button"
+                onClick={() => setShowControls(false)}
+                aria-expanded={true}
+                className="min-h-[28px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+              >
+                <span>Done</span>
+                <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </div>
+
             <div className="p-2.5 sm:p-4 space-y-2.5 sm:space-y-4 bg-slate-50/40 dark:bg-[#11161A]/60">
               {/* Expected Return & Volatility Sliders Grid */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3.5">
@@ -1645,9 +1722,9 @@ export function FireModelingTab({
                 </div>
               </div>
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        );
+      })()}
 
       {/* VIEW 1: MONTE CARLO PERCENTILE BANDS */}
       {mode === 'montecarlo' && mcChart && (

@@ -373,6 +373,7 @@ export function buildAnnualCashflowSchedule(
         const stream = employmentStreams[s];
         if (stream.startYear != null && year < stream.startYear) continue;
         if (stream.endYear != null && year > stream.endYear) continue;
+        if (isRetired && !stream.continueInRetirement) continue;
         const indexed = stream.inflationIndexed !== false;
         baseIncomeReal +=
           stream.annualAmount *

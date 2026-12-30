@@ -2,14 +2,15 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   Check,
+  ChevronDown,
+  ChevronUp,
   Flame,
   HelpCircle,
-  Pencil,
+  Link2,
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   TrendingUp,
-  Link2,
   X,
 } from 'lucide-react';
 import { FireAssumptions, FireDocument, FireIncomeWorksheet } from '../types/fire';
@@ -18,17 +19,8 @@ import {
   WorldAssumptionPresetId,
 } from '../utils/fireDefaults';
 import {
-  MODAL_BACKDROP,
-  MODAL_BODY,
   MODAL_CLOSE_BTN,
-  MODAL_FOOTER,
-  MODAL_HEADER,
-  MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
-  MODAL_SECONDARY_BTN,
-  MODAL_SUBTITLE,
-  MODAL_TITLE,
 } from './modalStyles';
 import { NumericInput } from './NumericInput';
 
@@ -44,15 +36,6 @@ interface AssumptionExplanation {
   whatItIs: string;
   howItAffects: string;
   reasonableRange: string;
-}
-
-interface DraftWorldAssumptions {
-  inflationRatePct: number;
-  preRetirementReturnPct: number;
-  postRetirementReturnPct: number;
-  matchPreRetirementReturn: boolean;
-  retirementExpenseRatioPct: number;
-  incomeGrowthRatePct: number;
 }
 
 const ASSUMPTION_EXPLANATIONS: Record<string, AssumptionExplanation> = {
@@ -239,9 +222,8 @@ export function FireWorldAssumptionsSection({
   onUpdateIncomeWorksheet,
 }: FireWorldAssumptionsSectionProps) {
   const { assumptions } = fireDoc;
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const [activeHelpKey, setActiveHelpKey] = useState<string | null>(null);
-  const [draft, setDraft] = useState<DraftWorldAssumptions | null>(null);
 
   const isCurrentPostReturnMatched =
     assumptions.matchPreRetirementReturn ??
@@ -267,119 +249,27 @@ export function FireWorldAssumptionsSection({
     ]
   );
 
-  const openEditModal = () => {
-    setDraft({
-      inflationRatePct: assumptions.inflationRatePct,
-      preRetirementReturnPct: effectiveAssumptions.preRetirementReturnPct,
-      postRetirementReturnPct: isCurrentPostReturnMatched
-        ? effectiveAssumptions.preRetirementReturnPct
-        : effectiveAssumptions.postRetirementReturnPct,
-      matchPreRetirementReturn: isCurrentPostReturnMatched,
-      retirementExpenseRatioPct: assumptions.retirementExpenseRatioPct,
-      incomeGrowthRatePct: effectiveAssumptions.incomeGrowthRatePct,
-    });
-    setActiveHelpKey(null);
-    setIsModalOpen(true);
-  };
-
-  const closeEditModal = () => {
-    setActiveHelpKey(null);
-    setIsModalOpen(false);
-    setDraft(null);
-  };
-
   useEffect(() => {
-    if (!isModalOpen) return;
+    if (!activeHelpKey) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      if (activeHelpKey) {
-        setActiveHelpKey(null);
-      } else {
-        closeEditModal();
-      }
+      if (e.key === 'Escape') setActiveHelpKey(null);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isModalOpen, activeHelpKey]);
+  }, [activeHelpKey]);
 
-  const draftPreset = useMemo(() => {
-    if (!draft) return 'custom';
-    return detectPreset(draft);
-  }, [draft]);
-
-  const applyPresetToDraft = (presetId: WorldAssumptionPresetId) => {
-    const preset = WORLD_ASSUMPTION_PRESETS[presetId].values;
-    setDraft((prev) =>
-      prev
-        ? {
-            ...prev,
-            inflationRatePct: preset.inflationRatePct,
-            preRetirementReturnPct: preset.preRetirementReturnPct,
-            postRetirementReturnPct: preset.postRetirementReturnPct,
-            matchPreRetirementReturn: preset.matchPreRetirementReturn ?? true,
-            retirementExpenseRatioPct: preset.retirementExpenseRatioPct,
-            incomeGrowthRatePct:
-              sources.hasEmploymentWorksheet && !sources.incomeOverridden
-                ? prev.incomeGrowthRatePct
-                : preset.incomeGrowthRatePct,
-          }
-        : prev
-    );
-  };
-
-  const handleDraftPreReturn = (val: number) => {
-    const clean = Math.round(val * 100) / 100;
-    setDraft((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        preRetirementReturnPct: clean,
-        postRetirementReturnPct: prev.matchPreRetirementReturn
-          ? clean
-          : prev.postRetirementReturnPct,
-      };
-    });
-  };
-
-  const handleDraftPostReturn = (val: number) => {
-    const clean = Math.round(val * 100) / 100;
-    setDraft((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        matchPreRetirementReturn: false,
-        postRetirementReturnPct: clean,
-      };
-    });
-  };
-
-  const handleDraftMatchToggle = (match: boolean) => {
-    setDraft((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        matchPreRetirementReturn: match,
-        postRetirementReturnPct: match
-          ? prev.preRetirementReturnPct
-          : prev.postRetirementReturnPct,
-      };
-    });
-  };
-
-  const handleSave = () => {
-    if (!draft) return;
-    const presetUsed = detectPreset(draft);
-    const label =
-      presetUsed !== 'custom'
-        ? `Apply ${WORLD_ASSUMPTION_PRESETS[presetUsed].label} parameters`
-        : 'Update parameters';
+  const applyPreset = (presetId: WorldAssumptionPresetId) => {
+    const preset = WORLD_ASSUMPTION_PRESETS[presetId];
+    const values = preset.values;
+    const matchPre = values.matchPreRetirementReturn ?? true;
+    const label = `Apply ${preset.label} parameters`;
 
     if (onUpdateIncomeWorksheet) {
       onUpdateIncomeWorksheet(
         (prev) => ({
           ...prev,
-          portfolioGrowthPct: draft.preRetirementReturnPct,
-          applyGrowthToPostRetirement: draft.matchPreRetirementReturn,
+          portfolioGrowthPct: values.preRetirementReturnPct,
+          applyGrowthToPostRetirement: matchPre,
         }),
         label
       );
@@ -388,22 +278,116 @@ export function FireWorldAssumptionsSection({
     onUpdateAssumptions(
       (prev) => ({
         ...prev,
-        inflationRatePct: Math.round(draft.inflationRatePct * 100) / 100,
-        preRetirementReturnPct: draft.preRetirementReturnPct,
-        postRetirementReturnPct: draft.matchPreRetirementReturn
-          ? draft.preRetirementReturnPct
-          : draft.postRetirementReturnPct,
-        matchPreRetirementReturn: draft.matchPreRetirementReturn,
-        retirementExpenseRatioPct: Math.round(draft.retirementExpenseRatioPct * 10) / 10,
+        inflationRatePct: Math.round(values.inflationRatePct * 100) / 100,
+        preRetirementReturnPct: values.preRetirementReturnPct,
+        postRetirementReturnPct: matchPre
+          ? values.preRetirementReturnPct
+          : values.postRetirementReturnPct,
+        matchPreRetirementReturn: matchPre,
+        retirementExpenseRatioPct: Math.round(values.retirementExpenseRatioPct * 10) / 10,
         incomeGrowthRatePct:
           sources.hasEmploymentWorksheet && !sources.incomeOverridden
             ? prev.incomeGrowthRatePct
-            : Math.round(draft.incomeGrowthRatePct * 100) / 100,
+            : Math.round(values.incomeGrowthRatePct * 100) / 100,
       }),
       label
     );
+  };
 
-    closeEditModal();
+  const handleInflationChange = (val: number) => {
+    const clean = Math.round(val * 100) / 100;
+    onUpdateAssumptions(
+      (prev) => ({ ...prev, inflationRatePct: clean }),
+      'Update inflation rate'
+    );
+  };
+
+  const handlePreReturnChange = (val: number) => {
+    const clean = Math.round(val * 100) / 100;
+    if (onUpdateIncomeWorksheet) {
+      onUpdateIncomeWorksheet(
+        (prev) => ({
+          ...prev,
+          portfolioGrowthPct: clean,
+          applyGrowthToPostRetirement: isCurrentPostReturnMatched,
+        }),
+        'Update portfolio growth'
+      );
+    }
+    onUpdateAssumptions(
+      (prev) => ({
+        ...prev,
+        preRetirementReturnPct: clean,
+        postRetirementReturnPct: isCurrentPostReturnMatched
+          ? clean
+          : prev.postRetirementReturnPct,
+        matchPreRetirementReturn: isCurrentPostReturnMatched,
+      }),
+      'Update portfolio growth'
+    );
+  };
+
+  const handlePostReturnChange = (val: number) => {
+    const clean = Math.round(val * 100) / 100;
+    if (onUpdateIncomeWorksheet) {
+      onUpdateIncomeWorksheet(
+        (prev) => ({
+          ...prev,
+          portfolioGrowthPct: effectiveAssumptions.preRetirementReturnPct,
+          applyGrowthToPostRetirement: false,
+        }),
+        'Update post-retirement return'
+      );
+    }
+    onUpdateAssumptions(
+      (prev) => ({
+        ...prev,
+        preRetirementReturnPct: effectiveAssumptions.preRetirementReturnPct,
+        matchPreRetirementReturn: false,
+        postRetirementReturnPct: clean,
+      }),
+      'Update post-retirement return'
+    );
+  };
+
+  const handleMatchToggle = (match: boolean) => {
+    const preVal = effectiveAssumptions.preRetirementReturnPct;
+    const postVal = effectiveAssumptions.postRetirementReturnPct;
+    if (onUpdateIncomeWorksheet) {
+      onUpdateIncomeWorksheet(
+        (prev) => ({
+          ...prev,
+          portfolioGrowthPct: preVal,
+          applyGrowthToPostRetirement: match,
+        }),
+        match ? 'Match post-retirement return' : 'Customize post-retirement return'
+      );
+    }
+    onUpdateAssumptions(
+      (prev) => ({
+        ...prev,
+        preRetirementReturnPct: preVal,
+        matchPreRetirementReturn: match,
+        postRetirementReturnPct: match ? preVal : postVal,
+      }),
+      match ? 'Match post-retirement return' : 'Customize post-retirement return'
+    );
+  };
+
+  const handleRetireSpendingChange = (val: number) => {
+    const clean = Math.round(val * 10) / 10;
+    onUpdateAssumptions(
+      (prev) => ({ ...prev, retirementExpenseRatioPct: clean }),
+      'Update retirement spending ratio'
+    );
+  };
+
+  const handleIncomeGrowthChange = (val: number) => {
+    const clean = Math.round(val * 100) / 100;
+    onUpdateAssumptions(
+      (prev) => ({ ...prev, incomeGrowthRatePct: clean }),
+      'Update income growth rate'
+    );
   };
 
   const activeExplanation = activeHelpKey ? ASSUMPTION_EXPLANATIONS[activeHelpKey] : null;
@@ -468,7 +452,7 @@ export function FireWorldAssumptionsSection({
     const isOutsideScale = currentValue < sliderMin || currentValue > sliderMax;
 
     return (
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-col gap-1.5">
+      <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             {icon}
@@ -548,448 +532,396 @@ export function FireWorldAssumptionsSection({
 
   return (
     <>
-      {/* READ-ONLY WORLD ASSUMPTIONS PANEL */}
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-        <div className="px-3 py-2.5 sm:px-4 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-900/40">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="w-6 h-6 rounded-lg bg-blue-50 dark:bg-blue-950/60 border border-blue-200/70 dark:border-blue-900/50 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="w-3.5 h-3.5" />
-            </span>
-            <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-              Parameters
-            </h3>
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium border shrink-0 ${PRESET_BADGE_STYLES[currentPreset]}`}
-            >
-              <span className={`w-1.5 h-1.5 rounded-full ${PRESET_DOT[currentPreset]}`} />
-              {presetLabel}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 ml-auto">
-            <button
-              type="button"
-              onClick={openEditModal}
-              className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-            >
-              <Pencil className="w-3 h-3 text-blue-600 dark:text-blue-400" />
-              <span>Edit</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="p-2.5 sm:p-3">
-          {/* 4 World Assumption Scales */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-            <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
-                  <Flame className="w-2.5 h-2.5" />
-                </span>
-                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Inflation
-                </p>
-              </div>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+      {!isExpanded ? (
+        /* COLLAPSED BASIC PARAMETERS BAR (matches global Projection Parameters strip) */
+        <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 flex items-center justify-between gap-2 shadow-2xs">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 sm:flex sm:flex-wrap sm:items-center sm:gap-x-3.5 sm:gap-y-1 text-[11px] sm:text-xs leading-tight min-w-0 flex-1">
+            {/* Metric 1: Inflation */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <Flame className="w-3 h-3 text-orange-600 dark:text-orange-400 shrink-0" aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">Inflation</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
                 {assumptions.inflationRatePct}%
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {getInflationLabel(assumptions.inflationRatePct)}
-              </p>
+              </span>
+              <span className="hidden xl:inline text-slate-400 dark:text-slate-500">
+                ({getInflationLabel(assumptions.inflationRatePct)})
+              </span>
             </div>
 
-            <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <TrendingUp className="w-2.5 h-2.5" />
-                </span>
-                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Portfolio Growth
-                </p>
-              </div>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+            <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 2: Portfolio Growth */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <TrendingUp className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="sm:hidden">Growth</span>
+                <span className="hidden sm:inline">Portfolio Growth</span>
+              </span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
                 {effectiveAssumptions.preRetirementReturnPct}%
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {getGrowthLabel(effectiveAssumptions.preRetirementReturnPct)}
-              </p>
+              </span>
+              <span className="hidden xl:inline text-slate-400 dark:text-slate-500">
+                ({getGrowthLabel(effectiveAssumptions.preRetirementReturnPct)})
+              </span>
             </div>
 
-            <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                  <ShieldCheck className="w-2.5 h-2.5" />
-                </span>
-                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Post-Retire Return
-                </p>
-              </div>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+            <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 3: Post-Retire Return */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <ShieldCheck className="w-3 h-3 text-teal-600 dark:text-teal-400 shrink-0" aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="sm:hidden">Post-Ret.</span>
+                <span className="hidden sm:inline">Post-Retire</span>
+              </span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
                 {effectiveAssumptions.postRetirementReturnPct}%
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {isCurrentPostReturnMatched ? 'Same as growth' : 'Custom'}
-              </p>
+              </span>
+              <span className="hidden xl:inline text-slate-400 dark:text-slate-500">
+                ({isCurrentPostReturnMatched ? 'matched' : 'custom'})
+              </span>
             </div>
 
-            <div className="rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200/70 dark:border-slate-800 px-2.5 py-1.5 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="w-4 h-4 rounded bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
-                  <ShoppingBag className="w-2.5 h-2.5" />
-                </span>
-                <p className="text-[10px] font-medium text-slate-500 dark:text-slate-400 truncate">
-                  Retire Spending
-                </p>
-              </div>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate mt-0.5">
+            <span className="hidden sm:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 4: Retire Spending */}
+            <div className="flex items-center gap-1 min-w-0 truncate">
+              <ShoppingBag className="w-3 h-3 text-violet-600 dark:text-violet-400 shrink-0" aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="sm:hidden">Spending</span>
+                <span className="hidden sm:inline">Retire Spending</span>
+              </span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 font-mono tabular-nums truncate">
                 {assumptions.retirementExpenseRatioPct}%
-              </p>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                {getExpenseRatioLabel(assumptions.retirementExpenseRatioPct)}
-              </p>
+              </span>
+              <span className="hidden xl:inline text-slate-400 dark:text-slate-500">
+                ({getExpenseRatioLabel(assumptions.retirementExpenseRatioPct)})
+              </span>
+            </div>
+
+            <span className="hidden lg:inline text-slate-200 dark:text-slate-700" aria-hidden="true">|</span>
+
+            {/* Metric 5: Active Preset */}
+            <div className="col-span-2 sm:col-span-1 hidden sm:flex items-center gap-1.5 min-w-0 truncate">
+              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${PRESET_DOT[currentPreset]}`} aria-hidden="true" />
+              <span className="text-slate-500 dark:text-slate-400 shrink-0">Preset</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                {presetLabel}
+              </span>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* EDIT WORLD ASSUMPTIONS MODAL */}
-      {isModalOpen && draft && (
+          <button
+            type="button"
+            onClick={() => setIsExpanded(true)}
+            aria-expanded={false}
+            aria-label="Edit Basic Parameters"
+            className="min-h-[30px] px-2 sm:px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 dark:bg-slate-800/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <SlidersHorizontal className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+            <span className="sm:hidden">Edit</span>
+            <span className="hidden sm:inline">Adjust Parameters</span>
+            <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
+          </button>
+        </div>
+      ) : (
+        /* INLINE EXPANDED BASIC PARAMETERS EDITOR (matches Projection Parameters card) */
+        <div className="bg-white dark:bg-[#161D22] border border-blue-200 dark:border-blue-900/60 rounded-2xl p-2.5 sm:p-4 space-y-2.5 sm:space-y-3 shadow-sm transition-all">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-800/80 pb-2 sm:pb-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                <SlidersHorizontal className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+                  Basic Parameters
+                </h3>
+                <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  Pick a scenario preset or fine-tune values live
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+              <span
+                className={`hidden sm:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium border ${PRESET_BADGE_STYLES[currentPreset]}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${PRESET_DOT[currentPreset]}`} />
+                {currentPreset === 'custom'
+                  ? 'Custom'
+                  : `${WORLD_ASSUMPTION_PRESETS[currentPreset].label} Preset`}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setIsExpanded(false)}
+                aria-expanded={true}
+                className="min-h-[28px] sm:min-h-[30px] px-2.5 sm:px-3 py-1 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-medium inline-flex items-center gap-1 transition-colors cursor-pointer"
+              >
+                <span>Done</span>
+                <ChevronUp className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Scenario Presets Toolbar */}
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+            {PRESET_ORDER.map((id) => {
+              const preset = WORLD_ASSUMPTION_PRESETS[id];
+              const isActive = currentPreset === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => applyPreset(id)}
+                  className={`px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                    isActive
+                      ? PRESET_BUTTON_ACTIVE[id]
+                      : 'bg-slate-50/70 dark:bg-[#1B2329]/60 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${PRESET_DOT[id]}`} />
+                      {preset.label}
+                    </span>
+                    {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </div>
+                  <p className="hidden sm:block text-[10px] opacity-80 mt-0.5 leading-snug">
+                    {preset.description}
+                  </p>
+                  <p className="sm:hidden text-[10px] font-mono opacity-75 mt-0.5 truncate">
+                    {preset.values.preRetirementReturnPct}% · {preset.values.inflationRatePct}% infl
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Inline Scales Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
+            {renderScaleCard({
+              helpKey: 'inflationRate',
+              title: 'Inflation Rate',
+              icon: (
+                <span className="w-5 h-5 rounded-md bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
+                  <Flame className="w-3 h-3" />
+                </span>
+              ),
+              unit: '%/yr',
+              currentValue: assumptions.inflationRatePct,
+              sliderMin: 1.0,
+              sliderMax: 6.0,
+              sliderStep: 0.1,
+              min: -5,
+              max: 25,
+              presets: [
+                { label: 'Very Low', shortLabel: 'V.Low', value: 1.5, displayValue: '1.5%' },
+                { label: 'Low', value: 2.0, displayValue: '2.0%' },
+                { label: 'Average', shortLabel: 'Avg', value: 2.5, displayValue: '2.5%' },
+                { label: 'High', value: 3.5, displayValue: '3.5%' },
+                { label: 'Very High', shortLabel: 'V.High', value: 5.0, displayValue: '5.0%' },
+              ],
+              onChangeValue: handleInflationChange,
+            })}
+
+            {renderScaleCard({
+              helpKey: 'preRetirementReturn',
+              title: 'Portfolio Growth',
+              icon: (
+                <span className="w-5 h-5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-3 h-3" />
+                </span>
+              ),
+              unit: '%/yr',
+              currentValue: effectiveAssumptions.preRetirementReturnPct,
+              sliderMin: 3.0,
+              sliderMax: 10.0,
+              sliderStep: 0.25,
+              min: -20,
+              max: 50,
+              presets: [
+                { label: 'Conservative', shortLabel: 'Cons', value: 4.5, displayValue: '4.5%' },
+                { label: 'Moderate', shortLabel: 'Mod', value: 6.0, displayValue: '6.0%' },
+                { label: 'Growth', value: 7.0, displayValue: '7.0%' },
+                { label: 'Aggressive', shortLabel: 'Aggr', value: 9.0, displayValue: '9.0%' },
+              ],
+              onChangeValue: handlePreReturnChange,
+            })}
+
+            {renderScaleCard({
+              helpKey: 'postRetirementReturn',
+              title: 'Post-Retire Return',
+              icon: (
+                <span className="w-5 h-5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-3 h-3" />
+                </span>
+              ),
+              unit: '%/yr',
+              currentValue: isCurrentPostReturnMatched
+                ? effectiveAssumptions.preRetirementReturnPct
+                : effectiveAssumptions.postRetirementReturnPct,
+              sliderMin: 3.0,
+              sliderMax: 9.0,
+              sliderStep: 0.25,
+              min: -20,
+              max: 50,
+              subBanner: isCurrentPostReturnMatched ? (
+                <div className="flex items-center justify-between text-[10px] bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 rounded-lg px-2 py-0.5 text-blue-700 dark:text-blue-300">
+                  <span className="truncate">
+                    Matching Portfolio Growth ({effectiveAssumptions.preRetirementReturnPct}%)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleMatchToggle(false)}
+                    className="font-semibold hover:underline cursor-pointer ml-1.5 shrink-0"
+                  >
+                    Customize
+                  </button>
+                </div>
+              ) : null,
+              headerExtra: !isCurrentPostReturnMatched ? (
+                <button
+                  type="button"
+                  onClick={() => handleMatchToggle(true)}
+                  className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5 font-medium"
+                  title="Use same value as Portfolio Growth"
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>Match</span>
+                </button>
+              ) : null,
+              presets: [
+                { label: 'Conservative', shortLabel: 'Cons', value: 4.0, displayValue: '4.0%' },
+                { label: 'Moderate', shortLabel: 'Mod', value: 5.0, displayValue: '5.0%' },
+                { label: 'Growth', value: 6.5, displayValue: '6.5%' },
+                { label: 'Aggressive', shortLabel: 'Aggr', value: 8.0, displayValue: '8.0%' },
+              ],
+              onChangeValue: handlePostReturnChange,
+            })}
+
+            {renderScaleCard({
+              helpKey: 'retireExpenseRatio',
+              title: 'Retire Spending',
+              icon: (
+                <span className="w-5 h-5 rounded-md bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
+                  <ShoppingBag className="w-3 h-3" />
+                </span>
+              ),
+              unit: '%',
+              currentValue: assumptions.retirementExpenseRatioPct,
+              sliderMin: 50,
+              sliderMax: 130,
+              sliderStep: 5,
+              min: 10,
+              max: 200,
+              presets: [
+                { label: 'Downsized', shortLabel: 'Low', value: 70, displayValue: '70%' },
+                { label: 'Standard', shortLabel: 'Std', value: 80, displayValue: '80%' },
+                { label: 'Full', value: 100, displayValue: '100%' },
+                { label: 'Active', value: 115, displayValue: '115%' },
+              ],
+              onChangeValue: handleRetireSpendingChange,
+            })}
+          </div>
+
+          {/* Income Growth Row */}
+          <div className="bg-slate-50/70 dark:bg-[#1B2329]/60 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-5 h-5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
+                <ArrowUpRight className="w-3 h-3" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                    Income Growth Rate
+                  </span>
+                  {renderHelpButton('incomeGrowth')}
+                </div>
+                <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  {sources.hasEmploymentWorksheet && !sources.incomeOverridden
+                    ? 'Weighted average from Income Worksheet employment streams'
+                    : sources.incomeOverridden
+                    ? 'Applied annually to your Annual Income override until retirement'
+                    : 'Applied annually to baseline Annual Income until retirement'}
+                </p>
+              </div>
+            </div>
+            {sources.hasEmploymentWorksheet && !sources.incomeOverridden ? (
+              <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 shrink-0">
+                {effectiveAssumptions.incomeGrowthRatePct.toFixed(2)}%/yr
+              </span>
+            ) : (
+              <NumericInput
+                value={effectiveAssumptions.incomeGrowthRatePct}
+                onChange={handleIncomeGrowthChange}
+                min={-20}
+                max={50}
+                step={0.25}
+                unit="%/yr"
+                className="w-28 shrink-0"
+                inputClassName="min-h-[28px] h-7 text-right"
+                ariaLabel="Income Growth Rate"
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Help Explanation Popover */}
+      {activeExplanation && (
         <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="world-assumptions-modal-title"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-[1px] p-4"
           onClick={(e) => {
-            if (e.target === e.currentTarget) closeEditModal();
+            if (e.target === e.currentTarget) setActiveHelpKey(null);
           }}
         >
-          <div className={`relative max-w-4xl ${MODAL_PANEL_BASE}`}>
-            {/* Header */}
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className={MODAL_ICON_BLUE}>
-                  <SlidersHorizontal className="w-4 h-4" />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`About ${activeExplanation.title}`}
+            className="w-full max-w-sm bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <HelpCircle className="w-3.5 h-3.5" />
                 </div>
-                <div className="min-w-0">
-                  <h2 id="world-assumptions-modal-title" className={MODAL_TITLE}>
-                    Parameters
-                  </h2>
-                  <p className={`${MODAL_SUBTITLE} truncate`}>
-                    Pick a scenario preset or fine-tune with scales and custom values
-                  </p>
-                </div>
+                <span className="font-display font-bold text-sm text-slate-900 dark:text-slate-50 truncate">
+                  {activeExplanation.title}
+                </span>
               </div>
               <button
                 type="button"
-                onClick={closeEditModal}
-                aria-label="Close parameters modal"
+                onClick={() => setActiveHelpKey(null)}
+                aria-label="Close explanation"
                 className={MODAL_CLOSE_BTN}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            {/* Scenario Presets Toolbar */}
-            <div className="px-3 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 shrink-0 space-y-1.5">
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
-                {PRESET_ORDER.map((id) => {
-                  const preset = WORLD_ASSUMPTION_PRESETS[id];
-                  const isActive = draftPreset === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => applyPresetToDraft(id)}
-                      className={`px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl border text-left transition-colors cursor-pointer ${
-                        isActive
-                          ? PRESET_BUTTON_ACTIVE[id]
-                          : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold truncate">
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${PRESET_DOT[id]}`} />
-                          {preset.label}
-                        </span>
-                        {isActive && <Check className="w-3.5 h-3.5 shrink-0" />}
-                      </div>
-                      <p className="hidden sm:block text-[10px] opacity-80 mt-0.5 leading-snug">
-                        {preset.description}
-                      </p>
-                      <p className="sm:hidden text-[10px] font-mono opacity-75 mt-0.5 truncate">
-                        {preset.values.preRetirementReturnPct}% · {preset.values.inflationRatePct}% infl
-                      </p>
-                    </button>
-                  );
-                })}
+            <div className="p-4 space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-50/50 dark:bg-[#11161A]">
+              <p>{activeExplanation.whatItIs}</p>
+              <p className="text-slate-600 dark:text-slate-400">
+                {activeExplanation.howItAffects}
+              </p>
+              <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-blue-700 dark:text-blue-300">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  Guideline:{' '}
+                </span>
+                {activeExplanation.reasonableRange}
               </div>
             </div>
-
-            {/* Scrollable Body: Scales + Baseline Overrides */}
-            <div className={`${MODAL_BODY} !p-3 sm:!p-4 space-y-3`}>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-2.5">
-                {renderScaleCard({
-                  helpKey: 'inflationRate',
-                  title: 'Inflation Rate',
-                  icon: (
-                    <span className="w-5 h-5 rounded-md bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400 flex items-center justify-center shrink-0">
-                      <Flame className="w-3 h-3" />
-                    </span>
-                  ),
-                  unit: '%/yr',
-                  currentValue: draft.inflationRatePct,
-                  sliderMin: 1.0,
-                  sliderMax: 6.0,
-                  sliderStep: 0.1,
-                  min: -5,
-                  max: 25,
-                  presets: [
-                    { label: 'Very Low', shortLabel: 'V.Low', value: 1.5, displayValue: '1.5%' },
-                    { label: 'Low', value: 2.0, displayValue: '2.0%' },
-                    { label: 'Average', shortLabel: 'Avg', value: 2.5, displayValue: '2.5%' },
-                    { label: 'High', value: 3.5, displayValue: '3.5%' },
-                    { label: 'Very High', shortLabel: 'V.High', value: 5.0, displayValue: '5.0%' },
-                  ],
-                  onChangeValue: (val) =>
-                    setDraft((prev) => (prev ? { ...prev, inflationRatePct: val } : prev)),
-                })}
-
-                {renderScaleCard({
-                  helpKey: 'preRetirementReturn',
-                  title: 'Portfolio Growth',
-                  icon: (
-                    <span className="w-5 h-5 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <TrendingUp className="w-3 h-3" />
-                    </span>
-                  ),
-                  unit: '%/yr',
-                  currentValue: draft.preRetirementReturnPct,
-                  sliderMin: 3.0,
-                  sliderMax: 10.0,
-                  sliderStep: 0.25,
-                  min: -20,
-                  max: 50,
-                  presets: [
-                    { label: 'Conservative', shortLabel: 'Cons', value: 4.5, displayValue: '4.5%' },
-                    { label: 'Moderate', shortLabel: 'Mod', value: 6.0, displayValue: '6.0%' },
-                    { label: 'Growth', value: 7.0, displayValue: '7.0%' },
-                    { label: 'Aggressive', shortLabel: 'Aggr', value: 9.0, displayValue: '9.0%' },
-                  ],
-                  onChangeValue: handleDraftPreReturn,
-                })}
-
-                {renderScaleCard({
-                  helpKey: 'postRetirementReturn',
-                  title: 'Post-Retire Return',
-                  icon: (
-                    <span className="w-5 h-5 rounded-md bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                      <ShieldCheck className="w-3 h-3" />
-                    </span>
-                  ),
-                  unit: '%/yr',
-                  currentValue: draft.matchPreRetirementReturn
-                    ? draft.preRetirementReturnPct
-                    : draft.postRetirementReturnPct,
-                  sliderMin: 3.0,
-                  sliderMax: 9.0,
-                  sliderStep: 0.25,
-                  min: -20,
-                  max: 50,
-                  subBanner: draft.matchPreRetirementReturn ? (
-                    <div className="flex items-center justify-between text-[10px] bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/60 dark:border-blue-900/40 rounded-lg px-2 py-0.5 text-blue-700 dark:text-blue-300">
-                      <span className="truncate">
-                        Matching Portfolio Growth ({draft.preRetirementReturnPct}%)
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDraftMatchToggle(false)}
-                        className="font-semibold hover:underline cursor-pointer ml-1.5 shrink-0"
-                      >
-                        Customize
-                      </button>
-                    </div>
-                  ) : null,
-                  headerExtra: !draft.matchPreRetirementReturn ? (
-                    <button
-                      type="button"
-                      onClick={() => handleDraftMatchToggle(true)}
-                      className="text-[10px] text-blue-600 dark:text-blue-400 hover:underline cursor-pointer whitespace-nowrap inline-flex items-center gap-0.5 font-medium"
-                      title="Use same value as Portfolio Growth"
-                    >
-                      <Link2 className="w-3 h-3" />
-                      <span>Match</span>
-                    </button>
-                  ) : null,
-                  presets: [
-                    { label: 'Conservative', shortLabel: 'Cons', value: 4.0, displayValue: '4.0%' },
-                    { label: 'Moderate', shortLabel: 'Mod', value: 5.0, displayValue: '5.0%' },
-                    { label: 'Growth', value: 6.5, displayValue: '6.5%' },
-                    { label: 'Aggressive', shortLabel: 'Aggr', value: 8.0, displayValue: '8.0%' },
-                  ],
-                  onChangeValue: handleDraftPostReturn,
-                })}
-
-                {renderScaleCard({
-                  helpKey: 'retireExpenseRatio',
-                  title: 'Retire Spending',
-                  icon: (
-                    <span className="w-5 h-5 rounded-md bg-violet-50 dark:bg-violet-950/60 text-violet-600 dark:text-violet-400 flex items-center justify-center shrink-0">
-                      <ShoppingBag className="w-3 h-3" />
-                    </span>
-                  ),
-                  unit: '%',
-                  currentValue: draft.retirementExpenseRatioPct,
-                  sliderMin: 50,
-                  sliderMax: 130,
-                  sliderStep: 5,
-                  min: 10,
-                  max: 200,
-                  presets: [
-                    { label: 'Downsized', shortLabel: 'Low', value: 70, displayValue: '70%' },
-                    { label: 'Standard', shortLabel: 'Std', value: 80, displayValue: '80%' },
-                    { label: 'Full', value: 100, displayValue: '100%' },
-                    { label: 'Active', value: 115, displayValue: '115%' },
-                  ],
-                  onChangeValue: (val) =>
-                    setDraft((prev) =>
-                      prev ? { ...prev, retirementExpenseRatioPct: val } : prev
-                    ),
-                })}
-              </div>
-
-              {/* Income Growth */}
-              <div className="pt-2.5 border-t border-slate-200 dark:border-slate-800">
-                <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="w-5 h-5 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-                      <ArrowUpRight className="w-3 h-3" />
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          Income Growth Rate
-                        </span>
-                        {renderHelpButton('incomeGrowth')}
-                      </div>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        {sources.hasEmploymentWorksheet && !sources.incomeOverridden
-                          ? 'Weighted average from Income Worksheet employment streams'
-                          : sources.incomeOverridden
-                          ? 'Applied annually to your Annual Income override until retirement'
-                          : 'Applied annually to baseline Annual Income until retirement'}
-                      </p>
-                    </div>
-                  </div>
-                  {sources.hasEmploymentWorksheet && !sources.incomeOverridden ? (
-                    <span className="text-xs font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 shrink-0">
-                      {effectiveAssumptions.incomeGrowthRatePct.toFixed(2)}%/yr
-                    </span>
-                  ) : (
-                    <NumericInput
-                      value={draft.incomeGrowthRatePct}
-                      onChange={(val) =>
-                        setDraft((prev) =>
-                          prev ? { ...prev, incomeGrowthRatePct: val } : prev
-                        )
-                      }
-                      min={-20}
-                      max={50}
-                      step={0.25}
-                      unit="%/yr"
-                      className="w-28 shrink-0"
-                      inputClassName="min-h-[28px] h-7 text-right"
-                      ariaLabel="Income Growth Rate"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className={MODAL_FOOTER}>
-              <span
-                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border ${PRESET_BADGE_STYLES[draftPreset]}`}
+            <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex justify-end bg-white dark:bg-[#161D22]">
+              <button
+                type="button"
+                onClick={() => setActiveHelpKey(null)}
+                className={MODAL_PRIMARY_BTN}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${PRESET_DOT[draftPreset]}`} />
-                {draftPreset === 'custom'
-                  ? 'Custom'
-                  : `${WORLD_ASSUMPTION_PRESETS[draftPreset].label} Preset`}
-              </span>
-
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  onClick={closeEditModal}
-                  className={MODAL_SECONDARY_BTN}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  className={MODAL_PRIMARY_BTN}
-                >
-                  Save Changes
-                </button>
-              </div>
+                Got it
+              </button>
             </div>
-
-            {/* Help Explanation Popover (centered inside modal to avoid clipping on mobile) */}
-            {activeExplanation && (
-              <div
-                className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 dark:bg-black/60 backdrop-blur-[1px] p-4"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setActiveHelpKey(null);
-                }}
-              >
-                <div
-                  role="dialog"
-                  aria-modal="true"
-                  aria-label={`About ${activeExplanation.title}`}
-                  className="w-full max-w-sm bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden"
-                >
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-7 h-7 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                        <HelpCircle className="w-3.5 h-3.5" />
-                      </div>
-                      <span className="font-display font-bold text-sm text-slate-900 dark:text-slate-50 truncate">
-                        {activeExplanation.title}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveHelpKey(null)}
-                      aria-label="Close explanation"
-                      className={MODAL_CLOSE_BTN}
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="p-4 space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300 bg-slate-50/50 dark:bg-[#11161A]">
-                    <p>{activeExplanation.whatItIs}</p>
-                    <p className="text-slate-600 dark:text-slate-400">
-                      {activeExplanation.howItAffects}
-                    </p>
-                    <div className="pt-2 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-blue-700 dark:text-blue-300">
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        Guideline:{' '}
-                      </span>
-                      {activeExplanation.reasonableRange}
-                    </div>
-                  </div>
-                  <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 flex justify-end bg-white dark:bg-[#161D22]">
-                    <button
-                      type="button"
-                      onClick={() => setActiveHelpKey(null)}
-                      className={MODAL_PRIMARY_BTN}
-                    >
-                      Got it
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       )}

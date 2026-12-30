@@ -211,6 +211,7 @@ export interface FireEmploymentIncomeItem {
   inflationIndexed?: boolean;
   startYear?: number | null;
   endYear?: number | null;
+  continueInRetirement?: boolean;
   notes?: string;
 }
 

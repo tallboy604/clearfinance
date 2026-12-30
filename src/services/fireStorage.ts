@@ -457,6 +457,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
               typeof item.endYear === 'number' && Number.isFinite(item.endYear)
                 ? Math.min(2200, Math.max(1950, Math.round(item.endYear)))
                 : null,
+            ...(item.continueInRetirement === true ? { continueInRetirement: true } : {}),
             ...(typeof item.notes === 'string' && item.notes.trim()
               ? { notes: item.notes.trim() }
               : {}),
