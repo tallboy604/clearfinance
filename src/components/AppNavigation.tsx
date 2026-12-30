@@ -51,6 +51,7 @@ interface AppSidebarProps {
   onSwitchApp?: (app: SuiteApp) => void;
   privacyMode: boolean;
   onTogglePrivacyMode: () => void;
+  todoByTab?: Partial<Record<NavTab, string>>;
 }
 
 export function AppSidebar({
@@ -74,6 +75,7 @@ export function AppSidebar({
   onSwitchApp,
   privacyMode,
   onTogglePrivacyMode,
+  todoByTab,
 }: AppSidebarProps) {
   return (
     <aside
@@ -174,10 +176,14 @@ export function AppSidebar({
             const showEmptyTodo = item.id === 'transactions' && transactionCount === 0;
             const showUncategorized =
               item.id === 'transactions' && transactionCount > 0 && uncategorizedCount > 0;
+            const extraTodoTitle = item.id !== 'transactions' ? todoByTab?.[item.id] : undefined;
+            const showExtraTodo = Boolean(extraTodoTitle);
             const tooltip = showEmptyTodo
               ? `${item.label} (Todo: Import or add transactions)`
               : showUncategorized
               ? `${item.label} (${uncategorizedCount} uncategorized)`
+              : showExtraTodo
+              ? `${item.label} (Todo: ${extraTodoTitle})`
               : item.label;
 
             return (
@@ -185,7 +191,15 @@ export function AppSidebar({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                title={collapsed ? tooltip : showEmptyTodo ? 'Import or add transactions' : undefined}
+                title={
+                  collapsed
+                    ? tooltip
+                    : showEmptyTodo
+                    ? 'Import or add transactions'
+                    : showExtraTodo
+                    ? extraTodoTitle
+                    : undefined
+                }
                 aria-label={tooltip}
                 className={`relative w-full min-h-[38px] py-2 rounded-xl text-xs font-medium flex items-center transition-colors cursor-pointer ${
                   collapsed ? 'px-0 justify-center' : 'px-3 justify-between'
@@ -198,7 +212,7 @@ export function AppSidebar({
                 {collapsed ? (
                   <>
                     <Icon className="w-4 h-4 shrink-0" />
-                    {(showEmptyTodo || showUncategorized) && (
+                    {(showEmptyTodo || showUncategorized || showExtraTodo) && (
                       <TodoDot className="absolute top-1.5 right-2" />
                     )}
                   </>
@@ -214,6 +228,7 @@ export function AppSidebar({
                         {uncategorizedCount}
                       </span>
                     )}
+                    {showExtraTodo && <TodoBadge title={extraTodoTitle} />}
                   </>
                 )}
               </button>
@@ -466,12 +481,14 @@ interface MobileBottomNavProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   showTransactionsTodo?: boolean;
+  todoByTab?: Partial<Record<NavTab, string>>;
 }
 
 export function MobileBottomNav({
   activeTab,
   onSelectTab,
   showTransactionsTodo = false,
+  todoByTab,
 }: MobileBottomNavProps) {
   return (
     <nav
@@ -482,12 +499,15 @@ export function MobileBottomNav({
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
-          const showDot = item.id === 'transactions' && showTransactionsTodo;
+          const extraTodo = item.id !== 'transactions' ? todoByTab?.[item.id] : undefined;
+          const showDot =
+            (item.id === 'transactions' && showTransactionsTodo) || Boolean(extraTodo);
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => onSelectTab(item.id)}
+              title={extraTodo ?? (item.id === 'transactions' && showTransactionsTodo ? 'Add or categorize transactions' : undefined)}
               className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 active
                   ? 'text-blue-600 dark:text-blue-400'

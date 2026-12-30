@@ -66,6 +66,7 @@ import { PaginationControls } from './PaginationControls';
 import { TagPicker } from './TagPicker';
 import { TransactionRowItem } from './TransactionRowItem';
 import { TransactionsTable } from './TransactionsTable';
+import { TodoBadge } from './TodoMarker';
 
 import { TxSortField, TxUrlFilters } from '../utils/urlRouting';
 
@@ -1059,10 +1060,11 @@ export function TransactionsView({
                     setFlowFilter('uncategorized');
                     setIsFilterExpanded(true);
                   }}
-                  className="text-amber-700 dark:text-amber-400 font-medium hover:underline cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-400 font-medium hover:underline cursor-pointer whitespace-nowrap"
                   title="Filter to uncategorized transactions"
                 >
-                  ({uncategorizedCount.toLocaleString()} uncategorized)
+                  <TodoBadge label="Todo" compactOnMobile />
+                  <span>({uncategorizedCount.toLocaleString()} uncategorized)</span>
                 </button>
               ) : (
                 <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">

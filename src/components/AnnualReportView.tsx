@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BarChart3, GitCompare, Landmark, Table2, Tags } from 'lucide-react';
+import { BarChart3, Check, GitCompare, Landmark, Table2, Tags } from 'lucide-react';
 import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
 import {
   AccountType,
@@ -40,6 +40,7 @@ import { ReportActionsBar } from './ReportActionsBar';
 import { ReportEmptyState } from './ReportEmptyState';
 import { SubpageTabs } from './SubpageTabs';
 import { TagsCashflowView } from './TagsCashflowView';
+import { TodoBadge } from './TodoMarker';
 
 export type ReportSubTab =
   | 'overview'
@@ -116,6 +117,8 @@ interface AnnualReportViewProps {
   comparisonPriorYear?: number;
   comparisonAmountMode?: 'monthly' | 'annual';
   onComparisonSettingsChange?: (settings: { priorYear?: number; amountMode?: 'monthly' | 'annual' }) => void;
+  showInspectTodo?: boolean;
+  onMarkInspected?: () => void;
 }
 
 export function AnnualReportView({
@@ -148,6 +151,8 @@ export function AnnualReportView({
   comparisonPriorYear,
   comparisonAmountMode,
   onComparisonSettingsChange,
+  showInspectTodo = false,
+  onMarkInspected,
 }: AnnualReportViewProps) {
   const [internalSubTab, setInternalSubTab] = useState<ReportSubTab>('overview');
   const currentSubTab = reportSubTab ?? internalSubTab;
@@ -625,6 +630,25 @@ export function AnnualReportView({
           )}
         </span>
       </div>
+
+      {showInspectTodo && onMarkInspected && (
+        <div className="bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <TodoBadge label="Todo" title="Inspect cashflow reports" />
+            <p className="text-xs text-slate-700 dark:text-slate-200">
+              Inspect Overview KPIs, Category Cashflow, Tags Cashflow, and Account Cashflow—click any amount or bar to drill down into transactions.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onMarkInspected}
+            className="min-h-[30px] px-3 py-1 rounded-lg bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-amber-300/80 dark:border-amber-700/80 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Mark reports inspected</span>
+          </button>
+        </div>
+      )}
 
       {currentSubTab === 'category-month' && (
         <CashflowMatrixView

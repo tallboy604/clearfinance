@@ -1,4 +1,12 @@
-import { AccountType, LedgerDocument, Tag, Transaction } from '../types/finance';
+import {
+  AccountType,
+  CashflowChecklistUseCase,
+  CashflowSetupChecklistState,
+  ChecklistButtonPosition,
+  LedgerDocument,
+  Tag,
+  Transaction,
+} from '../types/finance';
 import {
   createEmptyLedger,
   generateId,
@@ -205,6 +213,69 @@ function finalizeNormalizedLedger(
     ...(obj.exportSettings !== undefined
       ? { exportSettings: normalizeExportSettings(obj.exportSettings) }
       : {}),
+    ...(normalizeCashflowSetupChecklist(obj.setupChecklist)
+      ? { setupChecklist: normalizeCashflowSetupChecklist(obj.setupChecklist) }
+      : {}),
+  };
+}
+
+function normalizeCashflowSetupChecklist(
+  raw: unknown
+): CashflowSetupChecklistState | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const obj = raw as Partial<CashflowSetupChecklistState>;
+  const checkedIds = Array.isArray(obj.checkedIds)
+    ? Array.from(
+        new Set(
+          obj.checkedIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0)
+        )
+      )
+    : [];
+  const uncheckedAutoIds = Array.isArray(obj.uncheckedAutoIds)
+    ? Array.from(
+        new Set(
+          obj.uncheckedAutoIds
+            .filter((id): id is string => typeof id === 'string')
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0)
+        )
+      )
+    : [];
+  const bannerDismissed = typeof obj.bannerDismissed === 'boolean' ? obj.bannerDismissed : undefined;
+  const buttonHidden = typeof obj.buttonHidden === 'boolean' ? obj.buttonHidden : undefined;
+  const buttonPosition: ChecklistButtonPosition | undefined =
+    obj.buttonPosition === 'top-right' ||
+    obj.buttonPosition === 'top-left' ||
+    obj.buttonPosition === 'bottom-right' ||
+    obj.buttonPosition === 'bottom-left'
+      ? obj.buttonPosition
+      : undefined;
+  const useCase: CashflowChecklistUseCase | undefined =
+    obj.useCase === 'import_history' || obj.useCase === 'manual_tracking'
+      ? obj.useCase
+      : undefined;
+
+  if (
+    checkedIds.length === 0 &&
+    uncheckedAutoIds.length === 0 &&
+    bannerDismissed === undefined &&
+    buttonHidden === undefined &&
+    buttonPosition === undefined &&
+    useCase === undefined
+  ) {
+    return undefined;
+  }
+
+  return {
+    checkedIds,
+    ...(uncheckedAutoIds.length > 0 ? { uncheckedAutoIds } : {}),
+    ...(bannerDismissed !== undefined ? { bannerDismissed } : {}),
+    ...(buttonHidden !== undefined ? { buttonHidden } : {}),
+    ...(buttonPosition !== undefined ? { buttonPosition } : {}),
+    ...(useCase !== undefined ? { useCase } : {}),
   };
 }
 

@@ -6,6 +6,7 @@ import {
   ArrowUp,
   ArrowUpToLine,
   Ban,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -43,6 +44,7 @@ import {
 } from '../utils/categorizer';
 import { buildCategoryDisplayNameMap, formatCurrency, generateId } from '../utils/defaults';
 import { CategorySelect } from './CategorySelect';
+import { TodoBadge } from './TodoMarker';
 
 interface KeywordListInputProps {
   keywords: string[];
@@ -202,6 +204,8 @@ export interface RulesViewProps {
   prefillCategoryId?: string | null;
   filterCategoryId?: string | null;
   onClearCategoryFilter?: () => void;
+  showReviewTodo?: boolean;
+  onMarkReviewed?: () => void;
 }
 
 const MATCHES_PAGE_SIZE = 75;
@@ -226,6 +230,8 @@ export function RulesView({
   prefillCategoryId = null,
   filterCategoryId = null,
   onClearCategoryFilter,
+  showReviewTodo = false,
+  onMarkReviewed,
 }: RulesViewProps) {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [showRulesInfo, setShowRulesInfo] = useState(false);
@@ -1124,6 +1130,25 @@ export function RulesView({
           </button>
         </div>
       </div>
+
+      {showReviewTodo && onMarkReviewed && (
+        <div className="bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <TodoBadge label="Todo" title="Review starter categorization rules" />
+            <p className="text-xs text-slate-700 dark:text-slate-200">
+              Review the starter merchant rules or add keywords for your recurring payees, then mark rules reviewed.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onMarkReviewed}
+            className="min-h-[30px] px-3 py-1 rounded-lg bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-amber-300/80 dark:border-amber-700/80 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Mark rules reviewed</span>
+          </button>
+        </div>
+      )}
 
       {applyFeedback && (
         <div className="bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 rounded-xl px-3.5 py-2 text-xs font-medium text-blue-700 dark:text-blue-300">

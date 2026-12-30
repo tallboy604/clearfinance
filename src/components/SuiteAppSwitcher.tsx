@@ -6,6 +6,17 @@ import { getAssetUrl, SuiteApp } from '../utils/urlRouting';
 
 export type { SuiteApp };
 
+export function ClearCashflowLogo({ className = 'w-8 h-8' }: { className?: string }) {
+  return (
+    <img
+      src={getAssetUrl('assets/clear-cashflow-logo.png')}
+      alt="ClearCashflow logo"
+      referrerPolicy="no-referrer"
+      className={`${className} object-contain`}
+    />
+  );
+}
+
 export function ClearFireLogo({ className = 'w-8 h-8' }: { className?: string }) {
   return (
     <img

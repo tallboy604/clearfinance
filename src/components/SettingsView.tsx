@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Database, Download, FolderTree, Info, Palette, Plus, RotateCcw, Sparkles, Tags, Wallet } from 'lucide-react';
 import {
   AccountType,
   CategorizationRule,
   Category,
+  ChecklistButtonPosition,
   DrillDownContext,
   LedgerDocument,
   Tag,
@@ -147,6 +148,18 @@ export interface SettingsViewProps {
   onChangeExportSettings?: (next: TransactionExportSettings) => void;
   subTab?: SettingsSubTab;
   onSelectSubTab?: (tab: SettingsSubTab) => void;
+  todoSections?: {
+    categories?: boolean;
+    accounts?: boolean;
+    rules?: boolean;
+  };
+  onMarkCategoriesReviewed?: () => void;
+  onMarkRulesReviewed?: () => void;
+  checklistButtonHidden?: boolean;
+  checklistButtonPosition?: ChecklistButtonPosition;
+  onSetChecklistButtonHidden?: (hidden: boolean) => void;
+  onSetChecklistButtonPosition?: (pos: ChecklistButtonPosition) => void;
+  onOpenChecklist?: () => void;
 }
 
 export function SettingsView({
@@ -198,6 +211,14 @@ export function SettingsView({
   onChangeExportSettings,
   subTab: controlledSubTab,
   onSelectSubTab,
+  todoSections,
+  onMarkCategoriesReviewed,
+  onMarkRulesReviewed,
+  checklistButtonHidden = false,
+  checklistButtonPosition = 'bottom-right',
+  onSetChecklistButtonHidden,
+  onSetChecklistButtonPosition,
+  onOpenChecklist,
 }: SettingsViewProps) {
   const [internalSubTab, setInternalSubTab] = useState<SettingsSubTab>('categories');
   const [ruleFilterCategoryId, setRuleFilterCategoryId] = useState<string | null>(null);
@@ -211,6 +232,18 @@ export function SettingsView({
     setInternalSubTab(tab);
     onSelectSubTab?.(tab);
   };
+
+  const tabsWithTodos = useMemo(
+    () =>
+      SETTINGS_TABS.map((t) => ({
+        ...t,
+        todo:
+          (t.id === 'categories' && Boolean(todoSections?.categories)) ||
+          (t.id === 'accounts' && Boolean(todoSections?.accounts)) ||
+          (t.id === 'rules' && Boolean(todoSections?.rules)),
+      })),
+    [todoSections]
+  );
 
   const activeTabMeta =
     SETTINGS_TABS.find((t) => t.id === currentSubTab) ?? SETTINGS_TABS[0];
@@ -229,7 +262,7 @@ export function SettingsView({
         </h1>
         <SubpageTabs
           ariaLabel="Select settings section"
-          tabs={SETTINGS_TABS}
+          tabs={tabsWithTodos}
           activeId={currentSubTab}
           onSelect={setSubTab}
         />
@@ -356,6 +389,8 @@ export function SettingsView({
           prefillCategoryId={rulePrefillCategoryId}
           filterCategoryId={ruleFilterCategoryId}
           onClearCategoryFilter={() => setRuleFilterCategoryId(null)}
+          showReviewTodo={Boolean(todoSections?.rules)}
+          onMarkReviewed={onMarkRulesReviewed}
         />
       )}
 
@@ -376,6 +411,7 @@ export function SettingsView({
           isAddModalOpen={isAddAccountOpen}
           onOpenAddModal={() => setIsAddAccountOpen(true)}
           onCloseAddModal={() => setIsAddAccountOpen(false)}
+          showAddAccountTodo={Boolean(todoSections?.accounts)}
         />
       )}
 
@@ -391,6 +427,8 @@ export function SettingsView({
           onDrillDown={onDrillDown}
           isAddModalOpen={isAddCategoryOpen}
           onCloseAddModal={() => setIsAddCategoryOpen(false)}
+          showReviewTodo={Boolean(todoSections?.categories)}
+          onMarkReviewed={onMarkCategoriesReviewed}
         />
       )}
 
@@ -417,6 +455,11 @@ export function SettingsView({
           onSetDarkMode={onSetDarkMode}
           onChangeCurrency={onChangeCurrency}
           onChangePageSize={onChangePageSize}
+          checklistButtonHidden={checklistButtonHidden}
+          checklistButtonPosition={checklistButtonPosition}
+          onSetChecklistButtonHidden={onSetChecklistButtonHidden}
+          onSetChecklistButtonPosition={onSetChecklistButtonPosition}
+          onOpenChecklist={onOpenChecklist}
         />
       )}
 

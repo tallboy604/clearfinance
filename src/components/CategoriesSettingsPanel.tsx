@@ -10,6 +10,7 @@ import {
 import { compareCategoriesByName, groupCategoriesByFlow } from '../utils/categories';
 import { generateId } from '../utils/defaults';
 import { ConfirmDialog } from './ConfirmDialog';
+import { TodoBadge } from './TodoMarker';
 
 interface CategoriesSettingsPanelProps {
   categories: Category[];
@@ -22,6 +23,8 @@ interface CategoriesSettingsPanelProps {
   onDrillDown?: (ctx: DrillDownContext) => void;
   isAddModalOpen?: boolean;
   onCloseAddModal?: () => void;
+  showReviewTodo?: boolean;
+  onMarkReviewed?: () => void;
 }
 
 interface CategoryFlowGroupProps {
@@ -342,6 +345,8 @@ export function CategoriesSettingsPanel({
   onDrillDown,
   isAddModalOpen = false,
   onCloseAddModal,
+  showReviewTodo = false,
+  onMarkReviewed,
 }: CategoriesSettingsPanelProps) {
   const [newName, setNewName] = useState('');
   const [newType, setNewType] = useState<FlowType>('expense');
@@ -508,6 +513,24 @@ export function CategoriesSettingsPanel({
 
   return (
     <>
+      {showReviewTodo && onMarkReviewed && (
+        <div className="bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <TodoBadge label="Todo" title="Review default categories" />
+            <p className="text-xs text-slate-700 dark:text-slate-200">
+              Review the default categories below—add, rename, or remove items to fit your spending, or keep defaults as-is.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onMarkReviewed}
+            className="min-h-[30px] px-3 py-1 rounded-lg bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-amber-300/80 dark:border-amber-700/80 text-xs font-medium text-slate-800 dark:text-slate-100 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+            <span>Keep defaults &amp; mark done</span>
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-3.5 items-start">
         <div className="xl:col-span-7">
           <CategoryFlowGroup

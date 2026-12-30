@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   ArrowRight,
+  ClipboardCheck,
   Database,
   FolderOpen,
   HardDrive,
@@ -20,6 +21,7 @@ interface WelcomeViewProps {
   notice: string | null;
   onLoadFromFile: () => void;
   onGetStarted: () => void;
+  onStartWithChecklist?: () => void;
   onSwitchApp?: (app: SuiteApp) => void;
 }
 
@@ -95,6 +97,7 @@ export function WelcomeView({
   notice,
   onLoadFromFile,
   onGetStarted,
+  onStartWithChecklist,
   onSwitchApp,
 }: WelcomeViewProps) {
   const [activePreview, setActivePreview] = useState<PreviewTab>('overview');
@@ -197,6 +200,17 @@ export function WelcomeView({
                 <span>Get started</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
+
+              {onStartWithChecklist && (
+                <button
+                  type="button"
+                  onClick={onStartWithChecklist}
+                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-blue-200 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <ClipboardCheck className="w-4 h-4 shrink-0" />
+                  <span>Start with setup checklist</span>
+                </button>
+              )}
 
               <button
                 type="button"

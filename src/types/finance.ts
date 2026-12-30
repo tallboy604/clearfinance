@@ -84,6 +84,27 @@ export interface TabularExportFormatSettings {
   sheetName?: string;
 }
 
+import type { ChecklistButtonPosition } from './fire';
+
+export type { ChecklistButtonPosition };
+
+export type CashflowChecklistUseCase = 'import_history' | 'manual_tracking';
+
+export interface CashflowSetupChecklistState {
+  /** Checklist item IDs manually checked off by the user */
+  checkedIds: string[];
+  /** Auto-detected item IDs manually unchecked by the user */
+  uncheckedAutoIds?: string[];
+  /** Whether the user dismissed any setup banner */
+  bannerDismissed?: boolean;
+  /** Whether the user hid the floating Setup Checklist button */
+  buttonHidden?: boolean;
+  /** Preferred corner for the floating Setup Checklist button */
+  buttonPosition?: ChecklistButtonPosition;
+  /** Selected onboarding workflow that customizes checklist items */
+  useCase?: CashflowChecklistUseCase;
+}
+
 export interface TransactionExportSettings {
   csv: TabularExportFormatSettings;
   xlsx: TabularExportFormatSettings;
@@ -106,6 +127,7 @@ export interface LedgerDocument {
   pageSize?: number;
   ignoredDuplicatePairs?: string[];
   exportSettings?: TransactionExportSettings;
+  setupChecklist?: CashflowSetupChecklistState;
 }
 
 export interface ParsedImportRow {

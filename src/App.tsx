@@ -3,6 +3,8 @@ import { ClipboardCheck, Undo2, X } from 'lucide-react';
 import { AnnualReportView, ReportSubTab } from './components/AnnualReportView';
 import { AppSidebar, MobileBottomNav, MobileTopBar, NavTab } from './components/AppNavigation';
 import { AutoCategorizeConfirmModal } from './components/AutoCategorizeConfirmModal';
+import { CashflowChecklistModal } from './components/CashflowChecklistView';
+import { CashflowUseCaseWelcomeModal } from './components/CashflowUseCaseWelcomeModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { DataFileModal } from './components/DataFileModal';
 import { DrillDownSheet } from './components/DrillDownSheet';
@@ -86,6 +88,7 @@ import {
 } from './utils/firePortfolio';
 import {
   AccountType,
+  CashflowChecklistUseCase,
   CategorizationRule,
   Category,
   DrillDownContext,
@@ -96,6 +99,14 @@ import {
   Transaction,
   TransactionExportSettings,
 } from './types/finance';
+import {
+  buildCashflowChecklistSummary,
+  buildCashflowPageTodos,
+  CashflowChecklistDestination,
+  CashflowChecklistItem,
+  getCashflowUseCaseMeta,
+  hasCashflowUserData,
+} from './utils/cashflowChecklist';
 import { exportTransactions, TransactionExportFormat } from './utils/transactionExport';
 import {
   analyzeRulesOnTransactions,
@@ -170,6 +181,8 @@ export default function App() {
   const [fireDataFileModalOpen, setFireDataFileModalOpen] = useState(false);
   const [fireChecklistModalOpen, setFireChecklistModalOpen] = useState(false);
   const [checklistHiddenNoticeOpen, setChecklistHiddenNoticeOpen] = useState(false);
+  const [cashflowChecklistModalOpen, setCashflowChecklistModalOpen] = useState(false);
+  const [cashflowChecklistHiddenNoticeOpen, setCashflowChecklistHiddenNoticeOpen] = useState(false);
   const [fireConfirmClearStorageOpen, setFireConfirmClearStorageOpen] = useState(false);
 
   const handleToggleSidebarCollapsed = useCallback(() => {
@@ -872,6 +885,201 @@ export default function App() {
     setFireChecklistModalOpen(false);
     setFireTab(dest.fireTab);
   }, []);
+
+  const handleToggleCashflowChecklistItem = useCallback(
+    (item: CashflowChecklistItem) => {
+      updateLedger((prev) => {
+        const current = prev.setupChecklist ?? { checkedIds: [] };
+        const checkedSet = new Set(current.checkedIds);
+        const uncheckedAutoSet = new Set(current.uncheckedAutoIds ?? []);
+
+        if (item.isAutoCompleted) {
+          if (item.isChecked) {
+            uncheckedAutoSet.add(item.id);
+          } else {
+            uncheckedAutoSet.delete(item.id);
+          }
+        } else {
+          if (checkedSet.has(item.id)) {
+            checkedSet.delete(item.id);
+          } else {
+            checkedSet.add(item.id);
+          }
+        }
+
+        const nextUnchecked = Array.from(uncheckedAutoSet);
+        return {
+          ...prev,
+          setupChecklist: {
+            ...current,
+            checkedIds: Array.from(checkedSet),
+            ...(nextUnchecked.length > 0
+              ? { uncheckedAutoIds: nextUnchecked }
+              : { uncheckedAutoIds: undefined }),
+          },
+        };
+      }, `${item.isChecked ? 'Uncheck' : 'Complete'} "${item.title}"`);
+    },
+    [updateLedger]
+  );
+
+  const handleMarkCashflowStepDone = useCallback(
+    (stepId: string, undoLabel: string, toastMessage?: string) => {
+      updateLedger((prev) => {
+        const current = prev.setupChecklist ?? { checkedIds: [] };
+        const checkedSet = new Set(current.checkedIds);
+        checkedSet.add(stepId);
+        const uncheckedAutoSet = new Set(current.uncheckedAutoIds ?? []);
+        uncheckedAutoSet.delete(stepId);
+        const nextUnchecked = Array.from(uncheckedAutoSet);
+        return {
+          ...prev,
+          setupChecklist: {
+            ...current,
+            checkedIds: Array.from(checkedSet),
+            ...(nextUnchecked.length > 0
+              ? { uncheckedAutoIds: nextUnchecked }
+              : { uncheckedAutoIds: undefined }),
+          },
+        };
+      }, undoLabel);
+      if (toastMessage) {
+        showToast(toastMessage, true);
+      }
+    },
+    [showToast, updateLedger]
+  );
+
+  const handleResetCashflowChecklistChecks = useCallback(() => {
+    updateLedger((prev) => {
+      const bannerDismissed = prev.setupChecklist?.bannerDismissed;
+      const buttonHidden = prev.setupChecklist?.buttonHidden;
+      const buttonPosition = prev.setupChecklist?.buttonPosition;
+      const useCase = prev.setupChecklist?.useCase;
+      const hasPrefs = Boolean(bannerDismissed || buttonHidden || buttonPosition || useCase);
+      return {
+        ...prev,
+        setupChecklist: hasPrefs
+          ? {
+              checkedIds: [],
+              ...(bannerDismissed ? { bannerDismissed: true } : {}),
+              ...(buttonHidden ? { buttonHidden: true } : {}),
+              ...(buttonPosition ? { buttonPosition } : {}),
+              ...(useCase ? { useCase } : {}),
+            }
+          : undefined,
+      };
+    }, 'Reset setup checklist checks');
+    showToast('Reset manual checklist marks', true);
+  }, [showToast, updateLedger]);
+
+  const handleSelectCashflowChecklistUseCase = useCallback(
+    (useCase: CashflowChecklistUseCase) => {
+      updateLedger(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            useCase,
+          },
+        }),
+        'Update setup checklist workflow'
+      );
+    },
+    [updateLedger]
+  );
+
+  const handleCompleteCashflowUseCaseWelcome = useCallback(
+    (useCase: CashflowChecklistUseCase) => {
+      updateLedger(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            useCase,
+          },
+        }),
+        `Select ${getCashflowUseCaseMeta(useCase).shortLabel}`
+      );
+      setSettingsSubTab('categories');
+      setActiveTab('settings');
+    },
+    [updateLedger]
+  );
+
+  const handleSetCashflowChecklistButtonHidden = useCallback(
+    (hidden: boolean, showInlineNotice = false) => {
+      updateLedger(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            buttonHidden: hidden,
+          },
+        }),
+        hidden ? 'Hide setup checklist button' : 'Show setup checklist button'
+      );
+      if (hidden) {
+        if (showInlineNotice) {
+          setCashflowChecklistHiddenNoticeOpen(true);
+        }
+        showToast('Checklist button hidden. Bring it back anytime in Settings → Display.', true);
+      } else {
+        setCashflowChecklistHiddenNoticeOpen(false);
+        showToast('Checklist button restored', true);
+      }
+    },
+    [showToast, updateLedger]
+  );
+
+  const handleSetCashflowChecklistButtonPosition = useCallback(
+    (buttonPosition: ChecklistButtonPosition) => {
+      updateLedger(
+        (prev) => ({
+          ...prev,
+          setupChecklist: {
+            ...(prev.setupChecklist ?? { checkedIds: [] }),
+            buttonPosition,
+          },
+        }),
+        'Move setup checklist button'
+      );
+    },
+    [updateLedger]
+  );
+
+  const cashflowChecklistButtonPosition: ChecklistButtonPosition =
+    ledger.setupChecklist?.buttonPosition ?? 'bottom-right';
+
+  const cashflowChecklistButtonPosClass =
+    cashflowChecklistButtonPosition === 'top-left'
+      ? `top-14 left-3 lg:top-4 ${sidebarCollapsed ? 'lg:left-20' : 'lg:left-60'}`
+      : cashflowChecklistButtonPosition === 'bottom-right'
+      ? 'bottom-[4.5rem] right-3 lg:bottom-5 lg:right-4'
+      : cashflowChecklistButtonPosition === 'bottom-left'
+      ? `bottom-[4.5rem] left-3 lg:bottom-5 ${sidebarCollapsed ? 'lg:left-20' : 'lg:left-60'}`
+      : 'top-14 right-3 lg:top-4 lg:right-4';
+
+  const handleNavigateCashflowChecklistDestination = useCallback(
+    (dest: CashflowChecklistDestination) => {
+      if (dest.settingsSubTab) setSettingsSubTab(dest.settingsSubTab);
+      if (dest.reportSubTab) setReportSubTab(dest.reportSubTab);
+      setCashflowChecklistModalOpen(false);
+      setActiveTab(dest.tab);
+      if (dest.action === 'open-import') {
+        setImportOpen(true);
+      } else if (dest.action === 'open-add-tx') {
+        setEditorState({ open: true, transaction: null, title: 'Add Transaction' });
+      } else if (dest.action === 'filter-uncategorized') {
+        setTxFilters((prev) => ({
+          ...prev,
+          flowFilter: 'uncategorized',
+          page: 1,
+        }));
+      }
+    },
+    []
+  );
 
 
   const handleConfirmClearFireStorage = useCallback(async () => {
@@ -1963,6 +2171,26 @@ export default function App() {
     [fireDoc, hasEnteredFire, isHydratingFire, suiteApp]
   );
 
+  const cashflowChecklistSummary = useMemo(
+    () => buildCashflowChecklistSummary(ledger, ledgerAccounts.length),
+    [ledger, ledgerAccounts.length]
+  );
+
+  const cashflowPageTodos = useMemo(
+    () => buildCashflowPageTodos(ledger, ledgerAccounts.length),
+    [ledger, ledgerAccounts.length]
+  );
+
+  const needsCashflowUseCaseWelcome = useMemo(
+    () =>
+      suiteApp === 'cashflow' &&
+      !isHydratingStorage &&
+      !showWelcome &&
+      !ledger.setupChecklist?.useCase &&
+      !hasCashflowUserData(ledger),
+    [isHydratingStorage, ledger, showWelcome, suiteApp]
+  );
+
   const cashflowAnnualSummary = useMemo(() => {
     if (ledger.transactions.length === 0) return null;
     const catTypeMap = new Map(ledger.categories.map((c) => [c.id, c.type]));
@@ -2531,6 +2759,10 @@ export default function App() {
           notice={welcomeNotice}
           onLoadFromFile={() => handleRequestLoadCashflowWithConfirm(closeDataFileModal)}
           onGetStarted={handleGetStarted}
+          onStartWithChecklist={() => {
+            handleGetStarted();
+            setCashflowChecklistModalOpen(true);
+          }}
           onSwitchApp={setSuiteApp}
         />
       ) : (
@@ -2542,6 +2774,7 @@ export default function App() {
             onToggleCollapse={handleToggleSidebarCollapsed}
             uncategorizedCount={uncategorizedCount}
             transactionCount={ledger.transactions.length}
+            todoByTab={cashflowPageTodos.byNavTab}
             undoCount={undoStack.length}
             lastUndoLabel={lastUndoLabel}
             isFileBusy={isFileBusy}
@@ -2577,7 +2810,14 @@ export default function App() {
               onTogglePrivacyMode={togglePrivacyMode}
             />
 
-            <main className="flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-5 py-3.5 pb-20 lg:pb-6 space-y-3.5">
+            <main
+              className={`flex-1 w-full max-w-[1600px] mx-auto px-3 sm:px-4 lg:px-5 py-3.5 pb-20 lg:pb-6 space-y-3.5 ${
+                !ledger.setupChecklist?.buttonHidden &&
+                cashflowChecklistButtonPosition === 'top-right'
+                  ? 'lg:pr-16'
+                  : ''
+              }`}
+            >
               {storageError && (
                 <div
                   role="alert"
@@ -2632,6 +2872,14 @@ export default function App() {
                   comparisonPriorYear={comparisonYear}
                   comparisonAmountMode={comparisonMode}
                   onComparisonSettingsChange={handleComparisonSettingsChange}
+                  showInspectTodo={cashflowPageTodos.reports}
+                  onMarkInspected={() =>
+                    handleMarkCashflowStepDone(
+                      'inspect_reports',
+                      'Mark reports inspected',
+                      'Reports marked as inspected'
+                    )
+                  }
                 />
               )}
 
@@ -2746,6 +2994,32 @@ export default function App() {
                   onChangeExportSettings={handleChangeExportSettings}
                   subTab={settingsSubTab}
                   onSelectSubTab={setSettingsSubTab}
+                  todoSections={{
+                    categories: cashflowPageTodos.categoriesReview,
+                    accounts: cashflowPageTodos.accounts,
+                    rules: cashflowPageTodos.rules,
+                  }}
+                  onMarkCategoriesReviewed={() =>
+                    handleMarkCashflowStepDone(
+                      'review_categories',
+                      'Mark default categories reviewed',
+                      'Categories marked as reviewed'
+                    )
+                  }
+                  onMarkRulesReviewed={() =>
+                    handleMarkCashflowStepDone(
+                      'setup_rules',
+                      'Mark starter rules reviewed',
+                      'Automation rules marked as reviewed'
+                    )
+                  }
+                  checklistButtonHidden={Boolean(ledger.setupChecklist?.buttonHidden)}
+                  checklistButtonPosition={cashflowChecklistButtonPosition}
+                  onSetChecklistButtonHidden={(hidden) =>
+                    handleSetCashflowChecklistButtonHidden(hidden, false)
+                  }
+                  onSetChecklistButtonPosition={handleSetCashflowChecklistButtonPosition}
+                  onOpenChecklist={() => setCashflowChecklistModalOpen(true)}
                   onViewAccountTransactions={(account) => {
                     setActiveTab('transactions');
                     setDrillDown({
@@ -2765,10 +3039,130 @@ export default function App() {
               activeTab={activeTab}
               onSelectTab={setActiveTab}
               showTransactionsTodo={ledger.transactions.length === 0 || uncategorizedCount > 0}
+              todoByTab={cashflowPageTodos.byNavTab}
             />
           </div>
 
+          {/* Floating Setup Checklist Button (Customizable Corner - Subtle & Compact) */}
+          {!ledger.setupChecklist?.buttonHidden && (
+            <div
+              className={`fixed ${cashflowChecklistButtonPosClass} z-40 group transition-[top,right,bottom,left] duration-200`}
+            >
+              <button
+                type="button"
+                onClick={() => setCashflowChecklistModalOpen(true)}
+                aria-label={`Open Setup Checklist (${cashflowChecklistSummary.completedCount} of ${cashflowChecklistSummary.totalCount} core steps complete)`}
+                title={`Setup Checklist · ${cashflowChecklistSummary.useCaseMeta.shortLabel} (${cashflowChecklistSummary.completedCount}/${cashflowChecklistSummary.totalCount})`}
+                className="relative w-10 h-10 rounded-full bg-amber-100/95 hover:bg-amber-200/95 dark:bg-amber-950/75 dark:hover:bg-amber-900/75 text-amber-800 dark:text-amber-200 border border-amber-300/80 dark:border-amber-700/65 shadow-sm flex items-center justify-center transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                <span
+                  className={`absolute -bottom-1 -left-1 px-1 py-[1px] rounded-full text-[9px] font-mono tabular-nums font-semibold leading-none border ${
+                    cashflowChecklistSummary.completedCount === cashflowChecklistSummary.totalCount
+                      ? 'bg-emerald-600 text-white border-white dark:border-[#0D1114]'
+                      : 'bg-amber-50 dark:bg-[#1B2329] text-amber-900 dark:text-amber-200 border-amber-300/90 dark:border-amber-700/80'
+                  }`}
+                >
+                  {cashflowChecklistSummary.completedCount}/{cashflowChecklistSummary.totalCount}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetCashflowChecklistButtonHidden(true, true)}
+                aria-label="Hide Setup Checklist button"
+                title="Hide button (restore in Settings → Display)"
+                className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-700 shadow-2xs flex items-center justify-center transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 cursor-pointer"
+              >
+                <X className="w-2.5 h-2.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Clear Restore Notice When Floating Button Is Hidden */}
+          {ledger.setupChecklist?.buttonHidden && cashflowChecklistHiddenNoticeOpen && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`fixed ${cashflowChecklistButtonPosClass} z-40 w-[290px] max-w-[calc(100vw-1.5rem)] bg-white dark:bg-[#161D22] border border-amber-200 dark:border-amber-800/70 rounded-2xl shadow-lg p-3.5 space-y-2.5`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Setup Checklist button hidden
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                    To bring it back anytime, go to{' '}
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      Settings → Display → Setup Checklist Button
+                    </span>{' '}
+                    and switch it to{' '}
+                    <span className="font-medium text-slate-800 dark:text-slate-200">Shown</span>.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCashflowChecklistHiddenNoticeOpen(false)}
+                  aria-label="Dismiss notice"
+                  className="w-6 h-6 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleSetCashflowChecklistButtonHidden(false)}
+                  className="min-h-[28px] px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300/80 dark:border-amber-700/70 text-amber-900 dark:text-amber-200 text-[11px] font-medium transition-colors cursor-pointer"
+                >
+                  Undo Hide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCashflowChecklistHiddenNoticeOpen(false);
+                    setSettingsSubTab('display');
+                    setActiveTab('settings');
+                  }}
+                  className="min-h-[28px] px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition-colors cursor-pointer"
+                >
+                  Open Settings
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCashflowChecklistHiddenNoticeOpen(false)}
+                  className="min-h-[28px] px-2.5 py-1 rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 text-[11px] font-medium transition-colors ml-auto cursor-pointer"
+                >
+                  Got it
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Modals & Drawers */}
+          <CashflowUseCaseWelcomeModal
+            open={needsCashflowUseCaseWelcome && !cashflowChecklistModalOpen && !dataFileModalOpen}
+            isLoadingFile={isFileBusy}
+            onSelectUseCase={handleCompleteCashflowUseCaseWelcome}
+            onLoadFromFile={() => handleRequestLoadCashflowWithConfirm(closeDataFileModal)}
+          />
+
+          <CashflowChecklistModal
+            open={cashflowChecklistModalOpen}
+            summary={cashflowChecklistSummary}
+            isButtonHidden={Boolean(ledger.setupChecklist?.buttonHidden)}
+            buttonPosition={cashflowChecklistButtonPosition}
+            onClose={() => setCashflowChecklistModalOpen(false)}
+            onToggleButtonHidden={(hidden) => handleSetCashflowChecklistButtonHidden(hidden, false)}
+            onChangeButtonPosition={handleSetCashflowChecklistButtonPosition}
+            onSelectUseCase={handleSelectCashflowChecklistUseCase}
+            onToggleItem={handleToggleCashflowChecklistItem}
+            onResetManualChecks={handleResetCashflowChecklistChecks}
+            onNavigateDestination={handleNavigateCashflowChecklistDestination}
+            onGoToReports={() => {
+              setCashflowChecklistModalOpen(false);
+              setActiveTab('report');
+            }}
+          />
           <ImportModal
             open={importOpen}
             currency={ledger.currency}

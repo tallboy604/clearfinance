@@ -367,6 +367,9 @@ export function summarizeLedgerChangesSinceSave(
   ) {
     prefParts.push('Ignored duplicate pairs');
   }
+  if (stableJson(saved.setupChecklist ?? null) !== stableJson(current.setupChecklist ?? null)) {
+    prefParts.push('Setup checklist');
+  }
   if (prefParts.length > 0) {
     items.push({
       key: 'preferences',

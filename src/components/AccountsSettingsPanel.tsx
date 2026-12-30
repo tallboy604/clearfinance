@@ -19,6 +19,7 @@ import {
 import { AccountType, DrillDownContext, Transaction } from '../types/finance';
 import { ACCOUNT_TYPE_OPTIONS, getAccountTypeLabel, maskAccountNumber } from '../utils/defaults';
 import { AccountTypeIcon } from './AccountTypeIcon';
+import { TodoBadge } from './TodoMarker';
 
 interface AccountTypeSelectProps {
   value: AccountType | '';
@@ -167,6 +168,7 @@ interface AccountsSettingsPanelProps {
   isAddModalOpen?: boolean;
   onOpenAddModal?: () => void;
   onCloseAddModal?: () => void;
+  showAddAccountTodo?: boolean;
 }
 
 export function AccountsSettingsPanel({
@@ -185,6 +187,7 @@ export function AccountsSettingsPanel({
   isAddModalOpen = false,
   onOpenAddModal,
   onCloseAddModal,
+  showAddAccountTodo = false,
 }: AccountsSettingsPanelProps) {
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const [accountSearch, setAccountSearch] = useState('');
@@ -710,9 +713,14 @@ export function AccountsSettingsPanel({
                         <Wallet className="w-5 h-5" />
                       </div>
                       <div className="space-y-1">
-                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                          No accounts created yet
-                        </p>
+                        <div className="flex items-center justify-center gap-2">
+                          {showAddAccountTodo && (
+                            <TodoBadge label="Todo" title="Add at least one financial account" />
+                          )}
+                          <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                            No accounts created yet
+                          </p>
+                        </div>
                         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                           Create accounts to organize your transactions and balances by institution or type (for example, &quot;Chequing&quot;, &quot;Savings&quot;, or &quot;Credit Card&quot;). Accounts are also added automatically when you import transactions.
                         </p>
