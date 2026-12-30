@@ -86,8 +86,23 @@ html.privacy-mode input[inputmode="decimal"]:not([data-no-privacy]) {
   transform-origin: center bottom;
 }
 
+@keyframes cta-gradient-flow {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.animate-cta-gradient {
+  background-size: 200% 100%;
+  animation: cta-gradient-flow 6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-flame-bounce {
+  .animate-flame-bounce,
+  .animate-cta-gradient {
     animation: none;
   }
 }

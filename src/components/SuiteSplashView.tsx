@@ -203,7 +203,7 @@ export function SuiteSplashView({
                 <button
                   type="button"
                   onClick={onOpenCashflow}
-                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700 hover:from-blue-700 hover:via-sky-700 hover:to-blue-800 animate-cta-gradient text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   <span>Track your cashflow</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
@@ -265,7 +265,7 @@ export function SuiteSplashView({
                 <button
                   type="button"
                   onClick={onOpenFire}
-                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer"
+                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-700 hover:via-teal-700 hover:to-emerald-800 animate-cta-gradient text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap cursor-pointer shadow-xs"
                 >
                   <span>Model your retirement</span>
                   <ArrowRight className="w-4 h-4 shrink-0" />
