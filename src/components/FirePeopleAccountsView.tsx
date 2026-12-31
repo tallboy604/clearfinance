@@ -19,18 +19,24 @@ import {
   calculateAgeFromBirthYear,
   ensureAdultPensions,
   getAdultPeople,
+  getPersonRoleLabel,
   summarizeIncomeWorksheet,
 } from "../utils/fireIncomeWorksheet";
 import type { FireIncomeSubTab } from "../utils/urlRouting";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { PersonBadge } from "./PersonBadge";
 import { TodoBadge } from "./TodoMarker";
 import { YearInput } from "./YearInput";
-
-function getPersonRoleLabel(role: FirePerson["role"]): string {
-  if (role === "primary") return "Primary Planner";
-  if (role === "spouse") return "Spouse / Partner";
-  return "Child";
-}
 
 function countAssetsForPerson(
   personId: string,
@@ -676,266 +682,253 @@ function PersonEditorModal({
   onRemovePerson: (id: string) => void;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="person-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="person-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="person-modal-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              {personModalMode === "add"
-                ? "Add Household Member"
-                : "Edit Household Member"}
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              {personModalMode === "edit" && editingPerson
-                ? getPersonRoleLabel(editingPerson.role)
-                : getPersonRoleLabel(personRoleDraft)}
-              {draftCalculatedAge !== null
-                ? ` · Age ${draftCalculatedAge} in ${currentYear}`
-                : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h2 id="person-modal-title" className={MODAL_TITLE}>
+            {personModalMode === "add"
+              ? "Add Household Member"
+              : "Edit Household Member"}
+          </h2>
+          <p className={`${MODAL_SUBTITLE} font-mono tabular-nums`}>
+            {personModalMode === "edit" && editingPerson
+              ? getPersonRoleLabel(editingPerson.role)
+              : getPersonRoleLabel(personRoleDraft)}
+            {draftCalculatedAge !== null
+              ? ` · Age ${draftCalculatedAge} in ${currentYear}`
+              : ""}
+          </p>
         </div>
-
-        <form
-          onSubmit={onSubmit}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
         >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-            {personModalMode === "add" && !hasSpouse && (
-              <fieldset className="border-0 p-0 m-0">
-                <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
-                  Role
-                </legend>
-                <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeRole("spouse");
-                      if (
-                        !personNameDraft.trim() ||
-                        personNameDraft.startsWith("Child ")
-                      ) {
-                        onChangeName("Spouse / Partner");
-                      }
-                      onChangeBirthYear(primaryBirthYear ?? currentYear - 35);
-                      onChangeColor(getDefaultPersonColor("spouse"));
-                    }}
-                    className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                      personRoleDraft === "spouse"
-                        ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                    }`}
-                  >
-                    Spouse / Partner
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeRole("child");
-                      if (
-                        !personNameDraft.trim() ||
-                        personNameDraft === "Spouse / Partner"
-                      ) {
-                        onChangeName(`Child ${childrenCount + 1}`);
-                      }
-                      onChangeBirthYear(currentYear - 5);
-                      onChangeColor(
-                        getDefaultPersonColor("child", childrenCount),
-                      );
-                    }}
-                    className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                      personRoleDraft === "child"
-                        ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                    }`}
-                  >
-                    Child
-                  </button>
-                </div>
-              </fieldset>
-            )}
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
+      <form
+        onSubmit={onSubmit}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-3`}>
+          {personModalMode === "add" && !hasSpouse && (
+            <fieldset className="border-0 p-0 m-0">
+              <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
+                Role
+              </legend>
+              <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeRole("spouse");
+                    if (
+                      !personNameDraft.trim() ||
+                      personNameDraft.startsWith("Child ")
+                    ) {
+                      onChangeName("Spouse / Partner");
+                    }
+                    onChangeBirthYear(primaryBirthYear ?? currentYear - 35);
+                    onChangeColor(getDefaultPersonColor("spouse"));
+                  }}
+                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                    personRoleDraft === "spouse"
+                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Spouse / Partner
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onChangeRole("child");
+                    if (
+                      !personNameDraft.trim() ||
+                      personNameDraft === "Spouse / Partner"
+                    ) {
+                      onChangeName(`Child ${childrenCount + 1}`);
+                    }
+                    onChangeBirthYear(currentYear - 5);
+                    onChangeColor(
+                      getDefaultPersonColor("child", childrenCount),
+                    );
+                  }}
+                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                    personRoleDraft === "child"
+                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  Child
+                </button>
+              </div>
+            </fieldset>
+          )}
+
+          <div>
+            <label
+              htmlFor={personNameInputId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Name
+            </label>
+            <input
+              id={personNameInputId}
+              type="text"
+              required
+              autoFocus
+              value={personNameDraft}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder="Enter name"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label
-                htmlFor={personNameInputId}
+                htmlFor={personBirthYearInputId}
                 className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
               >
-                Name
+                Birth Year
               </label>
-              <input
-                id={personNameInputId}
-                type="text"
-                required
-                autoFocus
-                value={personNameDraft}
-                onChange={(e) => onChangeName(e.target.value)}
-                placeholder="Enter name"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              <YearInput
+                id={personBirthYearInputId}
+                ariaLabel="Birth year"
+                min={1900}
+                max={currentYear + 5}
+                value={personBirthYearDraft}
+                placeholder="YYYY"
+                onChange={onChangeBirthYear}
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label
-                  htmlFor={personBirthYearInputId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Birth Year
-                </label>
-                <YearInput
-                  id={personBirthYearInputId}
-                  ariaLabel="Birth year"
-                  min={1900}
-                  max={currentYear + 5}
-                  value={personBirthYearDraft}
-                  placeholder="YYYY"
-                  onChange={onChangeBirthYear}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Calculated Age ({currentYear})
+            <div>
+              <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
+                Calculated Age ({currentYear})
+              </span>
+              <div className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between font-mono tabular-nums text-sm text-slate-900 dark:text-slate-100">
+                <span className="font-semibold">
+                  {draftCalculatedAge !== null
+                    ? `${draftCalculatedAge} yrs`
+                    : "—"}
                 </span>
-                <div className="min-h-[38px] px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 flex items-center justify-between font-mono tabular-nums text-sm text-slate-900 dark:text-slate-100">
-                  <span className="font-semibold">
-                    {draftCalculatedAge !== null
-                      ? `${draftCalculatedAge} yrs`
-                      : "—"}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label
-                  htmlFor="person-custom-color"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
-                >
-                  Icon Colour
-                </label>
-                <PersonBadge
-                  person={{
-                    id: editingPersonId ?? "preview",
-                    name: personNameDraft || "Preview",
-                    role:
-                      personModalMode === "edit" && editingPerson
-                        ? editingPerson.role
-                        : personRoleDraft,
-                    birthYear: personBirthYearDraft ?? currentYear - 35,
-                    color: personColorDraft,
-                  }}
-                  iconClassName="w-3.5 h-3.5 shrink-0"
-                  className="text-[11px] font-medium px-2 py-0.5 rounded-md"
-                >
-                  <span className="truncate max-w-[140px]">
-                    {personNameDraft.trim() || "Preview"}
-                  </span>
-                </PersonBadge>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {FIRE_PERSON_COLOR_PALETTE.map((swatch) => {
-                  const isSelected =
-                    personColorDraft.toUpperCase() === swatch.hex.toUpperCase();
-                  return (
-                    <button
-                      key={swatch.hex}
-                      type="button"
-                      onClick={() => onChangeColor(swatch.hex)}
-                      title={swatch.label}
-                      aria-label={`Select ${swatch.label} colour`}
-                      aria-pressed={isSelected}
-                      className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
-                        isSelected
-                          ? "border-slate-900 dark:border-white scale-110 ring-2 ring-blue-500/30"
-                          : "border-white dark:border-slate-800 hover:scale-105"
-                      }`}
-                      style={{ backgroundColor: swatch.hex }}
-                    />
-                  );
-                })}
-                <label
-                  htmlFor="person-custom-color"
-                  className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  <input
-                    id="person-custom-color"
-                    type="color"
-                    value={personColorDraft}
-                    onChange={(e) =>
-                      onChangeColor(e.target.value.toUpperCase())
-                    }
-                    className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
-                  />
-                  <span>Custom</span>
-                </label>
               </div>
             </div>
           </div>
 
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div>
-              {personModalMode === "edit" &&
-                editingPerson &&
-                editingPerson.role !== "primary" && (
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label
+                htmlFor="person-custom-color"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+              >
+                Icon Colour
+              </label>
+              <PersonBadge
+                person={{
+                  id: editingPersonId ?? "preview",
+                  name: personNameDraft || "Preview",
+                  role:
+                    personModalMode === "edit" && editingPerson
+                      ? editingPerson.role
+                      : personRoleDraft,
+                  birthYear: personBirthYearDraft ?? currentYear - 35,
+                  color: personColorDraft,
+                }}
+                iconClassName="w-3.5 h-3.5 shrink-0"
+                className="text-[11px] font-medium px-2 py-0.5 rounded-md"
+              >
+                <span className="truncate max-w-[140px]">
+                  {personNameDraft.trim() || "Preview"}
+                </span>
+              </PersonBadge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {FIRE_PERSON_COLOR_PALETTE.map((swatch) => {
+                const isSelected =
+                  personColorDraft.toUpperCase() === swatch.hex.toUpperCase();
+                return (
                   <button
+                    key={swatch.hex}
                     type="button"
-                    onClick={() => {
-                      const targetId = editingPerson.id;
-                      onClose();
-                      onRemovePerson(targetId);
-                    }}
-                    className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Remove</span>
-                  </button>
-                )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                    onClick={() => onChangeColor(swatch.hex)}
+                    title={swatch.label}
+                    aria-label={`Select ${swatch.label} colour`}
+                    aria-pressed={isSelected}
+                    className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                      isSelected
+                        ? "border-slate-900 dark:border-white scale-110 ring-2 ring-blue-500/30"
+                        : "border-white dark:border-slate-800 hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: swatch.hex }}
+                  />
+                );
+              })}
+              <label
+                htmlFor="person-custom-color"
+                className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!personNameDraft.trim()}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-              >
-                {personModalMode === "add" ? "Add Member" : "Save Changes"}
-              </button>
+                <input
+                  id="person-custom-color"
+                  type="color"
+                  value={personColorDraft}
+                  onChange={(e) => onChangeColor(e.target.value.toUpperCase())}
+                  className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+                />
+                <span>Custom</span>
+              </label>
             </div>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        <div className={MODAL_FOOTER}>
+          <div>
+            {personModalMode === "edit" &&
+              editingPerson &&
+              editingPerson.role !== "primary" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = editingPerson.id;
+                    onClose();
+                    onRemovePerson(targetId);
+                  }}
+                  className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Remove</span>
+                </button>
+              )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!personNameDraft.trim()}
+              className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+            >
+              {personModalMode === "add" ? "Add Member" : "Save Changes"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }

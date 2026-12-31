@@ -38,3 +38,53 @@ export function niceCeiling(rawMax: number): number {
   else niceFraction = 10;
   return niceFraction * magnitude;
 }
+
+export const PRESET_HORIZONS = [10, 15, 20, 30] as const;
+export type HorizonChoice = "full" | (typeof PRESET_HORIZONS)[number];
+
+export function resolveHorizonOptions(
+  fullHorizonYears: number,
+): HorizonChoice[] {
+  const resolved = Math.max(1, Math.round(fullHorizonYears));
+  return [...PRESET_HORIZONS.filter((yr) => yr < resolved), "full"];
+}
+
+export function getTimelineLabelStep(length: number): number {
+  if (length > 45) return 5;
+  if (length > 25) return 4;
+  if (length > 16) return 3;
+  if (length > 10) return 2;
+  return 1;
+}
+
+export function describePieSlicePath(
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  startAngleDeg: number,
+  endAngleDeg: number,
+): string {
+  const startRad = ((startAngleDeg - 90) * Math.PI) / 180;
+  const endRad = ((endAngleDeg - 90) * Math.PI) / 180;
+
+  const x1 = cx + outerR * Math.cos(startRad);
+  const y1 = cy + outerR * Math.sin(startRad);
+  const x2 = cx + outerR * Math.cos(endRad);
+  const y2 = cy + outerR * Math.sin(endRad);
+
+  const x3 = cx + innerR * Math.cos(endRad);
+  const y3 = cy + innerR * Math.sin(endRad);
+  const x4 = cx + innerR * Math.cos(startRad);
+  const y4 = cy + innerR * Math.sin(startRad);
+
+  const largeArc = endAngleDeg - startAngleDeg > 180 ? 1 : 0;
+
+  return [
+    `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
+    `L ${x3.toFixed(2)} ${y3.toFixed(2)}`,
+    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}`,
+    "Z",
+  ].join(" ");
+}

@@ -8,6 +8,12 @@ export const MODAL_BACKDROP =
 export const MODAL_PANEL_BASE =
   "w-full max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden";
 
+export const DRAWER_BACKDROP =
+  "fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px]";
+
+export const DRAWER_PANEL_BASE =
+  "w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col";
+
 export const MODAL_HEADER =
   "px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0";
 
@@ -45,3 +51,9 @@ export const MODAL_ICON_ROSE =
 
 export const MODAL_ICON_EMERALD =
   "w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/80 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0";
+
+export const SURFACE_CARD =
+  "bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl";
+
+export const SURFACE_MUTED_STRIP =
+  "bg-slate-50/60 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl";

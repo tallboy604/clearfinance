@@ -75,6 +75,8 @@ export interface ResolvedProjectionInputs {
   };
 }
 
+export type ProjectionInputSources = ResolvedProjectionInputs["sources"];
+
 function resolveIncomeOverridesAndStreams(
   assumptions: FireAssumptions,
   incomeWorksheet: FireDocument["incomeWorksheet"],

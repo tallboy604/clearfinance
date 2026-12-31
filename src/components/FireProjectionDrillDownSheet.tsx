@@ -1,10 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Edit3,
-  ExternalLink,
-  X,
-} from "lucide-react";
+import { Edit3, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { formatCurrency } from "../utils/defaults";
 import type {
@@ -14,6 +8,8 @@ import type {
 } from "../utils/fireProjection";
 import { getTaxBaseModeShortLabel } from "../utils/fireTax";
 import type { FireIncomeSubTab } from "../utils/urlRouting";
+import { MODAL_PRIMARY_BTN } from "./modalStyles";
+import { SideDrawer } from "./SideDrawer";
 
 export type ProjectionDrillDownMetric = "income" | "expenses";
 
@@ -110,84 +106,24 @@ function BreakdownLineRow({
   );
 }
 
-function DrillDownHeader({
-  metric,
-  breakdown,
-  isReal,
-  canPrevYear,
-  canNextYear,
-  onStepYear,
-  onClose,
-}: {
-  metric: ProjectionDrillDownMetric;
-  breakdown: ProjectionYearBreakdown;
-  isReal: boolean;
-  canPrevYear: boolean;
-  canNextYear: boolean;
-  onStepYear: (delta: -1 | 1) => void;
-  onClose: () => void;
-}) {
-  const ageText =
-    breakdown.spouseAge !== null
-      ? `Ages ${breakdown.age} & ${breakdown.spouseAge}`
-      : `Age ${breakdown.age}`;
-
+function getDrawerSubtitle(
+  breakdown: ProjectionYearBreakdown,
+  isReal: boolean,
+) {
   return (
-    <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-      <div className="min-w-0">
-        <h3
-          id="fire-drilldown-title"
-          className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-        >
-          {metric === "income" ? "Income Calculation" : "Expenses Calculation"}{" "}
-          · {breakdown.year} ({ageText})
-        </h3>
-        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-          <span>
-            {breakdown.isRetired ? "Retirement phase" : "Accumulation phase"}
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>{isReal ? "Today's Dollars" : "Future Nominal Dollars"}</span>
-          <span aria-hidden="true">·</span>
-          <span className="font-mono tabular-nums">
-            {breakdown.yearIndex === 0
-              ? "Base year (yr 0)"
-              : `${breakdown.inflationFactor.toFixed(3)}× inflation (${breakdown.inflationRatePct.toFixed(1)}%/yr × ${breakdown.yearIndex}y)`}
-          </span>
-        </p>
-      </div>
-
-      <div className="flex items-center gap-1 shrink-0">
-        <button
-          type="button"
-          disabled={!canPrevYear}
-          onClick={() => onStepYear(-1)}
-          aria-label="Previous projection year"
-          title="Previous year"
-          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          disabled={!canNextYear}
-          onClick={() => onStepYear(1)}
-          aria-label="Next projection year"
-          title="Next year"
-          className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close calculation breakdown"
-          className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-    </div>
+    <>
+      <span>
+        {breakdown.isRetired ? "Retirement phase" : "Accumulation phase"}
+      </span>
+      <span aria-hidden="true">·</span>
+      <span>{isReal ? "Today's Dollars" : "Future Nominal Dollars"}</span>
+      <span aria-hidden="true">·</span>
+      <span className="font-mono tabular-nums">
+        {breakdown.yearIndex === 0
+          ? "Base year (yr 0)"
+          : `${breakdown.inflationFactor.toFixed(3)}× inflation (${breakdown.inflationRatePct.toFixed(1)}%/yr × ${breakdown.yearIndex}y)`}
+      </span>
+    </>
   );
 }
 
@@ -226,7 +162,7 @@ function DrillDownSummaryBand({
     }`;
 
   return (
-    <div className="px-4 sm:px-5 py-3 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0">
+    <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
           role="tablist"
@@ -316,7 +252,7 @@ function DrillDownSummaryBand({
           </p>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -412,7 +348,7 @@ function DrillDownFooter({
   onGoToExpenses?: () => void;
 }) {
   return (
-    <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] flex flex-wrap items-center justify-between gap-2 shrink-0">
+    <>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -458,11 +394,11 @@ function DrillDownFooter({
       <button
         type="button"
         onClick={onClose}
-        className="ml-auto min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        className={`ml-auto ${MODAL_PRIMARY_BTN} whitespace-nowrap`}
       >
         Done
       </button>
-    </div>
+    </>
   );
 }
 
@@ -519,41 +455,11 @@ function DrillDownLinesSection({
   );
 }
 
-export function FireProjectionDrillDownSheet({
-  row,
-  metric,
-  breakdown,
-  isReal,
-  currency,
-  canPrevYear,
-  canNextYear,
-  onStepYear,
-  onSelectMetric,
-  onClose,
-  onEditYearOverride,
-  onGoToIncome,
-  onGoToExpenses,
-}: FireProjectionDrillDownSheetProps) {
-  useEffect(() => {
-    if (!row) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-      } else if (e.key === "ArrowLeft" && canPrevYear) {
-        onStepYear(-1);
-      } else if (e.key === "ArrowRight" && canNextYear) {
-        onStepYear(1);
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canNextYear, canPrevYear, onClose, onStepYear, row]);
-
-  if (!row || !breakdown) return null;
-
-  const fmt = (n: number) =>
-    formatCurrency(n, currency, { wholeDollars: true });
-
+function computeDrillDownDisplayValues(
+  metric: ProjectionDrillDownMetric,
+  breakdown: ProjectionYearBreakdown,
+  isReal: boolean,
+) {
   const section = metric === "income" ? breakdown.income : breakdown.expenses;
   const displayTotal = isReal ? section.totalReal : section.totalNominal;
   const alternateTotal = isReal ? section.totalNominal : section.totalReal;
@@ -581,31 +487,90 @@ export function FireProjectionDrillDownSheet({
     metric === "income"
       ? `No active pensions or income life events at age ${breakdown.age}.`
       : `No additional expense life events at age ${breakdown.age}.`;
+  const ageText =
+    breakdown.spouseAge !== null
+      ? `Ages ${breakdown.age} & ${breakdown.spouseAge}`
+      : `Age ${breakdown.age}`;
+
+  return {
+    section,
+    displayTotal,
+    alternateTotal,
+    displayBaseTotal,
+    displayEventsTotal,
+    displayTax,
+    incomeTabTotal,
+    expensesTabTotal,
+    baseEmptyMsg,
+    eventEmptyMsg,
+    ageText,
+  };
+}
+
+export function FireProjectionDrillDownSheet({
+  row,
+  metric,
+  breakdown,
+  isReal,
+  currency,
+  canPrevYear,
+  canNextYear,
+  onStepYear,
+  onSelectMetric,
+  onClose,
+  onEditYearOverride,
+  onGoToIncome,
+  onGoToExpenses,
+}: FireProjectionDrillDownSheetProps) {
+  useEffect(() => {
+    if (!row) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "ArrowLeft" && canPrevYear) {
+        onStepYear(-1);
+      } else if (e.key === "ArrowRight" && canNextYear) {
+        onStepYear(1);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [canNextYear, canPrevYear, onStepYear, row]);
+
+  if (!row || !breakdown) return null;
+
+  const fmt = (n: number) =>
+    formatCurrency(n, currency, { wholeDollars: true });
+  const {
+    section,
+    displayTotal,
+    alternateTotal,
+    displayBaseTotal,
+    displayEventsTotal,
+    displayTax,
+    incomeTabTotal,
+    expensesTabTotal,
+    baseEmptyMsg,
+    eventEmptyMsg,
+    ageText,
+  } = computeDrillDownDisplayValues(metric, breakdown, isReal);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fire-drilldown-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <SideDrawer
+      open
+      titleId="fire-drilldown-title"
+      title={`${metric === "income" ? "Income Calculation" : "Expenses Calculation"} · ${breakdown.year} (${ageText})`}
+      subtitle={getDrawerSubtitle(breakdown, isReal)}
+      onClose={onClose}
+      closeLabel="Close calculation breakdown"
+      stepControls={{
+        canPrev: canPrevYear,
+        canNext: canNextYear,
+        onPrev: () => onStepYear(-1),
+        onNext: () => onStepYear(1),
+        prevLabel: "Previous projection year",
+        nextLabel: "Next projection year",
       }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className="w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
-        <DrillDownHeader
-          metric={metric}
-          breakdown={breakdown}
-          isReal={isReal}
-          canPrevYear={canPrevYear}
-          canNextYear={canNextYear}
-          onStepYear={onStepYear}
-          onClose={onClose}
-        />
-
+      summaryStripClassName="px-4 sm:px-5 py-3 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 space-y-2.5 shrink-0"
+      summaryStrip={
         <DrillDownSummaryBand
           metric={metric}
           breakdown={breakdown}
@@ -620,59 +585,8 @@ export function FireProjectionDrillDownSheet({
           onSelectMetric={onSelectMetric}
           fmt={fmt}
         />
-
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 thin-scrollbar">
-          <DrillDownLinesSection
-            title={getBaseSectionLabel(metric, breakdown)}
-            headerValue={fmt(displayBaseTotal)}
-            emptyMessage={baseEmptyMsg}
-            lines={section.baseLines}
-            isReal={isReal}
-            year={breakdown.year}
-            yearIndex={breakdown.yearIndex}
-            fmt={fmt}
-          />
-
-          {(metric === "income" || section.eventLines.length > 0) && (
-            <DrillDownLinesSection
-              title={
-                metric === "income"
-                  ? "Active Pensions (CPP / OAS) & Life Events"
-                  : "Active Expense Life Events"
-              }
-              headerValue={fmt(displayEventsTotal)}
-              emptyMessage={eventEmptyMsg}
-              lines={section.eventLines}
-              isReal={isReal}
-              year={breakdown.year}
-              yearIndex={breakdown.yearIndex}
-              fmt={fmt}
-            />
-          )}
-
-          {metric === "expenses" && (
-            <DrillDownTaxSection
-              breakdown={breakdown}
-              isReal={isReal}
-              displayTax={displayTax}
-              fmt={fmt}
-            />
-          )}
-
-          {section.inactiveLines.length > 0 && (
-            <DrillDownLinesSection
-              title={`Not Active in ${breakdown.year}`}
-              headerValue={String(section.inactiveLines.length)}
-              lines={section.inactiveLines}
-              inactive
-              isReal={isReal}
-              year={breakdown.year}
-              yearIndex={breakdown.yearIndex}
-              fmt={fmt}
-            />
-          )}
-        </div>
-
+      }
+      footer={
         <DrillDownFooter
           row={row}
           metric={metric}
@@ -682,7 +596,57 @@ export function FireProjectionDrillDownSheet({
           onGoToIncome={onGoToIncome}
           onGoToExpenses={onGoToExpenses}
         />
-      </div>
-    </div>
+      }
+    >
+      <DrillDownLinesSection
+        title={getBaseSectionLabel(metric, breakdown)}
+        headerValue={fmt(displayBaseTotal)}
+        emptyMessage={baseEmptyMsg}
+        lines={section.baseLines}
+        isReal={isReal}
+        year={breakdown.year}
+        yearIndex={breakdown.yearIndex}
+        fmt={fmt}
+      />
+
+      {(metric === "income" || section.eventLines.length > 0) && (
+        <DrillDownLinesSection
+          title={
+            metric === "income"
+              ? "Active Pensions (CPP / OAS) & Life Events"
+              : "Active Expense Life Events"
+          }
+          headerValue={fmt(displayEventsTotal)}
+          emptyMessage={eventEmptyMsg}
+          lines={section.eventLines}
+          isReal={isReal}
+          year={breakdown.year}
+          yearIndex={breakdown.yearIndex}
+          fmt={fmt}
+        />
+      )}
+
+      {metric === "expenses" && (
+        <DrillDownTaxSection
+          breakdown={breakdown}
+          isReal={isReal}
+          displayTax={displayTax}
+          fmt={fmt}
+        />
+      )}
+
+      {section.inactiveLines.length > 0 && (
+        <DrillDownLinesSection
+          title={`Not Active in ${breakdown.year}`}
+          headerValue={String(section.inactiveLines.length)}
+          lines={section.inactiveLines}
+          inactive
+          isReal={isReal}
+          year={breakdown.year}
+          yearIndex={breakdown.yearIndex}
+          fmt={fmt}
+        />
+      )}
+    </SideDrawer>
   );
 }

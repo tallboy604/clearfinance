@@ -2,17 +2,14 @@ import {
   ArrowRight,
   Banknote,
   Hourglass,
-  Info,
   Landmark,
   PieChart,
   ReceiptText,
   ShieldCheck,
   SlidersHorizontal,
   Sunset,
-  X,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import type { FireAssumptions, FireModelingSettings } from "../types/fire";
 import type {
   HistoricalBacktestSummary,
@@ -21,18 +18,7 @@ import type {
 } from "../utils/fireModeling";
 import type { FireProjectionSummary } from "../utils/fireProjection";
 import type { FireProjectionSubTab } from "../utils/urlRouting";
-import {
-  MODAL_BACKDROP,
-  MODAL_BODY,
-  MODAL_CLOSE_BTN,
-  MODAL_FOOTER,
-  MODAL_HEADER,
-  MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
-  MODAL_PRIMARY_BTN,
-  MODAL_SUBTITLE,
-  MODAL_TITLE,
-} from "./modalStyles";
+import { InfoModal } from "./InfoModal";
 
 export type ProjectionControlInfoKey =
   | "retirementAge"
@@ -416,17 +402,6 @@ export function FireProjectionInfoModals(props: FireProjectionInfoModalsProps) {
     onSelectSubTab,
   } = props;
 
-  useEscapeKey(
-    activeControlInfo !== null ||
-      activeModelInfo !== null ||
-      isModelsDetailOpen,
-    () => {
-      onCloseControlInfo();
-      onCloseModelInfo();
-      onCloseModelsDetail();
-    },
-  );
-
   const { controlInfoMap, modelInfoMap } = buildInfoMaps(props);
   const controlInfo = activeControlInfo
     ? controlInfoMap[activeControlInfo]
@@ -435,476 +410,342 @@ export function FireProjectionInfoModals(props: FireProjectionInfoModalsProps) {
 
   return (
     <>
-      {controlInfo && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="control-info-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onCloseControlInfo();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCloseControlInfo();
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-xl`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>{controlInfo.icon}</span>
-                <div className="min-w-0">
-                  <h3 id="control-info-modal-title" className={MODAL_TITLE}>
-                    About {controlInfo.title}
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>{controlInfo.subtitle}</p>
-                </div>
+      <InfoModal
+        open={Boolean(controlInfo)}
+        title={controlInfo ? `About ${controlInfo.title}` : ""}
+        subtitle={controlInfo?.subtitle}
+        icon={controlInfo?.icon}
+        maxWidthClass="max-w-xl"
+        confirmLabel="Done"
+        onClose={onCloseControlInfo}
+      >
+        {controlInfo && (
+          <>
+            <p>{controlInfo.overview}</p>
+
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                How each model uses this
+              </p>
+              <div className="space-y-1.5">
+                {controlInfo.modelUsage.map((entry) => (
+                  <div
+                    key={entry.model}
+                    className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#161D22] px-3 py-2"
+                  >
+                    <p className="text-[11px] font-semibold text-slate-900 dark:text-slate-100">
+                      {entry.model}
+                    </p>
+                    <p className="text-[11.5px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
+                      {entry.detail}
+                    </p>
+                  </div>
+                ))}
               </div>
-              <button
-                type="button"
-                onClick={onCloseControlInfo}
-                aria-label={`Close ${controlInfo.title} explanation`}
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
-            <div
-              className={`${MODAL_BODY} space-y-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}
-            >
-              <p>{controlInfo.overview}</p>
+            {controlInfo.note && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                {controlInfo.note}
+              </p>
+            )}
+          </>
+        )}
+      </InfoModal>
 
-              <div className="space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  How each model uses this
-                </p>
-                <div className="space-y-1.5">
-                  {controlInfo.modelUsage.map((entry) => (
-                    <div
-                      key={entry.model}
-                      className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-[#161D22] px-3 py-2"
-                    >
-                      <p className="text-[11px] font-semibold text-slate-900 dark:text-slate-100">
-                        {entry.model}
-                      </p>
-                      <p className="text-[11.5px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
-                        {entry.detail}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
+      <InfoModal
+        open={Boolean(modelInfo)}
+        title={modelInfo?.title ?? ""}
+        subtitle={modelInfo?.subtitle}
+        maxWidthClass="max-w-md"
+        confirmLabel="Done"
+        footerAction={
+          modelInfo?.ctaTab && modelInfo.ctaLabel
+            ? {
+                label: modelInfo.ctaLabel,
+                onClick: () => {
+                  const targetTab = modelInfo.ctaTab;
+                  if (!targetTab) return;
+                  onCloseModelInfo();
+                  onSelectSubTab(targetTab);
+                },
+              }
+            : undefined
+        }
+        onClose={onCloseModelInfo}
+      >
+        {modelInfo?.paragraphs.map((text) => (
+          <p key={text}>{text}</p>
+        ))}
+      </InfoModal>
 
-              {controlInfo.note && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                  {controlInfo.note}
-                </p>
-              )}
+      <InfoModal
+        open={isModelsDetailOpen}
+        title="Projection Models & Input Guide"
+        subtitle="Strengths, weaknesses, and how every parameter feeds each model"
+        maxWidthClass="max-w-5xl"
+        confirmLabel="Done"
+        footerNote={
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">
+            Click any info icon inside Projection Parameters for live values
+            from your plan.
+          </span>
+        }
+        onClose={onCloseModelsDetail}
+      >
+        <div className="space-y-5">
+          <div className="space-y-2.5">
+            <div>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Model Strengths &amp; Weaknesses
+              </h4>
+              <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                No single forecast predicts the future. Reviewing all four
+                lenses together separates clean budget math from market
+                volatility and real historical stress.
+              </p>
             </div>
 
-            <div className={MODAL_FOOTER}>
-              <span />
-              <button
-                type="button"
-                onClick={onCloseControlInfo}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {modelInfo && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="model-info-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onCloseModelInfo();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCloseModelInfo();
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-md`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>
-                  <Info className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id="model-info-modal-title" className={MODAL_TITLE}>
-                    {modelInfo.title}
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>{modelInfo.subtitle}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseModelInfo}
-                aria-label="Close model explanation"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div
-              className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}
-            >
-              {modelInfo.paragraphs.map((text) => (
-                <p key={text}>{text}</p>
-              ))}
-            </div>
-
-            <div className={MODAL_FOOTER}>
-              {modelInfo.ctaTab && modelInfo.ctaLabel ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetTab = modelInfo.ctaTab;
-                    if (!targetTab) return;
-                    onCloseModelInfo();
-                    onSelectSubTab(targetTab);
-                  }}
-                  className="min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 transition-colors cursor-pointer"
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {[
+                {
+                  title: "Basic Projection",
+                  subtitle: "Deterministic steady returns & cashflows",
+                  strengths:
+                    "Transparent year-by-year accounting of exact employment streams, taxes, CPP/OAS pensions, periodic expenses, windfalls, and per-year overrides. Ideal for verifying budget mechanics and FI math.",
+                  weaknesses:
+                    "Assumes identical smooth returns and fixed inflation every year—completely hides market volatility and sequence-of-returns risk.",
+                  tab: "basic" as FireProjectionSubTab,
+                  actionLabel: "Open Basic",
+                },
+                {
+                  title: "Trinity Study (SWR)",
+                  subtitle: "Historical fixed safe withdrawal rate benchmark",
+                  strengths:
+                    "Grounds your FI Target (Need ÷ SWR) in classic empirical safe withdrawal research. Simple pass/fail benchmark against long rolling historical periods.",
+                  weaknesses:
+                    "Assumes rigid inflation-adjusted withdrawals from retirement onward—ignores dynamic spending, changing post-retirement pensions, or uneven one-time outflows inside the SWR rule loop itself.",
+                  tab: "basic" as FireProjectionSubTab,
+                  actionLabel: "Check Basic & FI Target",
+                },
+                {
+                  title: "Monte Carlo Simulation",
+                  subtitle: "Stochastic probability paths by Asset Mix",
+                  strengths:
+                    "Quantifies sequence-of-returns risk across 1,000+ randomized return and inflation trajectories, revealing P10–P90 wealth bands, failure odds, and likely FI timing.",
+                  weaknesses:
+                    "Depends on assumed expected returns, volatilities, correlations, and log-normal curves; severe prolonged regimes or structural economic shifts can exceed modeled tails.",
+                  tab: "montecarlo" as FireProjectionSubTab,
+                  actionLabel: "Open Monte Carlo",
+                },
+                {
+                  title: "Back Test",
+                  subtitle: "Century of actual annual returns & CPI",
+                  strengths:
+                    "Stress-tests your real plan against authentic historical crises—1929 Depression, 1970s stagflation, dot-com bust, 2008—preserving real multi-year crash and inflation clusters.",
+                  weaknesses:
+                    "Past market regimes may not repeat identically; overlapping historical eras share major shocks, and long horizons wrap around when datasets reach the latest year.",
+                  tab: "backtesting" as FireProjectionSubTab,
+                  actionLabel: "Open Back Test",
+                },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] p-3.5 flex flex-col justify-between gap-2.5"
                 >
-                  <span>{modelInfo.ctaLabel}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              ) : (
-                <span />
-              )}
-              <button
-                type="button"
-                onClick={onCloseModelInfo}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Done
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <h5 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
+                          {item.title}
+                        </h5>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {item.subtitle}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onCloseModelsDetail();
+                          onSelectSubTab(item.tab);
+                        }}
+                        className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
+                      >
+                        <span>{item.actionLabel}</span>
+                        <ArrowRight className="w-3 h-3" />
+                      </button>
+                    </div>
 
-      {isModelsDetailOpen && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="models-detail-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onCloseModelsDetail();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCloseModelsDetail();
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-5xl`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>
-                  <Info className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id="models-detail-modal-title" className={MODAL_TITLE}>
-                    Projection Models &amp; Input Guide
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>
-                    Strengths, weaknesses, and how every parameter feeds each
-                    model
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseModelsDetail}
-                aria-label="Close projection models guide"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div
-              className={`${MODAL_BODY} space-y-5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}
-            >
-              <div className="space-y-2.5">
-                <div>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    Model Strengths &amp; Weaknesses
-                  </h4>
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    No single forecast predicts the future. Reviewing all four
-                    lenses together separates clean budget math from market
-                    volatility and real historical stress.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {[
-                    {
-                      title: "Basic Projection",
-                      subtitle: "Deterministic steady returns & cashflows",
-                      strengths:
-                        "Transparent year-by-year accounting of exact employment streams, taxes, CPP/OAS pensions, periodic expenses, windfalls, and per-year overrides. Ideal for verifying budget mechanics and FI math.",
-                      weaknesses:
-                        "Assumes identical smooth returns and fixed inflation every year—completely hides market volatility and sequence-of-returns risk.",
-                      tab: "basic" as FireProjectionSubTab,
-                      actionLabel: "Open Basic",
-                    },
-                    {
-                      title: "Trinity Study (SWR)",
-                      subtitle:
-                        "Historical fixed safe withdrawal rate benchmark",
-                      strengths:
-                        "Grounds your FI Target (Need ÷ SWR) in classic empirical safe withdrawal research. Simple pass/fail benchmark against long rolling historical periods.",
-                      weaknesses:
-                        "Assumes rigid inflation-adjusted withdrawals from retirement onward—ignores dynamic spending, changing post-retirement pensions, or uneven one-time outflows inside the SWR rule loop itself.",
-                      tab: "basic" as FireProjectionSubTab,
-                      actionLabel: "Check Basic & FI Target",
-                    },
-                    {
-                      title: "Monte Carlo Simulation",
-                      subtitle: "Stochastic probability paths by Asset Mix",
-                      strengths:
-                        "Quantifies sequence-of-returns risk across 1,000+ randomized return and inflation trajectories, revealing P10–P90 wealth bands, failure odds, and likely FI timing.",
-                      weaknesses:
-                        "Depends on assumed expected returns, volatilities, correlations, and log-normal curves; severe prolonged regimes or structural economic shifts can exceed modeled tails.",
-                      tab: "montecarlo" as FireProjectionSubTab,
-                      actionLabel: "Open Monte Carlo",
-                    },
-                    {
-                      title: "Back Test",
-                      subtitle: "Century of actual annual returns & CPI",
-                      strengths:
-                        "Stress-tests your real plan against authentic historical crises—1929 Depression, 1970s stagflation, dot-com bust, 2008—preserving real multi-year crash and inflation clusters.",
-                      weaknesses:
-                        "Past market regimes may not repeat identically; overlapping historical eras share major shocks, and long horizons wrap around when datasets reach the latest year.",
-                      tab: "backtesting" as FireProjectionSubTab,
-                      actionLabel: "Open Back Test",
-                    },
-                  ].map((item) => (
-                    <div
-                      key={item.title}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] p-3.5 flex flex-col justify-between gap-2.5"
-                    >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h5 className="font-display font-semibold text-xs sm:text-sm text-slate-900 dark:text-slate-100">
-                              {item.title}
-                            </h5>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              {item.subtitle}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onCloseModelsDetail();
-                              onSelectSubTab(item.tab);
-                            }}
-                            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer shrink-0"
-                          >
-                            <span>{item.actionLabel}</span>
-                            <ArrowRight className="w-3 h-3" />
-                          </button>
-                        </div>
-
-                        <div className="space-y-1.5 text-[11.5px] leading-snug">
-                          <div className="rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/60 dark:border-emerald-900/40 px-2.5 py-1.5">
-                            <span className="font-semibold text-emerald-800 dark:text-emerald-300">
-                              Strengths:{" "}
-                            </span>
-                            <span className="text-slate-700 dark:text-slate-300">
-                              {item.strengths}
-                            </span>
-                          </div>
-                          <div className="rounded-lg bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/60 dark:border-amber-900/40 px-2.5 py-1.5">
-                            <span className="font-semibold text-amber-800 dark:text-amber-300">
-                              Weaknesses:{" "}
-                            </span>
-                            <span className="text-slate-700 dark:text-slate-300">
-                              {item.weaknesses}
-                            </span>
-                          </div>
-                        </div>
+                    <div className="space-y-1.5 text-[11.5px] leading-snug">
+                      <div className="rounded-lg bg-emerald-50/60 dark:bg-emerald-950/25 border border-emerald-200/60 dark:border-emerald-900/40 px-2.5 py-1.5">
+                        <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                          Strengths:{" "}
+                        </span>
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {item.strengths}
+                        </span>
+                      </div>
+                      <div className="rounded-lg bg-amber-50/60 dark:bg-amber-950/25 border border-amber-200/60 dark:border-amber-900/40 px-2.5 py-1.5">
+                        <span className="font-semibold text-amber-800 dark:text-amber-300">
+                          Weaknesses:{" "}
+                        </span>
+                        <span className="text-slate-700 dark:text-slate-300">
+                          {item.weaknesses}
+                        </span>
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <div>
-                  <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                    How Each Input Is Used Across Models
-                  </h4>
-                  <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
-                    Projection Parameters apply across models, while
-                    market-return and Asset Mix inputs behave differently
-                    depending on the methodology.
-                  </p>
-                </div>
-
-                <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-[#161D22]">
-                  <div className="overflow-x-auto thin-scrollbar">
-                    <table className="w-full text-left border-collapse min-w-[740px]">
-                      <thead>
-                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          <th className="py-2.5 px-3 w-[16%]">
-                            Input / Parameter
-                          </th>
-                          <th className="py-2.5 px-3 w-[21%]">
-                            Basic Projection
-                          </th>
-                          <th className="py-2.5 px-3 w-[21%]">Trinity Study</th>
-                          <th className="py-2.5 px-3 w-[21%]">Monte Carlo</th>
-                          <th className="py-2.5 px-3 w-[21%]">Back Test</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px] leading-snug align-top">
-                        {[
-                          {
-                            input: "Retirement Age",
-                            basic:
-                              "Transitions spending to Retire Spending %, switches Pre→Post return, stops default employment streams, and anchors the At Retirement KPI.",
-                            trinity:
-                              "Picks Portfolio at Retirement and sets withdrawal span (Horizon Age − Retire Age + 1 years).",
-                            mc: "Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.",
-                            bt: "Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.",
-                          },
-                          {
-                            input: "Horizon Age",
-                            basic:
-                              "End age of the deterministic year-by-year table; checks if balance lasts or depletes.",
-                            trinity:
-                              "Sets retirement benchmark duration (Horizon Age − Retire Age + 1 years).",
-                            mc: "Simulation length from current age through Horizon Age for all randomized trials.",
-                            bt: "Length of each historical cohort window (wraps to start of dataset if enabled).",
-                          },
-                          {
-                            input: "Starting Balance",
-                            basic:
-                              "Sets Year 1 opening balance before annual cashflows and steady returns.",
-                            trinity:
-                              "Checked vs current FI Target; anchors projected Portfolio at Retirement.",
-                            mc: "Identical Year 1 starting portfolio for every randomized trial.",
-                            bt: "Identical Year 1 starting portfolio for every historical starting year.",
-                          },
-                          {
-                            input: "Annual Income / Income Sheet",
-                            basic:
-                              'Applies employment streams until Retirement Age (unless marked "Continue after retirement") to compute annual surplus savings.',
-                            trinity:
-                              "Not added inside the post-retirement SWR loop; indirectly shapes projected Portfolio at Retirement.",
-                            mc: "Feeds real annual net cashflow while random market returns apply.",
-                            bt: "Feeds exact same annual net cashflow schedule into every historical era.",
-                          },
-                          {
-                            input: "Annual Expenses / Expense Sheet",
-                            basic:
-                              "Drives living & periodic outflows each year and sets FI Target (Annual Retirement Need ÷ SWR).",
-                            trinity:
-                              "Sets projected retirement spending need (after Retire Spending % & tax) and implied withdrawal rate (WR).",
-                            mc: "Drives annual retirement withdrawals and sets the FI Target wealth milestone.",
-                            bt: "Drives real cash outflows replayed through historical bear markets and sets FI Target.",
-                          },
-                          {
-                            input: "Withdrawal Rate (SWR)",
-                            basic:
-                              "Computes FI Target, Coast FIRE target, and FI progress % (table draws still use modeled expenses).",
-                            trinity:
-                              "Core benchmark rule: calculates SWR capacity and tests historical survival at that fixed rate.",
-                            mc: "Sets FI Target line used for FI Success % and FI timing percentiles (draws follow expenses).",
-                            bt: "Sets FI Target line used for historical FI Success % and median FI Year (draws follow expenses).",
-                          },
-                          {
-                            input: "Dollar Basis (Today’s $ vs Nominal)",
-                            basic:
-                              "Converts charts & table figures via Parameters inflation; never changes FI age or survival.",
-                            trinity:
-                              "Formats FI Target, Retirement Portfolio, and SWR capacity without altering survival %.",
-                            mc: "Converts percentile bands & sample trajectories using each trial’s simulated inflation.",
-                            bt: "Converts cohort trajectories using cumulative historical CPI for each era.",
-                          },
-                          {
-                            input: "Asset Mix (Eq / Bd / Cash)",
-                            basic:
-                              "Context only—Basic uses explicit Parameters Pre/Post returns instead of blending asset weights.",
-                            trinity:
-                              "Blends historical Equity, Bond, and Cash returns directly in rolling SWR tests.",
-                            mc: "Weights expected returns, volatilities, and correlation to synthesize random returns.",
-                            bt: "Blends actual historical annual Equity, Bond, and Cash returns year-by-year.",
-                          },
-                          {
-                            input:
-                              "Parameters (Inflation, Pre/Post Return, Retire Spending %)",
-                            basic:
-                              "Uses all four directly: Pre/Post returns grow wealth, Inflation scales nominal columns, Retire Spending scales retirement draws.",
-                            trinity:
-                              "Uses Retire Spending % for WR and fixed inflation/returns before retirement; post-retirement loop uses historical CPI & Asset Mix.",
-                            mc: "Uses Inflation mean & Retire Spending %; ignores Basic Pre/Post returns (uses Asset Mix + Market Conditions).",
-                            bt: "Uses Retire Spending % & pre-retirement timing; ignores Basic returns & fixed inflation (uses empirical returns & CPI).",
-                          },
-                          {
-                            input: "Pensions, Windfalls & Taxes",
-                            basic:
-                              "Applies CPP/OAS/DB pensions, lump sums, retirement tax gross-up, and per-year overrides directly.",
-                            trinity:
-                              "Captured inside Portfolio at Retirement build-up; tax scales WR need, while rolling SWR loop tests pure constant portfolio draws.",
-                            mc: "Included year-by-year in the cashflow schedule passed to every Monte Carlo trial.",
-                            bt: "Included year-by-year in the cashflow schedule replayed across historical cohorts.",
-                          },
-                        ].map((row) => (
-                          <tr
-                            key={row.input}
-                            className="hover:bg-slate-50/70 dark:hover:bg-slate-900/30 transition-colors"
-                          >
-                            <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
-                              {row.input}
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                              {row.basic}
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                              {row.trinity}
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                              {row.mc}
-                            </td>
-                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                              {row.bt}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
                   </div>
                 </div>
-              </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div>
+              <h4 className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                How Each Input Is Used Across Models
+              </h4>
+              <p className="text-[11.5px] text-slate-500 dark:text-slate-400 mt-0.5">
+                Projection Parameters apply across models, while market-return
+                and Asset Mix inputs behave differently depending on the
+                methodology.
+              </p>
             </div>
 
-            <div className={MODAL_FOOTER}>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Click any info icon inside Projection Parameters for live values
-                from your plan.
-              </span>
-              <button
-                type="button"
-                onClick={onCloseModelsDetail}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Done
-              </button>
+            <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden bg-white dark:bg-[#161D22]">
+              <div className="overflow-x-auto thin-scrollbar">
+                <table className="w-full text-left border-collapse min-w-[740px]">
+                  <thead>
+                    <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[10.5px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                      <th className="py-2.5 px-3 w-[16%]">Input / Parameter</th>
+                      <th className="py-2.5 px-3 w-[21%]">Basic Projection</th>
+                      <th className="py-2.5 px-3 w-[21%]">Trinity Study</th>
+                      <th className="py-2.5 px-3 w-[21%]">Monte Carlo</th>
+                      <th className="py-2.5 px-3 w-[21%]">Back Test</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-[11px] leading-snug align-top">
+                    {[
+                      {
+                        input: "Retirement Age",
+                        basic:
+                          "Transitions spending to Retire Spending %, switches Pre→Post return, stops default employment streams, and anchors the At Retirement KPI.",
+                        trinity:
+                          "Picks Portfolio at Retirement and sets withdrawal span (Horizon Age − Retire Age + 1 years).",
+                        mc: "Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.",
+                        bt: "Toggles Retire Spending % and stops default employment streams in the net cashflow schedule.",
+                      },
+                      {
+                        input: "Horizon Age",
+                        basic:
+                          "End age of the deterministic year-by-year table; checks if balance lasts or depletes.",
+                        trinity:
+                          "Sets retirement benchmark duration (Horizon Age − Retire Age + 1 years).",
+                        mc: "Simulation length from current age through Horizon Age for all randomized trials.",
+                        bt: "Length of each historical cohort window (wraps to start of dataset if enabled).",
+                      },
+                      {
+                        input: "Starting Balance",
+                        basic:
+                          "Sets Year 1 opening balance before annual cashflows and steady returns.",
+                        trinity:
+                          "Checked vs current FI Target; anchors projected Portfolio at Retirement.",
+                        mc: "Identical Year 1 starting portfolio for every randomized trial.",
+                        bt: "Identical Year 1 starting portfolio for every historical starting year.",
+                      },
+                      {
+                        input: "Annual Income / Income Sheet",
+                        basic:
+                          'Applies employment streams until Retirement Age (unless marked "Continue after retirement") to compute annual surplus savings.',
+                        trinity:
+                          "Not added inside the post-retirement SWR loop; indirectly shapes projected Portfolio at Retirement.",
+                        mc: "Feeds real annual net cashflow while random market returns apply.",
+                        bt: "Feeds exact same annual net cashflow schedule into every historical era.",
+                      },
+                      {
+                        input: "Annual Expenses / Expense Sheet",
+                        basic:
+                          "Drives living & periodic outflows each year and sets FI Target (Annual Retirement Need ÷ SWR).",
+                        trinity:
+                          "Sets projected retirement spending need (after Retire Spending % & tax) and implied withdrawal rate (WR).",
+                        mc: "Drives annual retirement withdrawals and sets the FI Target wealth milestone.",
+                        bt: "Drives real cash outflows replayed through historical bear markets and sets FI Target.",
+                      },
+                      {
+                        input: "Withdrawal Rate (SWR)",
+                        basic:
+                          "Computes FI Target, Coast FIRE target, and FI progress % (table draws still use modeled expenses).",
+                        trinity:
+                          "Core benchmark rule: calculates SWR capacity and tests historical survival at that fixed rate.",
+                        mc: "Sets FI Target line used for FI Success % and FI timing percentiles (draws follow expenses).",
+                        bt: "Sets FI Target line used for historical FI Success % and median FI Year (draws follow expenses).",
+                      },
+                      {
+                        input: "Dollar Basis (Today’s $ vs Nominal)",
+                        basic:
+                          "Converts charts & table figures via Parameters inflation; never changes FI age or survival.",
+                        trinity:
+                          "Formats FI Target, Retirement Portfolio, and SWR capacity without altering survival %.",
+                        mc: "Converts percentile bands & sample trajectories using each trial’s simulated inflation.",
+                        bt: "Converts cohort trajectories using cumulative historical CPI for each era.",
+                      },
+                      {
+                        input: "Asset Mix (Eq / Bd / Cash)",
+                        basic:
+                          "Context only—Basic uses explicit Parameters Pre/Post returns instead of blending asset weights.",
+                        trinity:
+                          "Blends historical Equity, Bond, and Cash returns directly in rolling SWR tests.",
+                        mc: "Weights expected returns, volatilities, and correlation to synthesize random returns.",
+                        bt: "Blends actual historical annual Equity, Bond, and Cash returns year-by-year.",
+                      },
+                      {
+                        input:
+                          "Parameters (Inflation, Pre/Post Return, Retire Spending %)",
+                        basic:
+                          "Uses all four directly: Pre/Post returns grow wealth, Inflation scales nominal columns, Retire Spending scales retirement draws.",
+                        trinity:
+                          "Uses Retire Spending % for WR and fixed inflation/returns before retirement; post-retirement loop uses historical CPI & Asset Mix.",
+                        mc: "Uses Inflation mean & Retire Spending %; ignores Basic Pre/Post returns (uses Asset Mix + Market Conditions).",
+                        bt: "Uses Retire Spending % & pre-retirement timing; ignores Basic returns & fixed inflation (uses empirical returns & CPI).",
+                      },
+                      {
+                        input: "Pensions, Windfalls & Taxes",
+                        basic:
+                          "Applies CPP/OAS/DB pensions, lump sums, retirement tax gross-up, and per-year overrides directly.",
+                        trinity:
+                          "Captured inside Portfolio at Retirement build-up; tax scales WR need, while rolling SWR loop tests pure constant portfolio draws.",
+                        mc: "Included year-by-year in the cashflow schedule passed to every Monte Carlo trial.",
+                        bt: "Included year-by-year in the cashflow schedule replayed across historical cohorts.",
+                      },
+                    ].map((row) => (
+                      <tr
+                        key={row.input}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-900/30 transition-colors"
+                      >
+                        <td className="py-2.5 px-3 font-semibold text-slate-900 dark:text-slate-100">
+                          {row.input}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                          {row.basic}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                          {row.trinity}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                          {row.mc}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                          {row.bt}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </div>
-      )}
+      </InfoModal>
     </>
   );
 }

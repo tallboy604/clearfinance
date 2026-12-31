@@ -28,6 +28,18 @@ import {
   maskAccountNumber,
 } from "../utils/defaults";
 import { AccountTypeIcon } from "./AccountTypeIcon";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_BLUE,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { TodoBadge } from "./TodoMarker";
 
 interface AccountTypeSelectProps {
@@ -558,186 +570,172 @@ function AddAccountModal({
   onSubmit,
 }: AddAccountModalProps) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-account-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="add-account-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <AccountTypeIcon
-                type={newType || undefined}
-                className="w-4 h-4"
-              />
-            </span>
-            <h2
-              id="add-account-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <AccountTypeIcon type={newType || undefined} className="w-4 h-4" />
+          </span>
+          <h2 id="add-account-title" className={MODAL_TITLE}>
+            Add Account
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={onSubmit}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-2.5`}>
+          <div>
+            <label
+              htmlFor={nameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
             >
-              Add Account
-            </h2>
+              Account Name
+            </label>
+            <input
+              id={nameId}
+              type="text"
+              required
+              autoFocus
+              value={newName}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder="e.g., Chequing, Visa Infinite"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+            {newNameExists && (
+              <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                An account named &quot;{newNameTrimmed}&quot; already exists.
+              </p>
+            )}
           </div>
+
+          <div>
+            <label
+              htmlFor={typeId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Type
+            </label>
+            <AccountTypeSelect
+              id={typeId}
+              value={newType}
+              onChange={onChangeType}
+              ariaLabel="New Account Type"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="new-account-number"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Number{" "}
+              <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="new-account-number"
+                type={showNewAccountNumber ? "text" : "password"}
+                autoComplete="off"
+                spellCheck={false}
+                value={newAccountNumber}
+                onChange={(e) => onChangeAccountNumber(e.target.value)}
+                placeholder="e.g., 1234-5678-9012"
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              />
+              {newAccountNumber && (
+                <button
+                  type="button"
+                  onClick={onToggleShowAccountNumber}
+                  aria-label={
+                    showNewAccountNumber
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  title={
+                    showNewAccountNumber
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {showNewAccountNumber ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+            <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+              Stored locally. Only the last 4 digits are shown by default.
+            </p>
+          </div>
+
+          <fieldset className="border-0 p-0 m-0">
+            <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
+              Status
+            </legend>
+            <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
+              <button
+                type="button"
+                onClick={() => onChangeClosed(false)}
+                className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  !newClosed
+                    ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                }`}
+              >
+                Open
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeClosed(true)}
+                className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  newClosed
+                    ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                }`}
+              >
+                Closed
+              </button>
+            </div>
+          </fieldset>
+        </div>
+
+        <div className={`${MODAL_FOOTER} justify-end`}>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_SECONDARY_BTN}
           >
-            <X className="w-4 h-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!newNameTrimmed || newNameExists}
+            className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+          >
+            Add Account
           </button>
         </div>
-
-        <form
-          onSubmit={onSubmit}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5">
-            <div>
-              <label
-                htmlFor={nameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Name
-              </label>
-              <input
-                id={nameId}
-                type="text"
-                required
-                autoFocus
-                value={newName}
-                onChange={(e) => onChangeName(e.target.value)}
-                placeholder="e.g., Chequing, Visa Infinite"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-              {newNameExists && (
-                <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
-                  An account named &quot;{newNameTrimmed}&quot; already exists.
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor={typeId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Type
-              </label>
-              <AccountTypeSelect
-                id={typeId}
-                value={newType}
-                onChange={onChangeType}
-                ariaLabel="New Account Type"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="new-account-number"
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Number{" "}
-                <span className="font-normal text-slate-400">(optional)</span>
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  id="new-account-number"
-                  type={showNewAccountNumber ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={newAccountNumber}
-                  onChange={(e) => onChangeAccountNumber(e.target.value)}
-                  placeholder="e.g., 1234-5678-9012"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-                {newAccountNumber && (
-                  <button
-                    type="button"
-                    onClick={onToggleShowAccountNumber}
-                    aria-label={
-                      showNewAccountNumber
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    title={
-                      showNewAccountNumber
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    {showNewAccountNumber ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                )}
-              </div>
-              <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
-                Stored locally. Only the last 4 digits are shown by default.
-              </p>
-            </div>
-
-            <fieldset className="border-0 p-0 m-0">
-              <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
-                Status
-              </legend>
-              <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => onChangeClosed(false)}
-                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    !newClosed
-                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeClosed(true)}
-                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    newClosed
-                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Closed
-                </button>
-              </div>
-            </fieldset>
-          </div>
-
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!newNameTrimmed || newNameExists}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-            >
-              Add Account
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -790,268 +788,259 @@ function EditAccountModal({
   const txLabel = `${txCount.toLocaleString()} transaction${txCount === 1 ? "" : "s"}`;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="edit-account-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="edit-account-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <Pencil className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <h2
-                id="edit-account-title"
-                className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-              >
-                Edit Account
-              </h2>
-              <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                {txCount > 0 && onDrillDown ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const target = editingAccount;
-                      onClose();
-                      onDrillDown({
-                        title: target,
-                        subtitle: "All Years",
-                        year: "all",
-                        month: null,
-                        account: target,
-                        includeExcluded: true,
-                      });
-                    }}
-                    title={`View ${txLabel} for "${editingAccount}"`}
-                    className="font-mono tabular-nums text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    {txLabel}
-                  </button>
-                ) : (
-                  <span className="font-mono tabular-nums">{txLabel}</span>
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <Pencil className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="edit-account-title" className={MODAL_TITLE}>
+              Edit Account
+            </h2>
+            <div
+              className={`flex flex-wrap items-center gap-x-1.5 gap-y-0.5 ${MODAL_SUBTITLE} mt-0.5`}
+            >
+              {txCount > 0 && onDrillDown ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = editingAccount;
+                    onClose();
+                    onDrillDown({
+                      title: target,
+                      subtitle: "All Years",
+                      year: "all",
+                      month: null,
+                      account: target,
+                      includeExcluded: true,
+                    });
+                  }}
+                  title={`View ${txLabel} for "${editingAccount}"`}
+                  className="font-mono tabular-nums text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  {txLabel}
+                </button>
+              ) : (
+                <span className="font-mono tabular-nums">{txLabel}</span>
+              )}
+              {editingAccountStats?.earliestDate &&
+                editingAccountStats?.latestDate && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono tabular-nums">
+                      {editingAccountStats.earliestDate} to{" "}
+                      {editingAccountStats.latestDate}
+                    </span>
+                  </>
                 )}
-                {editingAccountStats?.earliestDate &&
-                  editingAccountStats?.latestDate && (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono tabular-nums">
-                        {editingAccountStats.earliestDate} to{" "}
-                        {editingAccountStats.latestDate}
-                      </span>
-                    </>
-                  )}
-              </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
-
-        <form
-          onSubmit={onSubmit}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
         >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5">
-            <div>
-              <label
-                htmlFor={nameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Name
-              </label>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={onSubmit}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-2.5`}>
+          <div>
+            <label
+              htmlFor={nameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Name
+            </label>
+            <input
+              id={nameId}
+              type="text"
+              required
+              autoFocus
+              value={editName}
+              onChange={(e) => onChangeName(e.target.value)}
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+            {editMergeConflict && (
+              <div className="mt-1.5 flex items-start gap-1.5 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-300">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+                <span>
+                  An account named &quot;{editNameTrimmed}&quot; already exists.
+                  Saving will merge all {txCount.toLocaleString()} transactions
+                  from &quot;{editingAccount}&quot; into &quot;
+                  {editNameTrimmed}&quot;.
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor={typeId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Type
+            </label>
+            <AccountTypeSelect
+              id={typeId}
+              value={editType}
+              onChange={onChangeType}
+              ariaLabel="Edit Account Type"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="edit-account-number"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Number{" "}
+              <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <div className="relative flex items-center">
               <input
-                id={nameId}
-                type="text"
-                required
-                autoFocus
-                value={editName}
-                onChange={(e) => onChangeName(e.target.value)}
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                id="edit-account-number"
+                type={showEditAccountNumber ? "text" : "password"}
+                autoComplete="off"
+                spellCheck={false}
+                value={editAccountNumber}
+                onChange={(e) => onChangeAccountNumber(e.target.value)}
+                placeholder="e.g., 1234-5678-9012"
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
               />
-              {editMergeConflict && (
-                <div className="mt-1.5 flex items-start gap-1.5 p-2 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-[11px] text-amber-800 dark:text-amber-300">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
-                  <span>
-                    An account named &quot;{editNameTrimmed}&quot; already
-                    exists. Saving will merge all {txCount.toLocaleString()}{" "}
-                    transactions from &quot;{editingAccount}&quot; into &quot;
-                    {editNameTrimmed}&quot;.
-                  </span>
-                </div>
+              {editAccountNumber && (
+                <button
+                  type="button"
+                  onClick={onToggleShowAccountNumber}
+                  aria-label={
+                    showEditAccountNumber
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  title={
+                    showEditAccountNumber
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                >
+                  {showEditAccountNumber ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
               )}
             </div>
-
-            <div>
-              <label
-                htmlFor={typeId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Type
-              </label>
-              <AccountTypeSelect
-                id={typeId}
-                value={editType}
-                onChange={onChangeType}
-                ariaLabel="Edit Account Type"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="edit-account-number"
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Number{" "}
-                <span className="font-normal text-slate-400">(optional)</span>
-              </label>
-              <div className="relative flex items-center">
-                <input
-                  id="edit-account-number"
-                  type={showEditAccountNumber ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={editAccountNumber}
-                  onChange={(e) => onChangeAccountNumber(e.target.value)}
-                  placeholder="e.g., 1234-5678-9012"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-                {editAccountNumber && (
-                  <button
-                    type="button"
-                    onClick={onToggleShowAccountNumber}
-                    aria-label={
-                      showEditAccountNumber
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    title={
-                      showEditAccountNumber
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
-                  >
-                    {showEditAccountNumber ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                )}
-              </div>
-              <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
-                Stored locally. Only the last 4 digits are shown by default.
-              </p>
-            </div>
-
-            <fieldset className="border-0 p-0 m-0">
-              <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
-                Status
-              </legend>
-              <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
-                <button
-                  type="button"
-                  onClick={() => onChangeClosed(false)}
-                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    !editClosed
-                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Open
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeClosed(true)}
-                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
-                    editClosed
-                      ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                  }`}
-                >
-                  Closed
-                </button>
-              </div>
-            </fieldset>
+            <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+              Stored locally. Only the last 4 digits are shown by default.
+            </p>
           </div>
 
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div className="relative group">
+          <fieldset className="border-0 p-0 m-0">
+            <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1 p-0">
+              Status
+            </legend>
+            <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
               <button
                 type="button"
-                aria-disabled={txCount > 0}
-                onClick={() => {
-                  if (txCount > 0) return;
-                  const target = editingAccount;
-                  onClose();
-                  onDeleteAccount?.(target);
-                }}
-                aria-label={
-                  txCount > 0
-                    ? "Delete account (disabled: transactions assigned)"
-                    : "Delete account"
-                }
-                title={
-                  txCount > 0
-                    ? "Cannot be deleted while transactions are assigned to this account."
-                    : "Delete account"
-                }
-                className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                  txCount > 0
-                    ? "text-red-600/35 dark:text-red-400/35 cursor-not-allowed"
-                    : "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                onClick={() => onChangeClosed(false)}
+                className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  !editClosed
+                    ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
                 }`}
               >
-                <Trash2 className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">Delete</span>
+                Open
               </button>
-
-              {txCount > 0 && (
-                <div
-                  role="tooltip"
-                  className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 bottom-full mb-1.5 w-60 sm:w-64 z-30 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] leading-snug px-2.5 py-1.5 shadow-lg border border-slate-700/70"
-                >
-                  Cannot be deleted while transactions are assigned to this
-                  account.
-                </div>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 ml-auto">
               <button
                 type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                onClick={() => onChangeClosed(true)}
+                className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
+                  editClosed
+                    ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                }`}
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!editNameTrimmed}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-              >
-                Save Account
+                Closed
               </button>
             </div>
+          </fieldset>
+        </div>
+
+        <div className={MODAL_FOOTER}>
+          <div className="relative group">
+            <button
+              type="button"
+              aria-disabled={txCount > 0}
+              onClick={() => {
+                if (txCount > 0) return;
+                const target = editingAccount;
+                onClose();
+                onDeleteAccount?.(target);
+              }}
+              aria-label={
+                txCount > 0
+                  ? "Delete account (disabled: transactions assigned)"
+                  : "Delete account"
+              }
+              title={
+                txCount > 0
+                  ? "Cannot be deleted while transactions are assigned to this account."
+                  : "Delete account"
+              }
+              className={`min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                txCount > 0
+                  ? "text-red-600/35 dark:text-red-400/35 cursor-not-allowed"
+                  : "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+              }`}
+            >
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Delete</span>
+            </button>
+
+            {txCount > 0 && (
+              <div
+                role="tooltip"
+                className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-150 absolute left-0 bottom-full mb-1.5 w-60 sm:w-64 z-30 rounded-lg bg-slate-900 dark:bg-slate-800 text-white text-[11px] leading-snug px-2.5 py-1.5 shadow-lg border border-slate-700/70"
+              >
+                Cannot be deleted while transactions are assigned to this
+                account.
+              </div>
+            )}
           </div>
-        </form>
-      </div>
-    </div>
+
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!editNameTrimmed}
+              className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+            >
+              Save Account
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 

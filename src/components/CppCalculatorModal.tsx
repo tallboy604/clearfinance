@@ -27,13 +27,12 @@ import {
 } from "../utils/cppCalculator";
 import { formatCurrency } from "../utils/defaults";
 import { calculateAgeFromBirthYear } from "../utils/fireIncomeWorksheet";
+import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BACKDROP,
   MODAL_CLOSE_BTN,
   MODAL_FOOTER,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
   MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
@@ -976,10 +975,9 @@ export function CppCalculatorModal({
     seedForPersonRef.current(target);
   }, [open, initialPersonId]);
 
-  useEscapeKey(open, () => {
+  useEscapeKey(open && (showAcronyms || showInfo), () => {
     if (showAcronyms) setShowAcronyms(false);
     else if (showInfo) setShowInfo(false);
-    else onClose();
   });
 
   const handlePersonChange = (personId: string) => {
@@ -1125,459 +1123,445 @@ export function CppCalculatorModal({
     (activePerson.role === "primary" ? "Primary Planner" : "Spouse / Partner");
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="cpp-calculator-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      closeOnEscape={!showAcronyms && !showInfo}
+      maxWidthClass="max-w-3xl"
+      panelClassName="relative"
+      ariaLabelledBy="cpp-calculator-modal-title"
     >
-      <div className={`relative max-w-3xl ${MODAL_PANEL_BASE}`}>
-        {/* Header */}
-        <div className={MODAL_HEADER}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className={MODAL_ICON_BLUE}>
-              <Calculator className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="cpp-calculator-modal-title" className={MODAL_TITLE}>
-                Early Retiree CPP Calculator
-              </h2>
-              <p
-                className={`${MODAL_SUBTITLE} font-mono tabular-nums truncate`}
-              >
-                Canada Pension Plan Act · 2026 Dollars (YMPE{" "}
-                {fmtWhole(CPP_2026_YMPE)} · YAMPE {fmtWhole(CPP_2026_YAMPE)} ·
-                AYMPE {fmtWhole(CPP_2026_AYMPE)})
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setShowAcronyms(false);
-                setShowInfo((prev) => !prev);
-              }}
-              aria-expanded={showInfo}
-              aria-controls="cpp-methodology-popout"
-              aria-label="How the CPP calculation works"
-              className={`min-h-[32px] px-2.5 py-1 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                showInfo
-                  ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
-                  : "bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Info className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">How it works</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close CPP calculator"
-              className={MODAL_CLOSE_BTN}
-            >
-              <X className="w-4 h-4" />
-            </button>
+      {/* Header */}
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <Calculator className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="cpp-calculator-modal-title" className={MODAL_TITLE}>
+              Early Retiree CPP Calculator
+            </h2>
+            <p className={`${MODAL_SUBTITLE} font-mono tabular-nums truncate`}>
+              Canada Pension Plan Act · 2026 Dollars (YMPE{" "}
+              {fmtWhole(CPP_2026_YMPE)} · YAMPE {fmtWhole(CPP_2026_YAMPE)} ·
+              AYMPE {fmtWhole(CPP_2026_AYMPE)})
+            </p>
           </div>
         </div>
 
-        {showInfo && (
-          <CppMethodologyPopout
-            fmtWhole={fmtWhole}
-            fmtMonthly={fmtMonthly}
-            onClose={() => setShowInfo(false)}
-          />
-        )}
-
-        {showAcronyms && (
-          <CppAcronymsPopout
-            fmtWhole={fmtWhole}
-            onClose={() => setShowAcronyms(false)}
-          />
-        )}
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
-          {/* Person + Input Basis Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {adults.length > 1 ? (
-              <div className="flex items-center gap-2">
-                <label
-                  htmlFor="cpp-calc-person"
-                  className="text-xs font-medium text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5"
-                >
-                  <PersonIcon
-                    person={activePerson}
-                    people={adults}
-                    className="w-3.5 h-3.5 shrink-0"
-                  />
-                  <span>Person:</span>
-                </label>
-                <select
-                  id="cpp-calc-person"
-                  value={activePerson.id}
-                  onChange={(e) => handlePersonChange(e.target.value)}
-                  className="min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  {adults.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name ||
-                        (p.role === "primary"
-                          ? "Primary Planner"
-                          : "Spouse / Partner")}{" "}
-                      (Age {calculateAgeFromBirthYear(p.birthYear, currentYear)}
-                      )
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums inline-flex flex-wrap items-center gap-1.5">
-                <PersonBadge
-                  person={activePerson}
-                  people={adults}
-                  iconClassName="w-3.5 h-3.5 shrink-0"
-                  className="font-sans text-xs font-medium px-1.5 py-0.5 rounded-md"
-                >
-                  {displayName}
-                </PersonBadge>
-                <span>
-                  · Born {activePerson.birthYear} (Age {currentAge} in{" "}
-                  {currentYear})
-                </span>
-              </p>
-            )}
-
-            <fieldset
-              aria-label="Earnings input basis"
-              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg m-0"
-            >
-              <button
-                type="button"
-                onClick={() => setEarningsBasis("todays_dollars")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                  earningsBasis === "todays_dollars"
-                    ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                }`}
-              >
-                Today&apos;s Dollars
-              </button>
-              <button
-                type="button"
-                onClick={() => setEarningsBasis("historical_dollars")}
-                className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                  earningsBasis === "historical_dollars"
-                    ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
-                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                }`}
-              >
-                Historical $ (T4 / Service Canada)
-              </button>
-            </fieldset>
-          </div>
-
-          {/* Career & Retirement Inputs */}
-          <div className="bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Career &amp; Retirement Inputs
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowInfo(false);
-                    setShowAcronyms((prev) => !prev);
-                  }}
-                  aria-expanded={showAcronyms}
-                  aria-controls="cpp-acronyms-popout"
-                  aria-label="Explain CPP acronyms (YMPE, YAMPE, AYMPE, YBE, CRDO)"
-                  title="What YMPE, YAMPE, AYMPE, YBE, and CRDO mean"
-                  className={`min-w-[26px] min-h-[26px] inline-flex items-center justify-center rounded-md border transition-colors cursor-pointer shrink-0 ${
-                    showAcronyms
-                      ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
-                      : "bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  <Info className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => seedForPerson(activePerson)}
-                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Reset from profile</span>
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              <div>
-                <label
-                  htmlFor="cpp-work-start-age"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Start Working Age
-                </label>
-                <NumericInput
-                  id="cpp-work-start-age"
-                  min={18}
-                  max={65}
-                  step={1}
-                  noPrivacy
-                  ariaLabel="Start working age"
-                  value={
-                    workStartInput.trim() === ""
-                      ? workStartAge
-                      : Number(workStartInput)
-                  }
-                  onChange={(val) => {
-                    const nextStart = Math.min(
-                      65,
-                      Math.max(18, Math.round(val)),
-                    );
-                    const nextStop = Math.max(nextStart, stopWorkingAge);
-                    setWorkStartInput(String(nextStart));
-                    if (nextStop !== stopWorkingAge) {
-                      setStopWorkingInput(String(nextStop));
-                    }
-                    applyCareerPattern({
-                      startAge: nextStart,
-                      stopAge: nextStop,
-                    });
-                  }}
-                  onBlurCallback={commitWorkStartInput}
-                  className="w-full"
-                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="cpp-stop-working-age"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Stop Working Age
-                </label>
-                <NumericInput
-                  id="cpp-stop-working-age"
-                  min={workStartAge}
-                  max={70}
-                  step={1}
-                  noPrivacy
-                  ariaLabel="Stop working age"
-                  value={
-                    stopWorkingInput.trim() === ""
-                      ? stopWorkingAge
-                      : Number(stopWorkingInput)
-                  }
-                  onChange={(val) => {
-                    const nextStop = Math.min(
-                      70,
-                      Math.max(workStartAge, Math.round(val)),
-                    );
-                    setStopWorkingInput(String(nextStop));
-                    applyCareerPattern({ stopAge: nextStop });
-                  }}
-                  onBlurCallback={commitStopWorkingInput}
-                  className="w-full"
-                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
-                />
-              </div>
-
-              <div className="col-span-2 sm:col-span-1">
-                <label
-                  htmlFor="cpp-avg-salary"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Avg Career Salary
-                </label>
-                <NumericInput
-                  id="cpp-avg-salary"
-                  min={0}
-                  step={500}
-                  ariaLabel="Average career salary"
-                  value={
-                    earningsInput.trim() === ""
-                      ? typicalAnnualEarnings
-                      : Number(earningsInput)
-                  }
-                  onChange={(val) => {
-                    const nextEarn = Math.max(0, Math.round(val));
-                    setEarningsInput(String(nextEarn));
-                    applyCareerPattern({ earnings: nextEarn });
-                  }}
-                  onBlurCallback={commitEarningsInput}
-                  className="w-full"
-                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="cpp-crdo-years"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Child-Rearing Yrs
-                </label>
-                <NumericInput
-                  id="cpp-crdo-years"
-                  min={0}
-                  max={25}
-                  step={1}
-                  noPrivacy
-                  ariaLabel="Child-rearing dropout years"
-                  value={
-                    childRearingInput.trim() === ""
-                      ? childRearingYears
-                      : Number(childRearingInput)
-                  }
-                  onChange={(val) => {
-                    const nextCrdo = Math.min(25, Math.max(0, Math.round(val)));
-                    setChildRearingInput(String(nextCrdo));
-                    setChildRearingYears(nextCrdo);
-                  }}
-                  onBlurCallback={commitChildRearingInput}
-                  className="w-full"
-                  inputClassName="min-h-[34px] px-2.5 py-1 text-right"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="cpp-claim-age"
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  CPP Start Age
-                </label>
-                <select
-                  id="cpp-claim-age"
-                  aria-label="CPP Start Age"
-                  value={cppStartAge}
-                  onChange={(e) => setCppStartAge(Number(e.target.value))}
-                  className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  {Array.from({ length: 11 }, (_, idx) => 60 + idx).map(
-                    (age) => (
-                      <option key={age} value={age}>
-                        Age {age} ({activePerson.birthYear + age})
-                      </option>
-                    ),
-                  )}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="text-slate-500 dark:text-slate-400">
-                Quick salary fill:
-              </span>
-              {[
-                { label: "50% YMPE", val: Math.round(CPP_2026_YMPE * 0.5) },
-                {
-                  label: `YMPE (${fmtWhole(CPP_2026_YMPE)})`,
-                  val: CPP_2026_YMPE,
-                },
-                {
-                  label: `YAMPE (${fmtWhole(CPP_2026_YAMPE)})`,
-                  val: CPP_2026_YAMPE,
-                },
-              ].map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  onClick={() =>
-                    applyCareerPattern({ earnings: preset.val }, true)
-                  }
-                  className={`px-2 py-0.5 rounded-md border transition-colors cursor-pointer font-mono tabular-nums ${
-                    typicalAnnualEarnings === preset.val
-                      ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
-                      : "bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Primary Statutory Output Summary */}
-          <CppSummaryOutputsCard
-            result={result}
-            fmtWhole={fmtWhole}
-            fmtMonthly={fmtMonthly}
-          />
-
-          <CppClaimAgeTable
-            ageComparison={ageComparison}
-            cppStartAge={cppStartAge}
-            activePerson={activePerson}
-            adults={adults}
-            displayName={displayName}
-            fmtMonthly={fmtMonthly}
-            fmtWhole={fmtWhole}
-            onSelectStartAge={setCppStartAge}
-          />
-
-          <CppScheduleSection
-            result={result}
-            showSchedule={showSchedule}
-            activePerson={activePerson}
-            adults={adults}
-            displayName={displayName}
-            fmtWhole={fmtWhole}
-            onToggleSchedule={() => setShowSchedule((v) => !v)}
-            onUpdateYearEarnings={(yr, val) =>
-              setEarningsByYear((prev) => ({ ...prev, [yr]: val }))
-            }
-          />
-        </div>
-
-        {/* Footer */}
-        <div className={MODAL_FOOTER}>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Estimates exclude post-retirement benefits (PRB) &amp; disability
-            credits. Verify exact contributions via Service Canada.
-          </p>
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              className={MODAL_SECONDARY_BTN}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                onApplyToPension(
-                  activePerson.id,
-                  Math.round(result.adjustedAnnual),
-                  result.cppStartAge,
-                );
-                onClose();
-              }}
-              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
-            >
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Apply {fmtWhole(result.adjustedAnnual)}/yr at Age{" "}
-                {result.cppStartAge}
-              </span>
-            </button>
-          </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              setShowAcronyms(false);
+              setShowInfo((prev) => !prev);
+            }}
+            aria-expanded={showInfo}
+            aria-controls="cpp-methodology-popout"
+            aria-label="How the CPP calculation works"
+            className={`min-h-[32px] px-2.5 py-1 inline-flex items-center gap-1.5 rounded-lg border text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              showInfo
+                ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                : "bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+            }`}
+          >
+            <Info className="w-3.5 h-3.5 shrink-0" />
+            <span className="hidden sm:inline">How it works</span>
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close CPP calculator"
+            className={MODAL_CLOSE_BTN}
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       </div>
-    </div>
+
+      {showInfo && (
+        <CppMethodologyPopout
+          fmtWhole={fmtWhole}
+          fmtMonthly={fmtMonthly}
+          onClose={() => setShowInfo(false)}
+        />
+      )}
+
+      {showAcronyms && (
+        <CppAcronymsPopout
+          fmtWhole={fmtWhole}
+          onClose={() => setShowAcronyms(false)}
+        />
+      )}
+
+      {/* Body */}
+      <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
+        {/* Person + Input Basis Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {adults.length > 1 ? (
+            <div className="flex items-center gap-2">
+              <label
+                htmlFor="cpp-calc-person"
+                className="text-xs font-medium text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5"
+              >
+                <PersonIcon
+                  person={activePerson}
+                  people={adults}
+                  className="w-3.5 h-3.5 shrink-0"
+                />
+                <span>Person:</span>
+              </label>
+              <select
+                id="cpp-calc-person"
+                value={activePerson.id}
+                onChange={(e) => handlePersonChange(e.target.value)}
+                className="min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                {adults.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name ||
+                      (p.role === "primary"
+                        ? "Primary Planner"
+                        : "Spouse / Partner")}{" "}
+                    (Age {calculateAgeFromBirthYear(p.birthYear, currentYear)})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-600 dark:text-slate-300 font-mono tabular-nums inline-flex flex-wrap items-center gap-1.5">
+              <PersonBadge
+                person={activePerson}
+                people={adults}
+                iconClassName="w-3.5 h-3.5 shrink-0"
+                className="font-sans text-xs font-medium px-1.5 py-0.5 rounded-md"
+              >
+                {displayName}
+              </PersonBadge>
+              <span>
+                · Born {activePerson.birthYear} (Age {currentAge} in{" "}
+                {currentYear})
+              </span>
+            </p>
+          )}
+
+          <fieldset
+            aria-label="Earnings input basis"
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg m-0"
+          >
+            <button
+              type="button"
+              onClick={() => setEarningsBasis("todays_dollars")}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                earningsBasis === "todays_dollars"
+                  ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+              }`}
+            >
+              Today&apos;s Dollars
+            </button>
+            <button
+              type="button"
+              onClick={() => setEarningsBasis("historical_dollars")}
+              className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                earningsBasis === "historical_dollars"
+                  ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+              }`}
+            >
+              Historical $ (T4 / Service Canada)
+            </button>
+          </fieldset>
+        </div>
+
+        {/* Career & Retirement Inputs */}
+        <div className="bg-slate-50/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                Career &amp; Retirement Inputs
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowInfo(false);
+                  setShowAcronyms((prev) => !prev);
+                }}
+                aria-expanded={showAcronyms}
+                aria-controls="cpp-acronyms-popout"
+                aria-label="Explain CPP acronyms (YMPE, YAMPE, AYMPE, YBE, CRDO)"
+                title="What YMPE, YAMPE, AYMPE, YBE, and CRDO mean"
+                className={`min-w-[26px] min-h-[26px] inline-flex items-center justify-center rounded-md border transition-colors cursor-pointer shrink-0 ${
+                  showAcronyms
+                    ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                    : "bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Info className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => seedForPerson(activePerson)}
+              className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset from profile</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+            <div>
+              <label
+                htmlFor="cpp-work-start-age"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Start Working Age
+              </label>
+              <NumericInput
+                id="cpp-work-start-age"
+                min={18}
+                max={65}
+                step={1}
+                noPrivacy
+                ariaLabel="Start working age"
+                value={
+                  workStartInput.trim() === ""
+                    ? workStartAge
+                    : Number(workStartInput)
+                }
+                onChange={(val) => {
+                  const nextStart = Math.min(65, Math.max(18, Math.round(val)));
+                  const nextStop = Math.max(nextStart, stopWorkingAge);
+                  setWorkStartInput(String(nextStart));
+                  if (nextStop !== stopWorkingAge) {
+                    setStopWorkingInput(String(nextStop));
+                  }
+                  applyCareerPattern({
+                    startAge: nextStart,
+                    stopAge: nextStop,
+                  });
+                }}
+                onBlurCallback={commitWorkStartInput}
+                className="w-full"
+                inputClassName="min-h-[34px] px-2.5 py-1 text-right"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="cpp-stop-working-age"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Stop Working Age
+              </label>
+              <NumericInput
+                id="cpp-stop-working-age"
+                min={workStartAge}
+                max={70}
+                step={1}
+                noPrivacy
+                ariaLabel="Stop working age"
+                value={
+                  stopWorkingInput.trim() === ""
+                    ? stopWorkingAge
+                    : Number(stopWorkingInput)
+                }
+                onChange={(val) => {
+                  const nextStop = Math.min(
+                    70,
+                    Math.max(workStartAge, Math.round(val)),
+                  );
+                  setStopWorkingInput(String(nextStop));
+                  applyCareerPattern({ stopAge: nextStop });
+                }}
+                onBlurCallback={commitStopWorkingInput}
+                className="w-full"
+                inputClassName="min-h-[34px] px-2.5 py-1 text-right"
+              />
+            </div>
+
+            <div className="col-span-2 sm:col-span-1">
+              <label
+                htmlFor="cpp-avg-salary"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Avg Career Salary
+              </label>
+              <NumericInput
+                id="cpp-avg-salary"
+                min={0}
+                step={500}
+                ariaLabel="Average career salary"
+                value={
+                  earningsInput.trim() === ""
+                    ? typicalAnnualEarnings
+                    : Number(earningsInput)
+                }
+                onChange={(val) => {
+                  const nextEarn = Math.max(0, Math.round(val));
+                  setEarningsInput(String(nextEarn));
+                  applyCareerPattern({ earnings: nextEarn });
+                }}
+                onBlurCallback={commitEarningsInput}
+                className="w-full"
+                inputClassName="min-h-[34px] px-2.5 py-1 text-right"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="cpp-crdo-years"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Child-Rearing Yrs
+              </label>
+              <NumericInput
+                id="cpp-crdo-years"
+                min={0}
+                max={25}
+                step={1}
+                noPrivacy
+                ariaLabel="Child-rearing dropout years"
+                value={
+                  childRearingInput.trim() === ""
+                    ? childRearingYears
+                    : Number(childRearingInput)
+                }
+                onChange={(val) => {
+                  const nextCrdo = Math.min(25, Math.max(0, Math.round(val)));
+                  setChildRearingInput(String(nextCrdo));
+                  setChildRearingYears(nextCrdo);
+                }}
+                onBlurCallback={commitChildRearingInput}
+                className="w-full"
+                inputClassName="min-h-[34px] px-2.5 py-1 text-right"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="cpp-claim-age"
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                CPP Start Age
+              </label>
+              <select
+                id="cpp-claim-age"
+                aria-label="CPP Start Age"
+                value={cppStartAge}
+                onChange={(e) => setCppStartAge(Number(e.target.value))}
+                className="w-full min-h-[34px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                {Array.from({ length: 11 }, (_, idx) => 60 + idx).map((age) => (
+                  <option key={age} value={age}>
+                    Age {age} ({activePerson.birthYear + age})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-slate-500 dark:text-slate-400">
+              Quick salary fill:
+            </span>
+            {[
+              { label: "50% YMPE", val: Math.round(CPP_2026_YMPE * 0.5) },
+              {
+                label: `YMPE (${fmtWhole(CPP_2026_YMPE)})`,
+                val: CPP_2026_YMPE,
+              },
+              {
+                label: `YAMPE (${fmtWhole(CPP_2026_YAMPE)})`,
+                val: CPP_2026_YAMPE,
+              },
+            ].map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() =>
+                  applyCareerPattern({ earnings: preset.val }, true)
+                }
+                className={`px-2 py-0.5 rounded-md border transition-colors cursor-pointer font-mono tabular-nums ${
+                  typicalAnnualEarnings === preset.val
+                    ? "bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                    : "bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Primary Statutory Output Summary */}
+        <CppSummaryOutputsCard
+          result={result}
+          fmtWhole={fmtWhole}
+          fmtMonthly={fmtMonthly}
+        />
+
+        <CppClaimAgeTable
+          ageComparison={ageComparison}
+          cppStartAge={cppStartAge}
+          activePerson={activePerson}
+          adults={adults}
+          displayName={displayName}
+          fmtMonthly={fmtMonthly}
+          fmtWhole={fmtWhole}
+          onSelectStartAge={setCppStartAge}
+        />
+
+        <CppScheduleSection
+          result={result}
+          showSchedule={showSchedule}
+          activePerson={activePerson}
+          adults={adults}
+          displayName={displayName}
+          fmtWhole={fmtWhole}
+          onToggleSchedule={() => setShowSchedule((v) => !v)}
+          onUpdateYearEarnings={(yr, val) =>
+            setEarningsByYear((prev) => ({ ...prev, [yr]: val }))
+          }
+        />
+      </div>
+
+      {/* Footer */}
+      <div className={MODAL_FOOTER}>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          Estimates exclude post-retirement benefits (PRB) &amp; disability
+          credits. Verify exact contributions via Service Canada.
+        </p>
+        <div className="flex items-center gap-2 ml-auto">
+          <button
+            type="button"
+            onClick={onClose}
+            className={MODAL_SECONDARY_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onApplyToPension(
+                activePerson.id,
+                Math.round(result.adjustedAnnual),
+                result.cppStartAge,
+              );
+              onClose();
+            }}
+            className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Apply {fmtWhole(result.adjustedAnnual)}/yr at Age{" "}
+              {result.cppStartAge}
+            </span>
+          </button>
+        </div>
+      </div>
+    </ModalDialog>
   );
 }

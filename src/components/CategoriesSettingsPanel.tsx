@@ -14,6 +14,18 @@ import {
 } from "../utils/categories";
 import { generateId } from "../utils/defaults";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_BLUE,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { TodoBadge } from "./TodoMarker";
 
 interface CategoriesSettingsPanelProps {
@@ -418,133 +430,120 @@ function AddCategoryModal({
 }) {
   if (!open) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="add-category-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="add-category-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <FolderInput className="w-4 h-4" />
-            </span>
-            <h2
-              id="add-category-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              Add Category
-            </h2>
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <FolderInput className="w-4 h-4" />
+          </span>
+          <h2 id="add-category-title" className={MODAL_TITLE}>
+            Add Category
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={onSubmit}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-2.5`}>
+          <div className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
+            {(["expense", "income", "excluded"] as const).map((flowType) => {
+              const isSelected = newType === flowType;
+              const activeText =
+                flowType === "income"
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-slate-100";
+              return (
+                <button
+                  key={flowType}
+                  type="button"
+                  onClick={() => onSelectType(flowType)}
+                  className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium capitalize transition-colors cursor-pointer ${
+                    isSelected
+                      ? `bg-white dark:bg-[#1B2329] ${activeText} shadow-xs`
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  }`}
+                >
+                  {flowType}
+                </button>
+              );
+            })}
           </div>
+
+          <div>
+            <label
+              htmlFor={parentSelectId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Parent Category (optional)
+            </label>
+            <select
+              id={parentSelectId}
+              value={newParentId}
+              onChange={(e) => onChangeParentId(e.target.value)}
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            >
+              <option value="">None (Top-level category)</option>
+              {parentCandidates.map((p) => (
+                <option key={p.id} value={p.id}>
+                  Inside: {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor={nameInputId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Name
+            </label>
+            <input
+              id={nameInputId}
+              type="text"
+              required
+              autoFocus
+              value={newName}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder={newParentId ? "Sub-category name" : "Category name"}
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+          </div>
+        </div>
+
+        <div className={`${MODAL_FOOTER} justify-end`}>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_SECONDARY_BTN}
           >
-            <X className="w-4 h-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={!newName.trim()}
+            className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+          >
+            Add Category
           </button>
         </div>
-
-        <form
-          onSubmit={onSubmit}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2.5">
-            <div className="grid grid-cols-3 gap-1 p-0.5 bg-slate-100 dark:bg-slate-900 rounded-xl">
-              {(["expense", "income", "excluded"] as const).map((flowType) => {
-                const isSelected = newType === flowType;
-                const activeText =
-                  flowType === "income"
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-slate-900 dark:text-slate-100";
-                return (
-                  <button
-                    key={flowType}
-                    type="button"
-                    onClick={() => onSelectType(flowType)}
-                    className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium capitalize transition-colors cursor-pointer ${
-                      isSelected
-                        ? `bg-white dark:bg-[#1B2329] ${activeText} shadow-xs`
-                        : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
-                    }`}
-                  >
-                    {flowType}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div>
-              <label
-                htmlFor={parentSelectId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Parent Category (optional)
-              </label>
-              <select
-                id={parentSelectId}
-                value={newParentId}
-                onChange={(e) => onChangeParentId(e.target.value)}
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              >
-                <option value="">None (Top-level category)</option>
-                {parentCandidates.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    Inside: {p.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor={nameInputId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Name
-              </label>
-              <input
-                id={nameInputId}
-                type="text"
-                required
-                autoFocus
-                value={newName}
-                onChange={(e) => onChangeName(e.target.value)}
-                placeholder={
-                  newParentId ? "Sub-category name" : "Category name"
-                }
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!newName.trim()}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-            >
-              Add Category
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -567,85 +566,75 @@ function MoveCategoryModal({
 }) {
   if (!movingCategory) return null;
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Move Category"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onCancel();
-      }}
+    <ModalDialog
+      open
+      onClose={onCancel}
+      maxWidthClass="max-w-md"
+      ariaLabel="Move Category"
     >
-      <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-              <FolderInput className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate">
-                Move Category
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Reassign &quot;{movingCategory.name}&quot; to a new parent or
-                top-level.
-              </p>
-            </div>
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <FolderInput className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h3 className={MODAL_TITLE}>Move Category</h3>
+            <p className={MODAL_SUBTITLE}>
+              Reassign &quot;{movingCategory.name}&quot; to a new parent or
+              top-level.
+            </p>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
-
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2">
-          <label
-            htmlFor={moveParentSelectId}
-            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-          >
-            Parent Category
-          </label>
-          <select
-            id={moveParentSelectId}
-            value={targetParentId}
-            onChange={(e) => onChangeTargetParentId(e.target.value)}
-            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-          >
-            <option value="">None (Top-level category)</option>
-            {moveParentCandidates.map((p) => (
-              <option key={p.id} value={p.id}>
-                Under: {p.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onSave}
-            className="min-h-[34px] px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-          >
-            <Check className="w-3.5 h-3.5" />
-            <span>Save Location</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
-    </div>
+
+      <div className={`${MODAL_BODY} space-y-2`}>
+        <label
+          htmlFor={moveParentSelectId}
+          className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+        >
+          Parent Category
+        </label>
+        <select
+          id={moveParentSelectId}
+          value={targetParentId}
+          onChange={(e) => onChangeTargetParentId(e.target.value)}
+          className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+        >
+          <option value="">None (Top-level category)</option>
+          {moveParentCandidates.map((p) => (
+            <option key={p.id} value={p.id}>
+              Under: {p.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className={`${MODAL_FOOTER} justify-end`}>
+        <button
+          type="button"
+          onClick={onCancel}
+          className={MODAL_SECONDARY_BTN}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5`}
+        >
+          <Check className="w-3.5 h-3.5" />
+          <span>Save Location</span>
+        </button>
+      </div>
+    </ModalDialog>
   );
 }
 

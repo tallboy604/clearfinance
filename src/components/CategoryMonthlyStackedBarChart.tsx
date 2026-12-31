@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
 import type { MatrixRow } from "../utils/cashflowMatrix";
-import { formatCompactAxis, niceCeiling } from "../utils/chartHelpers";
+import { niceCeiling } from "../utils/chartHelpers";
 import type { MonthSlot } from "../utils/dateRange";
-import {
-  FULL_MONTH_NAMES,
-  formatCurrency,
-  MONTH_NAMES,
-} from "../utils/defaults";
+import { formatCurrency, MONTH_NAMES } from "../utils/defaults";
+import { MonthlyBarPlot, resolveYearMonthSlots } from "./MonthlyBarPlot";
+import { SURFACE_CARD } from "./modalStyles";
 
 interface CategoryMonthlyStackedBarChartProps {
   year: number;
@@ -23,7 +21,6 @@ interface CategoryMonthlyStackedBarChartProps {
   legendLimit?: number;
 }
 
-// Cool color palette for Income (sky, teal, blue, cyan, indigo, emerald)
 const INCOME_PALETTE = [
   "#0284c7", // sky-600
   "#0d9488", // teal-600
@@ -38,7 +35,6 @@ const INCOME_PALETTE = [
   "#7c3aed", // violet-600
 ];
 
-// Warm color palette for Expenses (rose, orange, amber, red, pink, crimson, gold)
 const EXPENSE_PALETTE = [
   "#e11d48", // rose-600
   "#ea580c", // orange-600
@@ -53,8 +49,6 @@ const EXPENSE_PALETTE = [
   "#fb7185", // rose-400
   "#ca8a04", // yellow-600
 ];
-
-const Y_TICKS = [1, 0];
 
 interface SingleCategoryChartCardProps {
   periodLabel: string;
@@ -315,8 +309,7 @@ function SingleCategoryChartCard({
     inspectMonthTotal > 0 ? (inspectSubVal / inspectMonthTotal) * 100 : 0;
 
   return (
-    <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 flex flex-col">
-      {/* Header with Category Name and Total / Hovered Month Summary */}
+    <div className={`${SURFACE_CARD} p-3 sm:p-3.5 space-y-2.5 flex flex-col`}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <button
           type="button"
@@ -352,63 +345,36 @@ function SingleCategoryChartCard({
         </div>
       </div>
 
-      {/* Side-by-side Bar Chart + Legend */}
       {parent.yearTotal <= 0.004 ? (
         <div className="h-16 flex items-center justify-center text-xs text-slate-400">
           No activity in {periodLabel}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch flex-1">
-          {/* Vertical Stacked Bar Chart (Jan–Dec) */}
-          <div className="sm:col-span-7 flex gap-1.5 min-h-[108px] pt-0.5">
-            {/* Y-Axis Labels */}
-            <div className="w-8 sm:w-9 flex flex-col justify-between items-end pr-0.5 text-[9px] sm:text-[10px] tracking-tight sm:tracking-normal font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0 select-none pb-5">
-              {Y_TICKS.map((ratio) => (
-                <span key={ratio} className="leading-none whitespace-nowrap">
-                  {formatCompactAxis(maxScale * ratio, currency)}
-                </span>
-              ))}
-            </div>
-
-            {/* Plot Area */}
-            <div className="flex-1 min-w-0 relative min-h-[108px]">
-              {/* Horizontal Gridlines */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between">
-                {Y_TICKS.map((ratio) => (
-                  <div
-                    key={ratio}
-                    className={`w-full border-t ${
-                      ratio === 0
-                        ? "border-slate-300 dark:border-slate-700"
-                        : "border-dashed border-slate-200/80 dark:border-slate-800"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              {/* Month Groups */}
-              <div className="absolute inset-x-0 top-0 bottom-5 z-10 flex items-end gap-0.5 sm:gap-1">
-                {slots.map((slot, mIdx) => (
-                  <MonthBarColumn
-                    key={slot.ym}
-                    slot={slot}
-                    mIdx={mIdx}
-                    monthTotal={monthlyTotals[mIdx]}
-                    maxScale={maxScale}
-                    stackRows={stackRows}
-                    colors={colors}
-                    parent={parent}
-                    hoveredMonth={hoveredMonth}
-                    hoveredSubRowId={hoveredSubRowId}
-                    isSelectedMonth={Boolean(selectedMonths?.has(mIdx))}
-                    formattedTotal={fmt(monthlyTotals[mIdx])}
-                    onHoverMonth={setHoveredMonth}
-                    onSelectCategory={onSelectCategory}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
+          <MonthlyBarPlot
+            colSpanClassName="sm:col-span-7"
+            maxScale={maxScale}
+            currency={currency}
+          >
+            {slots.map((slot, mIdx) => (
+              <MonthBarColumn
+                key={slot.ym}
+                slot={slot}
+                mIdx={mIdx}
+                monthTotal={monthlyTotals[mIdx]}
+                maxScale={maxScale}
+                stackRows={stackRows}
+                colors={colors}
+                parent={parent}
+                hoveredMonth={hoveredMonth}
+                hoveredSubRowId={hoveredSubRowId}
+                isSelectedMonth={Boolean(selectedMonths?.has(mIdx))}
+                formattedTotal={fmt(monthlyTotals[mIdx])}
+                onHoverMonth={setHoveredMonth}
+                onSelectCategory={onSelectCategory}
+              />
+            ))}
+          </MonthlyBarPlot>
 
           <SubcategoryLegendPanel
             visibleLegendRows={visibleLegendRows}
@@ -445,17 +411,10 @@ export function CategoryMonthlyStackedBarChart({
   legendLimit,
 }: CategoryMonthlyStackedBarChartProps) {
   const effectivePeriodLabel = periodLabel ?? String(year);
-  const slots = useMemo<MonthSlot[]>(() => {
-    if (monthSlots && monthSlots.length > 0) return monthSlots;
-    return MONTH_NAMES.map((name, idx) => ({
-      ym: `${year}-${String(idx + 1).padStart(2, "0")}`,
-      year,
-      monthIdx: idx,
-      shortLabel: name,
-      compactLabel: name[0],
-      fullLabel: `${FULL_MONTH_NAMES[idx]} ${year}`,
-    }));
-  }, [monthSlots, year]);
+  const slots = useMemo(
+    () => resolveYearMonthSlots(year, monthSlots),
+    [monthSlots, year],
+  );
 
   const parentCharts = useMemo(() => {
     const buildCharts = (
@@ -499,7 +458,7 @@ export function CategoryMonthlyStackedBarChart({
 
   if (parentCharts.income.length === 0 && parentCharts.expense.length === 0) {
     return (
-      <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-400">
+      <div className={`${SURFACE_CARD} p-6 text-center text-xs text-slate-400`}>
         {emptyText ??
           `No category activity in ${effectivePeriodLabel} matching your current filters.`}
       </div>

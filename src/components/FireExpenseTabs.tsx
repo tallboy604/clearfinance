@@ -19,25 +19,22 @@ import type {
   FireTaxBracket,
 } from "../types/fire";
 import {
-  type buildAnnualExpenseTimeline,
   type buildUpcomingPeriodicSchedule,
   computePeriodicLifetimeStats,
-  type summarizeExpenseWorksheet,
+  type AnnualExpenseTimelinePoint as TimelinePoint,
+  type ExpenseWorksheetSummary as WorksheetSummary,
 } from "../utils/fireExpenseWorksheet";
 import {
-  type computeAnnualTax,
   getTaxBaseModeLabel,
   getTaxBaseModeShortLabel,
+  type AnnualTaxCalculation as TaxCalcResult,
 } from "../utils/fireTax";
 import { type FireExpenseSubTab, getAssetUrl } from "../utils/urlRouting";
 import { ExpenseTimelineChart } from "./ExpenseTimelineChart";
 import { PersonBadge, PersonIcon } from "./PersonBadge";
 import { WorksheetPieChart, type WorksheetPieSlice } from "./WorksheetPieChart";
 
-type TimelinePoint = ReturnType<typeof buildAnnualExpenseTimeline>[number];
-type WorksheetSummary = ReturnType<typeof summarizeExpenseWorksheet>;
 type UpcomingSlot = ReturnType<typeof buildUpcomingPeriodicSchedule>[number];
-type TaxCalcResult = ReturnType<typeof computeAnnualTax>;
 
 function OverviewDeltaCell({
   delta,

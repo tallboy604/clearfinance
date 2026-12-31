@@ -17,29 +17,21 @@ import type {
   FireWindfallIncomeItem,
 } from "../types/fire";
 import {
-  type buildAnnualIncomeTimeline,
   calculateAgeFromBirthYear,
-  type summarizeIncomeWorksheet,
+  formatYearForAge,
+  type IncomeDrilldownCategory,
+  type AnnualIncomeTimelinePoint as IncomeTimelinePoint,
+  type IncomeWorksheetSummary,
 } from "../utils/fireIncomeWorksheet";
 import type { FirePeopleAccountsSubTab } from "../utils/urlRouting";
 import { IncomeTimelineChart } from "./IncomeTimelineChart";
 import { PersonBadge, PersonIcon } from "./PersonBadge";
 
-export type IncomeTimelinePoint = ReturnType<
-  typeof buildAnnualIncomeTimeline
->[number];
-export type IncomeWorksheetSummary = ReturnType<
-  typeof summarizeIncomeWorksheet
->;
-
-export type IncomeDrilldownCategory =
-  | "total"
-  | "employment"
-  | "pensions"
-  | "cpp"
-  | "oas"
-  | "otherPension"
-  | "windfall";
+export type {
+  IncomeDrilldownCategory,
+  IncomeTimelinePoint,
+  IncomeWorksheetSummary,
+};
 
 function getPersonDisplayLabel(
   person: FirePerson | null | undefined,
@@ -49,10 +41,6 @@ function getPersonDisplayLabel(
   return (
     person.name || (person.role === "primary" ? "Primary Planner" : "Spouse")
   );
-}
-
-function formatYearForAge(birthYear: number, age: number): number {
-  return Math.round(birthYear) + Math.round(age);
 }
 
 function formatEmploymentRangeLabel(

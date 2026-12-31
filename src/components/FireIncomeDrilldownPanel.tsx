@@ -8,22 +8,15 @@ import type {
   FireWindfallIncomeItem,
 } from "../types/fire";
 import {
-  type buildAnnualIncomeTimeline,
   ensureAdultPensions,
+  type IncomeDrilldownCategory,
+  type AnnualIncomeTimelinePoint as IncomeTimelinePoint,
 } from "../utils/fireIncomeWorksheet";
 import type { FireIncomeSubTab } from "../utils/urlRouting";
 import { FireSidePanel } from "./FireSidePanel";
 
-export type IncomeDrilldownCategory =
-  | "total"
-  | "employment"
-  | "pensions"
-  | "cpp"
-  | "oas"
-  | "otherPension"
-  | "windfall";
+export type { IncomeDrilldownCategory };
 
-type IncomeTimelinePoint = ReturnType<typeof buildAnnualIncomeTimeline>[number];
 type IncomeTimelineItem = IncomeTimelinePoint["items"][number];
 type DrilldownSectionId =
   "employment" | "cpp" | "oas" | "otherPension" | "windfall";

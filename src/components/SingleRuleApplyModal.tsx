@@ -1,6 +1,5 @@
 import { AlertTriangle, ArrowRight, Check, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import type {
   CategorizationRule,
   Category,
@@ -8,7 +7,16 @@ import type {
 } from "../types/finance";
 import { getRuleKeywords } from "../utils/categorizer";
 import { buildCategoryDisplayNameMap, formatCurrency } from "../utils/defaults";
-import { MODAL_BACKDROP, MODAL_HEADER, MODAL_PANEL_BASE } from "./modalStyles";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 
 interface SingleRuleApplyModalProps {
   open: boolean;
@@ -219,15 +227,10 @@ function SingleRuleModalHeader({
           )}
         </span>
         <div className="min-w-0">
-          <h2
-            id="single-rule-apply-title"
-            className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-          >
+          <h2 id="single-rule-apply-title" className={MODAL_TITLE}>
             {titleText}
           </h2>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            {subtitleText}
-          </p>
+          <p className={MODAL_SUBTITLE}>{subtitleText}</p>
         </div>
       </div>
 
@@ -235,7 +238,7 @@ function SingleRuleModalHeader({
         type="button"
         onClick={onClose}
         aria-label="Close dialog"
-        className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+        className={MODAL_CLOSE_BTN}
       >
         <X className="w-4 h-4" />
       </button>
@@ -344,8 +347,6 @@ export function SingleRuleApplyModal({
     setFeedbackBanner(null);
   }, [open]);
 
-  useEscapeKey(open, onClose);
-
   if (!open || !transaction || rulesList.length === 0) return null;
 
   const isUncategorized = transaction.categoryId === null;
@@ -362,154 +363,142 @@ export function SingleRuleApplyModal({
     categoryNames.get(primaryRule.categoryId) ?? "Unknown Category";
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="single-rule-apply-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-xl"
+      ariaLabelledBy="single-rule-apply-title"
     >
-      <div className={`${MODAL_PANEL_BASE} max-w-xl`}>
-        <SingleRuleModalHeader
-          isUncategorized={isUncategorized}
-          isConflict={isConflict}
-          onClose={onClose}
-        />
+      <SingleRuleModalHeader
+        isUncategorized={isUncategorized}
+        isConflict={isConflict}
+        onClose={onClose}
+      />
 
-        {feedbackBanner && (
-          <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300 shrink-0">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              {feedbackBanner}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFeedbackBanner(null)}
-              className="text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {/* Scrollable Body */}
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 text-xs thin-scrollbar">
-          {/* Transaction summary */}
-          <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
-            <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-              Transaction
-            </span>
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 break-words">
-                  {transaction.description}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
-                  <span className="font-mono tabular-nums">
-                    {transaction.date}
-                  </span>
-                  <span>·</span>
-                  <span className="text-blue-700 dark:text-blue-300 font-medium">
-                    {transaction.account}
-                  </span>
-                  <span>·</span>
-                  <span>Current: </span>
-                  <span
-                    className={`font-medium ${
-                      isUncategorized
-                        ? "text-amber-600 dark:text-amber-400 italic"
-                        : "text-slate-700 dark:text-slate-200"
-                    }`}
-                  >
-                    {currentCategoryLabel}
-                  </span>
-                </p>
-              </div>
-              <span
-                className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap shrink-0 ${
-                  transaction.amount > 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-slate-900 dark:text-slate-100"
-                }`}
-              >
-                {formatCurrency(transaction.amount, currency, {
-                  showPlus: true,
-                })}
-              </span>
-            </div>
-          </div>
-
-          <SingleRuleStatusBanner
-            isConflict={isConflict}
-            isUncategorized={isUncategorized}
-            isExact={isExact}
-            primaryPriority={primaryRule.priority}
-            currentCategoryLabel={currentCategoryLabel}
-            primaryTargetCategoryLabel={primaryTargetCategoryLabel}
-          />
-
-          {/* Applicable Rules List */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Applicable Rule{rulesList.length === 1 ? "" : "s"} (
-                {rulesList.length})
-              </span>
-              {rulesList.length > 1 && (
-                <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                  Evaluated in priority order
-                </span>
-              )}
-            </div>
-
-            {rulesList.map((r, idx) => (
-              <ApplicableRuleCard
-                key={r.id}
-                ruleItem={r}
-                idx={idx}
-                totalRules={rulesList.length}
-                transaction={transaction}
-                categoryNames={categoryNames}
-                currentCategoryLabel={currentCategoryLabel}
-                canUpdateRule={Boolean(onUpdateRule)}
-                onUpdateRule={(nextRule) => {
-                  onUpdateRule?.(nextRule);
-                  setFeedbackBanner(
-                    `Updated Rule #${r.priority} to assign "${currentCategoryLabel}".`,
-                  );
-                }}
-                onConfirm={onConfirm}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] flex flex-wrap items-center justify-end gap-2 shrink-0">
+      {feedbackBanner && (
+        <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300 shrink-0">
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            {feedbackBanner}
+          </span>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            onClick={() => setFeedbackBanner(null)}
+            className="text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] cursor-pointer"
           >
-            {isExact ? "Close" : "Cancel"}
+            Dismiss
           </button>
-          {!isExact && (
-            <button
-              type="button"
-              onClick={() => onConfirm(transaction, primaryRule)}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+        </div>
+      )}
+
+      {/* Scrollable Body */}
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3.5 text-xs thin-scrollbar">
+        {/* Transaction summary */}
+        <div className="bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1.5">
+          <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+            Transaction
+          </span>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-slate-900 dark:text-slate-100 break-words">
+                {transaction.description}
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-1.5">
+                <span className="font-mono tabular-nums">
+                  {transaction.date}
+                </span>
+                <span>·</span>
+                <span className="text-blue-700 dark:text-blue-300 font-medium">
+                  {transaction.account}
+                </span>
+                <span>·</span>
+                <span>Current: </span>
+                <span
+                  className={`font-medium ${
+                    isUncategorized
+                      ? "text-amber-600 dark:text-amber-400 italic"
+                      : "text-slate-700 dark:text-slate-200"
+                  }`}
+                >
+                  {currentCategoryLabel}
+                </span>
+              </p>
+            </div>
+            <span
+              className={`font-mono tabular-nums text-sm font-semibold whitespace-nowrap shrink-0 ${
+                transaction.amount > 0
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-slate-100"
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Apply Winning Rule ({primaryTargetCategoryLabel})</span>
-            </button>
-          )}
+              {formatCurrency(transaction.amount, currency, {
+                showPlus: true,
+              })}
+            </span>
+          </div>
+        </div>
+
+        <SingleRuleStatusBanner
+          isConflict={isConflict}
+          isUncategorized={isUncategorized}
+          isExact={isExact}
+          primaryPriority={primaryRule.priority}
+          currentCategoryLabel={currentCategoryLabel}
+          primaryTargetCategoryLabel={primaryTargetCategoryLabel}
+        />
+
+        {/* Applicable Rules List */}
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Applicable Rule{rulesList.length === 1 ? "" : "s"} (
+              {rulesList.length})
+            </span>
+            {rulesList.length > 1 && (
+              <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                Evaluated in priority order
+              </span>
+            )}
+          </div>
+
+          {rulesList.map((r, idx) => (
+            <ApplicableRuleCard
+              key={r.id}
+              ruleItem={r}
+              idx={idx}
+              totalRules={rulesList.length}
+              transaction={transaction}
+              categoryNames={categoryNames}
+              currentCategoryLabel={currentCategoryLabel}
+              canUpdateRule={Boolean(onUpdateRule)}
+              onUpdateRule={(nextRule) => {
+                onUpdateRule?.(nextRule);
+                setFeedbackBanner(
+                  `Updated Rule #${r.priority} to assign "${currentCategoryLabel}".`,
+                );
+              }}
+              onConfirm={onConfirm}
+            />
+          ))}
         </div>
       </div>
-    </div>
+
+      {/* Footer */}
+      <div className={`${MODAL_FOOTER} justify-end`}>
+        <button type="button" onClick={onClose} className={MODAL_SECONDARY_BTN}>
+          {isExact ? "Close" : "Cancel"}
+        </button>
+        {!isExact && (
+          <button
+            type="button"
+            onClick={() => onConfirm(transaction, primaryRule)}
+            className={`${MODAL_PRIMARY_BTN} inline-flex items-center justify-center gap-1.5`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Apply Winning Rule ({primaryTargetCategoryLabel})</span>
+          </button>
+        )}
+      </div>
+    </ModalDialog>
   );
 }

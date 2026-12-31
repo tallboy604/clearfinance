@@ -1,12 +1,4 @@
-import {
-  ArrowRight,
-  ClipboardCheck,
-  Database,
-  FolderOpen,
-  HardDrive,
-  Moon,
-  Sun,
-} from "lucide-react";
+import { ArrowRight, Database, FolderOpen, HardDrive } from "lucide-react";
 import { useState } from "react";
 import { getAssetUrl } from "../utils/urlRouting";
 import {
@@ -20,6 +12,12 @@ import {
   type SuiteApp,
   SuiteAppSwitcher,
 } from "./SuiteAppSwitcher";
+import {
+  StorageLoadingScreen,
+  WelcomeHeader,
+  WelcomeHeroSection,
+  WelcomeStorageCard,
+} from "./WelcomeViewShell";
 
 interface WelcomeViewProps {
   isHydratingStorage: boolean;
@@ -89,14 +87,7 @@ const HOW_TO_USE_STEPS = [
 ];
 
 export function StorageLoadingSpinner() {
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-[#F6F8F9] dark:bg-[#0D1114] px-6">
-      <div className="w-10 h-10 rounded-full border-2 border-blue-600/20 border-t-blue-700 dark:border-blue-400/20 dark:border-t-blue-400 animate-spin" />
-      <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-400">
-        Loading your local ledger…
-      </p>
-    </div>
-  );
+  return <StorageLoadingScreen message="Loading your local ledger…" />;
 }
 
 export function WelcomeView({
@@ -131,10 +122,9 @@ export function WelcomeView({
 
   return (
     <div className="min-h-screen bg-[#F6F8F9] dark:bg-[#0D1114] text-slate-900 dark:text-slate-100">
-      {/* Top Bar (3-zone contract) */}
-      <header className="sticky top-0 z-30 bg-[#F6F8F9]/90 dark:bg-[#0D1114]/90 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-8">
-          {onSwitchApp ? (
+      <WelcomeHeader
+        leftSlot={
+          onSwitchApp ? (
             <SuiteAppSwitcher
               activeApp="cashflow"
               onSwitchApp={onSwitchApp}
@@ -152,9 +142,10 @@ export function WelcomeView({
                 ClearCashflow
               </span>
             </div>
-          )}
-
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-400">
+          )
+        }
+        navContent={
+          <>
             <a
               href="#benefits"
               className="hover:text-slate-900 dark:hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
@@ -179,135 +170,34 @@ export function WelcomeView({
             >
               Storage
             </a>
-          </nav>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSetDarkMode(!isDark)}
-              aria-label={
-                isDark ? "Switch to light mode" : "Switch to dark mode"
-              }
-              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-              className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
-            >
-              {isDark ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={onGetStarted}
-              className="min-h-[36px] px-4 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Get started
-            </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+        isDark={isDark}
+        onSetDarkMode={onSetDarkMode}
+        onGetStarted={onGetStarted}
+      />
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8">
-        {/* Hero Split */}
-        <section className="py-10 sm:py-14 lg:py-16 grid lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          <div className="lg:col-span-5 space-y-5 lg:pt-2">
-            <p className="text-xs font-semibold uppercase tracking-wider text-blue-600 dark:text-blue-400">
-              {SUITE_APP_SUBTITLES.cashflow}
-            </p>
-            <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[44px] leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-              See where your money goes across every account and year.
-            </h1>
-            <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-              Import statements, auto-categorize spending, and explore cashflow
-              reports—all stored privately on your device.
-            </p>
-
-            <div className="pt-1 space-y-2.5 max-w-sm">
-              <button
-                type="button"
-                onClick={onGetStarted}
-                className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                <span>Get started</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-
-              {onStartWithChecklist && (
-                <button
-                  type="button"
-                  onClick={onStartWithChecklist}
-                  className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-blue-200 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <ClipboardCheck className="w-4 h-4 shrink-0" />
-                  <span>Start with setup checklist</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={onLoadFromFile}
-                disabled={isLoadingFile}
-                className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
-              >
-                <FolderOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>
-                  {isLoadingFile ? "Loading file…" : "Load existing data file"}
-                </span>
-              </button>
-
-              {notice && (
-                <div
-                  role="alert"
-                  className="text-xs text-red-700 dark:text-red-400 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 rounded-xl p-3.5"
-                >
-                  <p className="font-semibold">{notice}</p>
-                </div>
-              )}
-
-              <p className="text-xs text-slate-500 dark:text-slate-400 pt-0.5 leading-relaxed">
-                No app to install or account required. Everything stays on your
-                own device!
-              </p>
-            </div>
-          </div>
-
-          {/* Interactive Hero Preview Frame */}
-          <div className="lg:col-span-7 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div
-                role="tablist"
-                aria-label="Sample report previews"
-                className="inline-flex items-center gap-0.5 p-1 bg-slate-200/70 dark:bg-slate-800/80 rounded-xl"
-              >
-                {PREVIEW_TABS.map((tab) => {
-                  const isActive = activePreview === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActivePreview(tab.id)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                        isActive
-                          ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
-                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                Sample preview · illustrative 2025 figures
-              </span>
-            </div>
-
-            {renderHeroPreview()}
-          </div>
-        </section>
+        <WelcomeHeroSection
+          subtitle={SUITE_APP_SUBTITLES.cashflow}
+          subtitleAccentClass="text-blue-600 dark:text-blue-400"
+          title="See where your money goes across every account and year."
+          description="Import statements, auto-categorize spending, and explore cashflow reports—all stored privately on your device."
+          primaryActionLabel="Get started"
+          onGetStarted={onGetStarted}
+          onStartWithChecklist={onStartWithChecklist}
+          onLoadFromFile={onLoadFromFile}
+          isLoadingFile={isLoadingFile}
+          loadButtonLabel="Load existing data file"
+          notice={notice}
+          footnote="No app to install or account required. Everything stays on your own device!"
+          previewTabs={PREVIEW_TABS}
+          activePreviewTab={activePreview}
+          onSelectPreviewTab={setActivePreview}
+          previewAriaLabel="Sample report previews"
+          previewCaption="Sample preview · illustrative 2025 figures"
+          previewContent={renderHeroPreview()}
+        />
 
         {/* Key Benefits */}
         <section
@@ -422,7 +312,6 @@ export function WelcomeView({
             </p>
           </div>
 
-          {/* Row 1: Categories by Month + Drill-Down */}
           <div className="grid lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-4 space-y-3">
               <p className="text-xs font-mono tabular-nums text-blue-600 dark:text-blue-400">
@@ -444,7 +333,6 @@ export function WelcomeView({
             </div>
           </div>
 
-          {/* Row 2: Cashflow by Account + Credit/Debit Bars */}
           <div className="grid lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-8 order-2 lg:order-1">
               <AccountCashflowPreview />
@@ -466,7 +354,6 @@ export function WelcomeView({
             </div>
           </div>
 
-          {/* Row 3: YoY Comparison & PDF Export */}
           <div className="grid lg:grid-cols-12 gap-8 items-center">
             <div className="lg:col-span-4 space-y-3">
               <p className="text-xs font-mono tabular-nums text-blue-600 dark:text-blue-400">
@@ -494,37 +381,28 @@ export function WelcomeView({
           className="py-12 sm:py-16 border-t border-slate-200/80 dark:border-slate-800/80 space-y-8"
         >
           <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-              <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
-                <Database className="w-4 h-4" />
-              </div>
-              <h3 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-                Automatic Browser Storage
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every edit, import, and categorization rule saves automatically
-                inside your browser&apos;s local storage so refreshing or
-                restarting picks up right where you left off—and you can clear
-                browser storage completely whenever you want.
-              </p>
-            </div>
+            <WelcomeStorageCard
+              icon={<Database className="w-4 h-4" />}
+              iconClassName="bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400"
+              title="Automatic Browser Storage"
+            >
+              Every edit, import, and categorization rule saves automatically
+              inside your browser&apos;s local storage so refreshing or
+              restarting picks up right where you left off—and you can clear
+              browser storage completely whenever you want.
+            </WelcomeStorageCard>
 
-            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center">
-                <HardDrive className="w-4 h-4" />
-              </div>
-              <h3 className="font-display font-semibold text-base text-slate-900 dark:text-slate-100">
-                Portable Ledger Backup (.ccf.json)
-              </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Open and back up your readable Ledger Backup using your
-                computer&apos;s standard file selector dialog—no login, no
-                server database, and your categories, automation rules, export
-                settings, closed accounts, and account types all travel together
-                in one <span className="font-mono text-xs">.ccf.json</span>{" "}
-                file.
-              </p>
-            </div>
+            <WelcomeStorageCard
+              icon={<HardDrive className="w-4 h-4" />}
+              iconClassName="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+              title="Portable Ledger Backup (.ccf.json)"
+            >
+              Open and back up your readable Ledger Backup using your
+              computer&apos;s standard file selector dialog—no login, no server
+              database, and your categories, automation rules, export settings,
+              closed accounts, and account types all travel together in one{" "}
+              <span className="font-mono text-xs">.ccf.json</span> file.
+            </WelcomeStorageCard>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2">

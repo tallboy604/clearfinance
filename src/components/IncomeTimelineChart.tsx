@@ -1,15 +1,26 @@
 import { BarChart3 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { FireIncomeWorksheet } from "../types/fire";
-import { formatCompactAxis, niceCeiling } from "../utils/chartHelpers";
+import {
+  formatCompactAxis,
+  getTimelineLabelStep,
+  type HorizonChoice,
+  niceCeiling,
+} from "../utils/chartHelpers";
 import { formatCurrency } from "../utils/defaults";
 import {
   type AnnualIncomeTimelinePoint as AnnualIncomePoint,
   buildAnnualIncomeTimeline,
 } from "../utils/fireIncomeWorksheet";
-
-const PRESET_HORIZONS = [10, 15, 20, 30] as const;
-type HorizonChoice = "full" | (typeof PRESET_HORIZONS)[number];
+import {
+  TIMELINE_CHART_GEOMETRY,
+  TimelineBarSlot,
+  TimelineChartHeader,
+  TimelineChartSection,
+  TimelineChartSvgFrame,
+  TimelineLegendFooter,
+  useHorizonOptions,
+} from "./TimelineChartCard";
 
 const COLOR_EMPLOYMENT = "#2563EB"; // blue-600
 const COLOR_CPP = "#10B981"; // emerald-500
@@ -54,14 +65,6 @@ function computeIncomeStats(
     hasOtherPension: points.some((pt) => pt.otherPensionTotal > 0),
     hasWindfalls: points.some((pt) => pt.windfallTotal > 0),
   };
-}
-
-function getIncomeLabelStep(count: number): number {
-  if (count > 45) return 5;
-  if (count > 25) return 4;
-  if (count > 16) return 3;
-  if (count > 10) return 2;
-  return 1;
 }
 
 interface IncomeSummaryStripProps {
@@ -143,25 +146,6 @@ function IncomeSummaryStrip({
   );
 }
 
-interface IncomeBarGroupProps {
-  pt: AnnualIncomePoint;
-  idx: number;
-  totalCount: number;
-  maxVal: number;
-  slotW: number;
-  barW: number;
-  barRadius: number;
-  labelStep: number;
-  pad: { top: number; right: number; bottom: number; left: number };
-  plotH: number;
-  baseY: number;
-  isActive: boolean;
-  isDimmed: boolean;
-  formattedTotal: string;
-  onHover: (year: number) => void;
-  onActivate: (year: number) => void;
-}
-
 function IncomeBarGroup({
   pt,
   idx,
@@ -171,15 +155,27 @@ function IncomeBarGroup({
   barW,
   barRadius,
   labelStep,
-  pad,
-  plotH,
-  baseY,
   isActive,
   isDimmed,
   formattedTotal,
   onHover,
   onActivate,
-}: IncomeBarGroupProps) {
+}: {
+  pt: AnnualIncomePoint;
+  idx: number;
+  totalCount: number;
+  maxVal: number;
+  slotW: number;
+  barW: number;
+  barRadius: number;
+  labelStep: number;
+  isActive: boolean;
+  isDimmed: boolean;
+  formattedTotal: string;
+  onHover: (year: number) => void;
+  onActivate: (year: number) => void;
+}) {
+  const { pad, plotH, baseY } = TIMELINE_CHART_GEOMETRY;
   const cx = pad.left + slotW * idx + slotW / 2;
   const x = cx - barW / 2;
   const scale = maxVal > 0 ? plotH / maxVal : 0;
@@ -203,50 +199,19 @@ function IncomeBarGroup({
     };
   });
 
-  const isLast = idx === totalCount - 1;
-  const distFromLastTick = idx % labelStep;
-  const showLabel =
-    distFromLastTick === 0 ||
-    (isLast && distFromLastTick >= Math.ceil(labelStep / 2));
-
   return (
-    <g
-      role="menuitem"
-      tabIndex={0}
-      aria-label={`${pt.year} projected income: ${formattedTotal}`}
-      className="cursor-pointer focus:outline-none"
-      onMouseEnter={() => onHover(pt.year)}
-      onClick={() => onActivate(pt.year)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onActivate(pt.year);
-        }
-      }}
-      style={{
-        opacity: isDimmed ? 0.55 : 1,
-        transition: "opacity 120ms ease",
-      }}
+    <TimelineBarSlot
+      year={pt.year}
+      idx={idx}
+      totalCount={totalCount}
+      slotW={slotW}
+      labelStep={labelStep}
+      isActive={isActive}
+      isDimmed={isDimmed}
+      ariaLabel={`${pt.year} projected income: ${formattedTotal}`}
+      onHover={onHover}
+      onActivate={onActivate}
     >
-      {isActive && (
-        <rect
-          x={pad.left + slotW * idx + 1}
-          y={pad.top}
-          width={Math.max(0, slotW - 2)}
-          height={plotH}
-          rx={4}
-          className="fill-slate-100/80 dark:fill-slate-800/45"
-        />
-      )}
-
-      <rect
-        x={pad.left + slotW * idx}
-        y={pad.top}
-        width={slotW}
-        height={plotH + pad.bottom}
-        fill="transparent"
-      />
-
       {placedSegments.map((seg) => (
         <rect
           key={seg.key}
@@ -258,30 +223,8 @@ function IncomeBarGroup({
           fill={seg.fill}
         />
       ))}
-
-      {showLabel && (
-        <text
-          x={cx}
-          y={baseY + 15}
-          textAnchor="middle"
-          className={`text-[9px] font-mono ${
-            isActive
-              ? "fill-slate-900 dark:fill-slate-50 font-bold"
-              : "fill-slate-500 dark:fill-slate-400"
-          }`}
-        >
-          {pt.year}
-        </text>
-      )}
-    </g>
+    </TimelineBarSlot>
   );
-}
-
-interface IncomeActiveReadoutProps {
-  activePoint: AnnualIncomePoint;
-  peakYear: number;
-  peakTotalIncome: number;
-  fmt: (val: number) => string;
 }
 
 function IncomeActiveReadout({
@@ -289,7 +232,12 @@ function IncomeActiveReadout({
   peakYear,
   peakTotalIncome,
   fmt,
-}: IncomeActiveReadoutProps) {
+}: {
+  activePoint: AnnualIncomePoint;
+  peakYear: number;
+  peakTotalIncome: number;
+  fmt: (val: number) => string;
+}) {
   const breakdownParts = [
     activePoint.employmentTotal > 0
       ? `Employment ${fmt(activePoint.employmentTotal)}`
@@ -354,50 +302,6 @@ function IncomeActiveReadout({
   );
 }
 
-interface IncomeTimelineLegendProps {
-  stats: IncomeTimelineStats;
-  currentAge: number;
-  horizonYears: number;
-}
-
-function IncomeTimelineLegend({
-  stats,
-  currentAge,
-  horizonYears,
-}: IncomeTimelineLegendProps) {
-  const legendEntries = [
-    { show: stats.hasEmployment, color: COLOR_EMPLOYMENT, label: "Employment" },
-    { show: stats.hasCpp, color: COLOR_CPP, label: "CPP" },
-    { show: stats.hasOas, color: COLOR_OAS, label: "OAS" },
-    {
-      show: stats.hasOtherPension,
-      color: COLOR_OTHER_PENSION,
-      label: "Other pensions",
-    },
-    { show: stats.hasWindfalls, color: COLOR_WINDFALL, label: "Windfalls" },
-  ].filter((entry) => entry.show);
-
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        {legendEntries.map((entry) => (
-          <span key={entry.label} className="inline-flex items-center gap-1.5">
-            <span
-              className="w-2.5 h-2.5 rounded-xs shrink-0"
-              style={{ backgroundColor: entry.color }}
-            />
-            {entry.label}
-          </span>
-        ))}
-      </div>
-
-      <span className="font-mono tabular-nums text-[10px]">
-        Age {currentAge} to {currentAge + horizonYears - 1}
-      </span>
-    </div>
-  );
-}
-
 interface IncomeTimelineChartProps {
   worksheet: FireIncomeWorksheet;
   currentAge: number;
@@ -421,11 +325,8 @@ export function IncomeTimelineChart({
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
   const [pinnedYear, setPinnedYear] = useState<number | null>(null);
 
-  const resolvedFullHorizon = Math.max(1, Math.round(fullHorizonYears));
-  const horizonOptions = useMemo<HorizonChoice[]>(
-    () => [...PRESET_HORIZONS.filter((yr) => yr < resolvedFullHorizon), "full"],
-    [resolvedFullHorizon],
-  );
+  const { resolvedFullHorizon, horizonOptions } =
+    useHorizonOptions(fullHorizonYears);
   const horizonYears =
     horizonChoice === "full"
       ? resolvedFullHorizon
@@ -455,21 +356,11 @@ export function IncomeTimelineChart({
 
   const hasData = maxVal > 0 && points.some((pt) => pt.totalIncome > 0);
 
-  const width = 920;
-  const height = 276;
-  const pad = { top: 20, right: 16, bottom: 38, left: 60 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
-
-  const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const yOf = (val: number) =>
-    pad.top + plotH - (maxVal > 0 ? (val / maxVal) * plotH : 0);
-  const baseY = pad.top + plotH;
-
+  const { plotW } = TIMELINE_CHART_GEOMETRY;
   const slotW = points.length > 0 ? plotW / points.length : plotW;
   const barW = Math.min(18, Math.max(3, slotW * 0.54));
   const barRadius = barW < 6 ? 1 : 2;
-  const labelStep = getIncomeLabelStep(points.length);
+  const labelStep = getTimelineLabelStep(points.length);
 
   const activeYear = hoveredYear ?? pinnedYear ?? stats?.peak.year ?? null;
   const activePoint =
@@ -485,50 +376,41 @@ export function IncomeTimelineChart({
     }
   };
 
-  return (
-    <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-        <div className="flex items-start gap-2.5 min-w-0">
-          <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-          <div className="min-w-0">
-            <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
-              Annual Income Over Time
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Employment, CPP, OAS, other pensions, and windfalls over your
-              planning horizon ({currency}, excluding inflation).
-            </p>
-          </div>
-        </div>
+  const legendItems = stats
+    ? [
+        {
+          show: stats.hasEmployment,
+          color: COLOR_EMPLOYMENT,
+          label: "Employment",
+        },
+        { show: stats.hasCpp, color: COLOR_CPP, label: "CPP" },
+        { show: stats.hasOas, color: COLOR_OAS, label: "OAS" },
+        {
+          show: stats.hasOtherPension,
+          color: COLOR_OTHER_PENSION,
+          label: "Other pensions",
+        },
+        { show: stats.hasWindfalls, color: COLOR_WINDFALL, label: "Windfalls" },
+      ].filter((entry) => entry.show)
+    : [];
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <fieldset
-            aria-label="Income chart time horizon"
-            className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 m-0"
-          >
-            {horizonOptions.map((opt) => (
-              <button
-                key={opt}
-                type="button"
-                aria-pressed={horizonChoice === opt}
-                onClick={() => {
-                  setHorizonChoice(opt);
-                  setPinnedYear(null);
-                }}
-                className={`px-2 py-1 rounded-md text-[11px] font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
-                  horizonChoice === opt
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                }`}
-              >
-                {opt === "full"
-                  ? `Full (${resolvedFullHorizon} yr)`
-                  : `${opt} yr`}
-              </button>
-            ))}
-          </fieldset>
-        </div>
-      </div>
+  return (
+    <TimelineChartSection>
+      <TimelineChartHeader
+        icon={
+          <BarChart3 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+        }
+        title="Annual Income Over Time"
+        subtitle={`Employment, CPP, OAS, other pensions, and windfalls over your planning horizon (${currency}, excluding inflation).`}
+        horizonAriaLabel="Income chart time horizon"
+        horizonOptions={horizonOptions}
+        horizonChoice={horizonChoice}
+        resolvedFullHorizon={resolvedFullHorizon}
+        onSelectHorizon={(opt) => {
+          setHorizonChoice(opt);
+          setPinnedYear(null);
+        }}
+      />
 
       {!hasData || !stats ? (
         <div className="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
@@ -545,68 +427,32 @@ export function IncomeTimelineChart({
             onSelectYear={onSelectYear}
           />
 
-          <div className="overflow-x-auto">
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className={`w-full h-auto select-none ${points.length > 30 ? "min-w-[600px]" : "min-w-[540px]"}`}
-              role="img"
-              aria-label={`Projected annual income over ${horizonYears} years`}
-              onMouseLeave={() => setHoveredYear(null)}
-            >
-              {yTicks.map((t) => {
-                const val = maxVal * t;
-                const y = yOf(val);
-                return (
-                  <g key={t}>
-                    <line
-                      x1={pad.left}
-                      x2={width - pad.right}
-                      y1={y}
-                      y2={y}
-                      stroke="currentColor"
-                      strokeWidth={t === 0 ? 0.75 : 0.6}
-                      strokeDasharray={t === 0 ? undefined : "3 3"}
-                      className={
-                        t === 0
-                          ? "text-slate-300 dark:text-slate-700"
-                          : "text-slate-200 dark:text-slate-800"
-                      }
-                    />
-                    <text
-                      x={pad.left - 8}
-                      y={y + 3}
-                      textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono"
-                    >
-                      {formatCompactAxis(val, currency)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {points.map((pt, idx) => (
-                <IncomeBarGroup
-                  key={pt.year}
-                  pt={pt}
-                  idx={idx}
-                  totalCount={points.length}
-                  maxVal={maxVal}
-                  slotW={slotW}
-                  barW={barW}
-                  barRadius={barRadius}
-                  labelStep={labelStep}
-                  pad={pad}
-                  plotH={plotH}
-                  baseY={baseY}
-                  isActive={activePoint?.year === pt.year}
-                  isDimmed={hoveredYear !== null && hoveredYear !== pt.year}
-                  formattedTotal={fmt(pt.totalIncome)}
-                  onHover={setHoveredYear}
-                  onActivate={handleActivateYear}
-                />
-              ))}
-            </svg>
-          </div>
+          <TimelineChartSvgFrame
+            pointsCount={points.length}
+            maxVal={maxVal}
+            currency={currency}
+            ariaLabel={`Projected annual income over ${horizonYears} years`}
+            onMouseLeave={() => setHoveredYear(null)}
+          >
+            {points.map((pt, idx) => (
+              <IncomeBarGroup
+                key={pt.year}
+                pt={pt}
+                idx={idx}
+                totalCount={points.length}
+                maxVal={maxVal}
+                slotW={slotW}
+                barW={barW}
+                barRadius={barRadius}
+                labelStep={labelStep}
+                isActive={activePoint?.year === pt.year}
+                isDimmed={hoveredYear !== null && hoveredYear !== pt.year}
+                formattedTotal={fmt(pt.totalIncome)}
+                onHover={setHoveredYear}
+                onActivate={handleActivateYear}
+              />
+            ))}
+          </TimelineChartSvgFrame>
 
           {activePoint && (
             <IncomeActiveReadout
@@ -617,13 +463,12 @@ export function IncomeTimelineChart({
             />
           )}
 
-          <IncomeTimelineLegend
-            stats={stats}
-            currentAge={currentAge}
-            horizonYears={horizonYears}
+          <TimelineLegendFooter
+            items={legendItems}
+            rightText={`Age ${currentAge} to ${currentAge + horizonYears - 1}`}
           />
         </div>
       )}
-    </section>
+    </TimelineChartSection>
   );
 }

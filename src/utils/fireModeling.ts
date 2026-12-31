@@ -382,6 +382,8 @@ export function resolveEffectiveWeights(
   };
 }
 
+export type EffectiveAssetWeights = ReturnType<typeof resolveEffectiveWeights>;
+
 export interface AnnualCashflowSlot {
   yearIndex: number;
   year: number;

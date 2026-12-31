@@ -6,14 +6,14 @@ import type {
   FirePerson,
 } from "../types/fire";
 import {
-  type buildAnnualExpenseTimeline,
   computePeriodicLifetimeStats,
   resolvePeriodicIsRecurring,
+  type AnnualExpenseTimelinePoint as TimelinePoint,
 } from "../utils/fireExpenseWorksheet";
 import {
-  type computeAnnualTax,
   getTaxBaseModeLabel,
   getTaxBaseModeShortLabel,
+  type AnnualTaxCalculation as TaxCalcResult,
 } from "../utils/fireTax";
 import type { FireExpenseSubTab } from "../utils/urlRouting";
 import { FireSidePanel } from "./FireSidePanel";
@@ -24,9 +24,6 @@ export interface ExpenseOverviewDrilldownState {
   category: "total" | "regular" | "infrequent" | "tax";
   focusSliceId?: string;
 }
-
-type TimelinePoint = ReturnType<typeof buildAnnualExpenseTimeline>[number];
-type TaxCalcResult = ReturnType<typeof computeAnnualTax>;
 
 interface FireExpenseDrilldownPanelProps {
   drilldown: ExpenseOverviewDrilldownState;

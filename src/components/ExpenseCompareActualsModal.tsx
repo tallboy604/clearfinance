@@ -1,7 +1,6 @@
 import { Check, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import type { Category, Transaction } from "../types/finance";
 import type {
   FireAnnualExpenseItem,
@@ -12,13 +11,12 @@ import { formatPeriodLabel, type ReportPeriod } from "../utils/dateRange";
 import { formatCurrency, generateId } from "../utils/defaults";
 import { buildAnnualExpensesFromCashflow } from "../utils/fireExpenseWorksheet";
 import { getAssetUrl } from "../utils/urlRouting";
+import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BACKDROP,
   MODAL_CLOSE_BTN,
   MODAL_FOOTER,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
   MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
@@ -367,8 +365,6 @@ export function ExpenseCompareActualsModal({
     setShowAddCustom(false);
   }, [open, initialWindow, worksheet.annualItems]);
 
-  useEscapeKey(open, onClose);
-
   const activePeriod: ReportPeriod =
     selectedWindow === "latest12" && latest12Period
       ? latest12Period
@@ -688,251 +684,312 @@ export function ExpenseCompareActualsModal({
   ).length;
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="compare-actuals-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-4xl"
+      ariaLabelledBy="compare-actuals-modal-title"
     >
-      <div className={`max-w-4xl ${MODAL_PANEL_BASE}`}>
-        {/* Header */}
-        <div className={MODAL_HEADER}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={MODAL_ICON_BLUE}>
-              <img
-                src={getAssetUrl("assets/clear-cashflow-logo.png")}
-                alt="ClearCashflow"
-                referrerPolicy="no-referrer"
-                className="w-5 h-5 object-contain shrink-0"
-              />
-            </div>
-            <div className="min-w-0">
-              <h2 id="compare-actuals-modal-title" className={MODAL_TITLE}>
-                Compare to ClearCashflow Actuals
-              </h2>
-              <p
-                className={`${MODAL_SUBTITLE} sm:hidden font-mono tabular-nums`}
-              >
-                {activePeriodLabel} 12-month actuals
-              </p>
-              <p className={`hidden sm:block ${MODAL_SUBTITLE}`}>
-                Compare your projected expenses with 12-month ClearCashflow
-                spending ({activePeriodLabel}). Add missing categories, update
-                individual rows from actuals, or edit amounts manually.
-              </p>
-            </div>
+      {/* Header */}
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className={MODAL_ICON_BLUE}>
+            <img
+              src={getAssetUrl("assets/clear-cashflow-logo.png")}
+              alt="ClearCashflow"
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 object-contain shrink-0"
+            />
           </div>
+          <div className="min-w-0">
+            <h2 id="compare-actuals-modal-title" className={MODAL_TITLE}>
+              Compare to ClearCashflow Actuals
+            </h2>
+            <p className={`${MODAL_SUBTITLE} sm:hidden font-mono tabular-nums`}>
+              {activePeriodLabel} 12-month actuals
+            </p>
+            <p className={`hidden sm:block ${MODAL_SUBTITLE}`}>
+              Compare your projected expenses with 12-month ClearCashflow
+              spending ({activePeriodLabel}). Add missing categories, update
+              individual rows from actuals, or edit amounts manually.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close compare to actuals modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Compact 3-Column Summary Strip */}
+      <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-2 py-1.5 sm:px-4 sm:py-2 shrink-0">
+        <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
+          <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <span className="sm:hidden">Actuals</span>
+            <span className="hidden sm:inline">
+              Cashflow Actuals ({activePeriodLabel})
+            </span>
+          </p>
+          <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-slate-900 dark:text-slate-100 truncate mt-0.5">
+            {fmt(totals.cashflowTotal)}
+            <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+              /yr
+            </span>
+          </p>
+        </div>
+        <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
+          <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <span className="sm:hidden">Projected</span>
+            <span className="hidden sm:inline">Projected Regular (Draft)</span>
+          </p>
+          <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-blue-600 dark:text-blue-400 truncate mt-0.5">
+            {fmt(totals.projectedTotal)}
+            <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+              /yr
+            </span>
+          </p>
+        </div>
+        <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
+          <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
+            <span className="sm:hidden">Diff</span>
+            <span className="hidden sm:inline">Diff vs. Actuals</span>
+          </p>
+          <p
+            className={`font-mono tabular-nums font-semibold text-xs sm:text-base truncate mt-0.5 ${
+              Math.round(totals.diffVsCashflow) > 0
+                ? "text-amber-700 dark:text-amber-400"
+                : Math.round(totals.diffVsCashflow) < 0
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-700 dark:text-slate-200"
+            }`}
+          >
+            {fmtSigned(totals.diffVsCashflow)}
+            <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+              /yr
+            </span>
+          </p>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="px-3 py-2 sm:px-5 sm:py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <fieldset
+            aria-label="Filter expense comparison rows"
+            className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg m-0"
+          >
+            {(
+              [
+                {
+                  id: "all",
+                  label: `All (${draftRows.length + missingCashflowItems.length})`,
+                  short: `All (${draftRows.length + missingCashflowItems.length})`,
+                },
+                { id: "differs", label: "Differences", short: "Diff" },
+                {
+                  id: "missing",
+                  label: `Not in Worksheet (${missingCashflowItems.length})`,
+                  short: `Missing (${missingCashflowItems.length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilterMode(tab.id)}
+                className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                  filterMode === tab.id
+                    ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
+                    : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
+                }`}
+              >
+                <span className="sm:hidden">{tab.short}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
+              </button>
+            ))}
+          </fieldset>
+
+          {hasDistinctLatestPeriod && latest12Label && (
+            <select
+              aria-label="Select 12-month Cashflow comparison period"
+              value={selectedWindow}
+              onChange={(e) =>
+                setSelectedWindow(e.target.value as "prev12" | "latest12")
+              }
+              className="min-h-[28px] sm:min-h-[30px] max-w-[130px] sm:max-w-none bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
+            >
+              <option value="prev12">Prev 12 mo ({prev12Label})</option>
+              <option value="latest12">Latest 12 mo ({latest12Label})</option>
+            </select>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 ml-auto">
+          {nonZeroMissingCount > 0 && (
+            <button
+              type="button"
+              onClick={handleAddAllMissingNonZero}
+              className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <Plus className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>Add {nonZeroMissingCount} Missing</span>
+            </button>
+          )}
+
+          {hasOutOfSyncActuals && (
+            <button
+              type="button"
+              onClick={handleSyncAllToActuals}
+              className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+            >
+              <RotateCcw className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
+              <span>Match Actuals</span>
+            </button>
+          )}
 
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Close compare to actuals modal"
-            className={MODAL_CLOSE_BTN}
+            onClick={() => setShowAddCustom((v) => !v)}
+            className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <Plus className="w-3 h-3 shrink-0" />
+            <span>Add Expense</span>
           </button>
         </div>
+      </div>
 
-        {/* Compact 3-Column Summary Strip */}
-        <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 px-2 py-1.5 sm:px-4 sm:py-2 shrink-0">
-          <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
-            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              <span className="sm:hidden">Actuals</span>
-              <span className="hidden sm:inline">
-                Cashflow Actuals ({activePeriodLabel})
-              </span>
-            </p>
-            <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-slate-900 dark:text-slate-100 truncate mt-0.5">
-              {fmt(totals.cashflowTotal)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
-                /yr
-              </span>
-            </p>
-          </div>
-          <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
-            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              <span className="sm:hidden">Projected</span>
-              <span className="hidden sm:inline">
-                Projected Regular (Draft)
-              </span>
-            </p>
-            <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-blue-600 dark:text-blue-400 truncate mt-0.5">
-              {fmt(totals.projectedTotal)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
-                /yr
-              </span>
-            </p>
-          </div>
-          <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
-            <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              <span className="sm:hidden">Diff</span>
-              <span className="hidden sm:inline">Diff vs. Actuals</span>
-            </p>
-            <p
-              className={`font-mono tabular-nums font-semibold text-xs sm:text-base truncate mt-0.5 ${
-                Math.round(totals.diffVsCashflow) > 0
-                  ? "text-amber-700 dark:text-amber-400"
-                  : Math.round(totals.diffVsCashflow) < 0
-                    ? "text-emerald-700 dark:text-emerald-400"
-                    : "text-slate-700 dark:text-slate-200"
-              }`}
-            >
-              {fmtSigned(totals.diffVsCashflow)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
-                /yr
-              </span>
-            </p>
-          </div>
-        </div>
-
-        {/* Toolbar */}
-        <div className="px-3 py-2 sm:px-5 sm:py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <fieldset
-              aria-label="Filter expense comparison rows"
-              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg m-0"
-            >
-              {(
-                [
-                  {
-                    id: "all",
-                    label: `All (${draftRows.length + missingCashflowItems.length})`,
-                    short: `All (${draftRows.length + missingCashflowItems.length})`,
-                  },
-                  { id: "differs", label: "Differences", short: "Diff" },
-                  {
-                    id: "missing",
-                    label: `Not in Worksheet (${missingCashflowItems.length})`,
-                    short: `Missing (${missingCashflowItems.length})`,
-                  },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setFilterMode(tab.id)}
-                  className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
-                    filterMode === tab.id
-                      ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
-                  }`}
-                >
-                  <span className="sm:hidden">{tab.short}</span>
-                  <span className="hidden sm:inline">{tab.label}</span>
-                </button>
-              ))}
-            </fieldset>
-
-            {hasDistinctLatestPeriod && latest12Label && (
-              <select
-                aria-label="Select 12-month Cashflow comparison period"
-                value={selectedWindow}
-                onChange={(e) =>
-                  setSelectedWindow(e.target.value as "prev12" | "latest12")
-                }
-                className="min-h-[28px] sm:min-h-[30px] max-w-[130px] sm:max-w-none bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
-              >
-                <option value="prev12">Prev 12 mo ({prev12Label})</option>
-                <option value="latest12">Latest 12 mo ({latest12Label})</option>
-              </select>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 ml-auto">
-            {nonZeroMissingCount > 0 && (
-              <button
-                type="button"
-                onClick={handleAddAllMissingNonZero}
-                className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-              >
-                <Plus className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span>Add {nonZeroMissingCount} Missing</span>
-              </button>
-            )}
-
-            {hasOutOfSyncActuals && (
-              <button
-                type="button"
-                onClick={handleSyncAllToActuals}
-                className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span>Match Actuals</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowAddCustom((v) => !v)}
-              className="min-h-[28px] sm:min-h-[30px] px-2 sm:px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-3 h-3 shrink-0" />
-              <span>Add Expense</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Optional Inline Custom Expense Add Form */}
-        {showAddCustom && (
-          <form
-            onSubmit={handleAddCustomRow}
-            className="px-3 py-2 sm:px-4 sm:py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2 shrink-0"
+      {/* Optional Inline Custom Expense Add Form */}
+      {showAddCustom && (
+        <form
+          onSubmit={handleAddCustomRow}
+          className="px-3 py-2 sm:px-4 sm:py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 flex flex-wrap items-center gap-2 shrink-0"
+        >
+          <input
+            type="text"
+            placeholder="Expense name"
+            value={newItemName}
+            onChange={(e) => setNewItemName(e.target.value)}
+            className="flex-1 min-w-[140px] min-h-[30px] sm:min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            autoFocus
+          />
+          <NumericInput
+            min={0}
+            step={100}
+            allowEmpty
+            placeholder="Annual $"
+            ariaLabel="New custom annual expense amount"
+            value={newItemAmount.trim() === "" ? null : Number(newItemAmount)}
+            onChange={(val) => setNewItemAmount(String(val))}
+            onEmpty={() => setNewItemAmount("")}
+            className="w-24 sm:w-32"
+            inputClassName="min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 py-1 text-right"
+          />
+          <button
+            type="submit"
+            disabled={!newItemName.trim()}
+            className="min-h-[30px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-medium whitespace-nowrap cursor-pointer"
           >
-            <input
-              type="text"
-              placeholder="Expense name"
-              value={newItemName}
-              onChange={(e) => setNewItemName(e.target.value)}
-              className="flex-1 min-w-[140px] min-h-[30px] sm:min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              autoFocus
-            />
-            <NumericInput
-              min={0}
-              step={100}
-              allowEmpty
-              placeholder="Annual $"
-              ariaLabel="New custom annual expense amount"
-              value={newItemAmount.trim() === "" ? null : Number(newItemAmount)}
-              onChange={(val) => setNewItemAmount(String(val))}
-              onEmpty={() => setNewItemAmount("")}
-              className="w-24 sm:w-32"
-              inputClassName="min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 py-1 text-right"
-            />
-            <button
-              type="submit"
-              disabled={!newItemName.trim()}
-              className="min-h-[30px] sm:min-h-[32px] px-2.5 sm:px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white text-xs font-medium whitespace-nowrap cursor-pointer"
-            >
-              Add Row
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddCustom(false)}
-              className="min-h-[30px] sm:min-h-[32px] px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
-            >
-              Cancel
-            </button>
-          </form>
-        )}
+            Add Row
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddCustom(false)}
+            className="min-h-[30px] sm:min-h-[32px] px-2 py-1 rounded-lg text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-200/60 dark:hover:bg-slate-800 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
 
-        {/* Comparison Data: Mobile Cards + Desktop Table */}
-        <div className="flex-1 overflow-y-auto thin-scrollbar bg-slate-50/50 dark:bg-[#11161A]">
-          {visibleDraftRows.length === 0 && visibleMissingItems.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-              {emptyStateMessage}
+      {/* Comparison Data: Mobile Cards + Desktop Table */}
+      <div className="flex-1 overflow-y-auto thin-scrollbar bg-slate-50/50 dark:bg-[#11161A]">
+        {visibleDraftRows.length === 0 && visibleMissingItems.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            {emptyStateMessage}
+          </div>
+        ) : (
+          <>
+            {/* Mobile View (< sm): Compact Stacked Cards */}
+            <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+              {visibleDraftRows.map((row) => (
+                <CompareActualsMobileCard
+                  key={row.id}
+                  row={row}
+                  match={findCashflowMatch(row)}
+                  fmt={fmt}
+                  fmtSigned={fmtSigned}
+                  onUpdateName={handleUpdateName}
+                  onUpdateProjected={handleUpdateProjectedDraft}
+                  onBlurProjected={handleBlurProjectedDraft}
+                  onUseActual={handleUseCashflowActual}
+                  onRemove={handleRemoveRow}
+                />
+              ))}
+
+              {/* Missing Cashflow Items on Mobile */}
+              {visibleMissingItems.length > 0 && (
+                <div className="p-2.5 bg-slate-50/80 dark:bg-slate-900/50">
+                  <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
+                    Not in Worksheet ({visibleMissingItems.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {visibleMissingItems.map((cfItem) => (
+                      <div
+                        key={cfItem.id}
+                        className="p-2.5 rounded-lg bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="font-medium text-xs text-slate-900 dark:text-slate-100 truncate">
+                            {cfItem.name}
+                          </p>
+                          <p className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
+                            Cashflow 12m: {fmt(cfItem.historical12mAmount)}/yr
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleAddMissingItem(cfItem)}
+                          className="min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>Add Actual</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
-          ) : (
-            <>
-              {/* Mobile View (< sm): Compact Stacked Cards */}
-              <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+
+            {/* Desktop View (>= sm): Structured Tabular Grid */}
+            <table className="hidden sm:table w-full text-xs">
+              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                <tr>
+                  <th className="text-left font-medium px-4 py-2">
+                    Expense Item
+                  </th>
+                  <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
+                    Cashflow 12m
+                  </th>
+                  <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
+                    Projected ($/yr)
+                  </th>
+                  <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
+                    Diff vs. Actual
+                  </th>
+                  <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {visibleDraftRows.map((row) => (
-                  <CompareActualsMobileCard
+                  <CompareActualsDesktopRow
                     key={row.id}
                     row={row}
                     match={findCashflowMatch(row)}
@@ -946,162 +1003,89 @@ export function ExpenseCompareActualsModal({
                   />
                 ))}
 
-                {/* Missing Cashflow Items on Mobile */}
+                {/* Cashflow Categories Missing from Worksheet on Desktop */}
                 {visibleMissingItems.length > 0 && (
-                  <div className="p-2.5 bg-slate-50/80 dark:bg-slate-900/50">
-                    <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-2">
-                      Not in Worksheet ({visibleMissingItems.length})
-                    </p>
-                    <div className="space-y-1.5">
-                      {visibleMissingItems.map((cfItem) => (
-                        <div
-                          key={cfItem.id}
-                          className="p-2.5 rounded-lg bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <p className="font-medium text-xs text-slate-900 dark:text-slate-100 truncate">
-                              {cfItem.name}
-                            </p>
-                            <p className="text-[11px] font-mono tabular-nums text-slate-600 dark:text-slate-400">
-                              Cashflow 12m: {fmt(cfItem.historical12mAmount)}/yr
-                            </p>
-                          </div>
+                  <>
+                    <tr className="bg-slate-50/80 dark:bg-slate-900/50">
+                      <td
+                        colSpan={5}
+                        className="px-4 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
+                      >
+                        In ClearCashflow — Not Yet in Expense Worksheet (
+                        {visibleMissingItems.length})
+                      </td>
+                    </tr>
+                    {visibleMissingItems.map((cfItem) => (
+                      <tr
+                        key={cfItem.id}
+                        className="bg-blue-50/20 dark:bg-blue-950/10 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
+                      >
+                        <td className="px-4 py-2 align-middle">
+                          <p className="font-medium text-slate-900 dark:text-slate-100">
+                            {cfItem.name}
+                          </p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            ClearCashflow category
+                            {cfItem.notes ? ` · ${cfItem.notes}` : ""}
+                          </p>
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap font-medium text-slate-800 dark:text-slate-100">
+                          {fmt(cfItem.historical12mAmount)}
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-400 dark:text-slate-500">
+                          Not added
+                        </td>
+                        <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-400 dark:text-slate-500">
+                          —
+                        </td>
+                        <td className="px-4 py-2 text-right align-middle whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => handleAddMissingItem(cfItem)}
-                            className="min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                            className="min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                           >
                             <Plus className="w-3 h-3" />
                             <span>Add Actual</span>
                           </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Desktop View (>= sm): Structured Tabular Grid */}
-              <table className="hidden sm:table w-full text-xs">
-                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                  <tr>
-                    <th className="text-left font-medium px-4 py-2">
-                      Expense Item
-                    </th>
-                    <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
-                      Cashflow 12m
-                    </th>
-                    <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
-                      Projected ($/yr)
-                    </th>
-                    <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
-                      Diff vs. Actual
-                    </th>
-                    <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {visibleDraftRows.map((row) => (
-                    <CompareActualsDesktopRow
-                      key={row.id}
-                      row={row}
-                      match={findCashflowMatch(row)}
-                      fmt={fmt}
-                      fmtSigned={fmtSigned}
-                      onUpdateName={handleUpdateName}
-                      onUpdateProjected={handleUpdateProjectedDraft}
-                      onBlurProjected={handleBlurProjectedDraft}
-                      onUseActual={handleUseCashflowActual}
-                      onRemove={handleRemoveRow}
-                    />
-                  ))}
-
-                  {/* Cashflow Categories Missing from Worksheet on Desktop */}
-                  {visibleMissingItems.length > 0 && (
-                    <>
-                      <tr className="bg-slate-50/80 dark:bg-slate-900/50">
-                        <td
-                          colSpan={5}
-                          className="px-4 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
-                        >
-                          In ClearCashflow — Not Yet in Expense Worksheet (
-                          {visibleMissingItems.length})
                         </td>
                       </tr>
-                      {visibleMissingItems.map((cfItem) => (
-                        <tr
-                          key={cfItem.id}
-                          className="bg-blue-50/20 dark:bg-blue-950/10 hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
-                        >
-                          <td className="px-4 py-2 align-middle">
-                            <p className="font-medium text-slate-900 dark:text-slate-100">
-                              {cfItem.name}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              ClearCashflow category
-                              {cfItem.notes ? ` · ${cfItem.notes}` : ""}
-                            </p>
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap font-medium text-slate-800 dark:text-slate-100">
-                            {fmt(cfItem.historical12mAmount)}
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-400 dark:text-slate-500">
-                            Not added
-                          </td>
-                          <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-400 dark:text-slate-500">
-                            —
-                          </td>
-                          <td className="px-4 py-2 text-right align-middle whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => handleAddMissingItem(cfItem)}
-                              className="min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-medium inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                              <span>Add Actual</span>
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </>
-                  )}
-                </tbody>
-              </table>
-            </>
-          )}
-        </div>
+                    ))}
+                  </>
+                )}
+              </tbody>
+            </table>
+          </>
+        )}
+      </div>
 
-        {/* Footer */}
-        <div className={MODAL_FOOTER}>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            {draftRows.length} worksheet item{draftRows.length === 1 ? "" : "s"}{" "}
-            · New regular total{" "}
-            <strong className="text-slate-800 dark:text-slate-200">
-              {fmt(totals.projectedTotal)}/yr
-            </strong>
-          </p>
+      {/* Footer */}
+      <div className={MODAL_FOOTER}>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          {draftRows.length} worksheet item{draftRows.length === 1 ? "" : "s"} ·
+          New regular total{" "}
+          <strong className="text-slate-800 dark:text-slate-200">
+            {fmt(totals.projectedTotal)}/yr
+          </strong>
+        </p>
 
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              className={MODAL_SECONDARY_BTN}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={handleCommit}
-              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
-            >
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              <span>Save Changes</span>
-            </button>
-          </div>
+        <div className="flex items-center gap-2 ml-auto">
+          <button
+            type="button"
+            onClick={onClose}
+            className={MODAL_SECONDARY_BTN}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={handleCommit}
+            className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
+          >
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span>Save Changes</span>
+          </button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

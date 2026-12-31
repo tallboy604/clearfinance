@@ -1,5 +1,3 @@
-import { Info, X } from "lucide-react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import type { FireAssumptions } from "../types/fire";
 import type {
   HistoricalBacktestSummary,
@@ -7,18 +5,7 @@ import type {
   MonteCarloSummary,
 } from "../utils/fireModeling";
 import type { FireProjectionSummary } from "../utils/fireProjection";
-import {
-  MODAL_BACKDROP,
-  MODAL_BODY,
-  MODAL_CLOSE_BTN,
-  MODAL_FOOTER,
-  MODAL_HEADER,
-  MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
-  MODAL_PRIMARY_BTN,
-  MODAL_SUBTITLE,
-  MODAL_TITLE,
-} from "./modalStyles";
+import { InfoModal } from "./InfoModal";
 
 export type ModelingInfoTopic =
   | "marketRegime"
@@ -360,10 +347,6 @@ export function FireModelingInfoModals({
   retirementMilestoneRow,
   horizonMilestoneRow,
 }: FireModelingInfoModalsProps) {
-  useEscapeKey(activeInfoTopic !== null, () => {
-    onCloseInfoTopic();
-  });
-
   const infoContent = activeInfoTopic
     ? buildModelingInfoContent(activeInfoTopic, {
         monteCarlo,
@@ -378,74 +361,16 @@ export function FireModelingInfoModals({
     : null;
 
   return (
-    <>
-      {/* Comprehensive Methodology Info Popout */}
-      {/* Contextual Chart & Percentile Info Popover */}
-      {infoContent && (
-        <div
-          className={MODAL_BACKDROP}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="modeling-info-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onCloseInfoTopic();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onCloseInfoTopic();
-          }}
-        >
-          <div className={`${MODAL_PANEL_BASE} max-w-lg`}>
-            <div className={MODAL_HEADER}>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className={MODAL_ICON_BLUE}>
-                  <Info className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 id="modeling-info-modal-title" className={MODAL_TITLE}>
-                    {infoContent.title}
-                  </h3>
-                  <p className={MODAL_SUBTITLE}>{infoContent.subtitle}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onCloseInfoTopic}
-                aria-label="Close explanation"
-                className={MODAL_CLOSE_BTN}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div
-              className={`${MODAL_BODY} space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed`}
-            >
-              {infoContent.items.map((item) => (
-                <div
-                  key={item.heading}
-                  className="bg-slate-50/70 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 rounded-xl p-3 space-y-1"
-                >
-                  <h4 className="font-display font-semibold text-slate-900 dark:text-slate-100">
-                    {item.heading}
-                  </h4>
-                  <p>{item.body}</p>
-                </div>
-              ))}
-            </div>
-
-            <div className={MODAL_FOOTER}>
-              <span />
-              <button
-                type="button"
-                onClick={onCloseInfoTopic}
-                className={MODAL_PRIMARY_BTN}
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+    <InfoModal
+      open={Boolean(infoContent)}
+      title={infoContent?.title ?? ""}
+      subtitle={infoContent?.subtitle}
+      maxWidthClass="max-w-lg"
+      sections={infoContent?.items.map((item) => ({
+        heading: item.heading,
+        body: item.body,
+      }))}
+      onClose={onCloseInfoTopic}
+    />
   );
 }

@@ -1,4 +1,4 @@
-import { ArrowDownUp, X } from "lucide-react";
+import { ArrowDownUp } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type {
   AccountType,
@@ -20,6 +20,7 @@ import {
   normalizePageSize,
 } from "../utils/defaults";
 import { PaginationControls } from "./PaginationControls";
+import { SideDrawer } from "./SideDrawer";
 import { TransactionRowItem } from "./TransactionRowItem";
 
 interface DrillDownSheetProps {
@@ -165,48 +166,25 @@ export function DrillDownSheet({
   if (!context) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px]"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="drilldown-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className="w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
-        {/* Header */}
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3
-              id="drilldown-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              {context.title}
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
-              <span>{context.subtitle}</span>
-              <span>·</span>
-              <span className="font-mono font-medium">
-                {transactions.length.toLocaleString()} transaction(s)
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close drill-down"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        {/* Summary & Sort strip */}
-        <div className="px-4 sm:px-5 py-2.5 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+    <SideDrawer
+      open={Boolean(context)}
+      titleId="drilldown-title"
+      title={context.title}
+      subtitle={
+        <>
+          <span>{context.subtitle}</span>
+          <span>·</span>
+          <span className="font-mono font-medium">
+            {transactions.length.toLocaleString()} transaction(s)
+          </span>
+        </>
+      }
+      onClose={onClose}
+      closeLabel="Close drill-down"
+      zIndexClass="z-40"
+      summaryStripClassName="px-4 sm:px-5 py-2.5 bg-slate-50/80 dark:bg-slate-900/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5 shrink-0"
+      summaryStrip={
+        <>
           <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">
             <span>Net Total:</span>
             <span
@@ -246,63 +224,10 @@ export function DrillDownSheet({
               <option value="description:desc">Description (Z–A)</option>
             </select>
           </div>
-        </div>
-
-        {/* Transaction rows */}
-        <div className="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 thin-scrollbar">
-          {sortedTransactions.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-              No transactions match this selection.
-            </div>
-          ) : (
-            displayedSlice.map((tx) => {
-              const matchingRules =
-                preparedRules.length > 0
-                  ? findAllMatchingRulesForTransaction(
-                      tx.description,
-                      tx.amount,
-                      preparedRules,
-                    )
-                  : [];
-              const ruleMatchStatus = getTransactionRuleMatchStatus(
-                tx,
-                matchingRules,
-              );
-              const primaryRule = matchingRules[0] ?? null;
-              const applicableRuleCategoryLabel = primaryRule
-                ? (categoryNameMap.get(primaryRule.categoryId) ??
-                  "Unknown Category")
-                : undefined;
-              return (
-                <TransactionRowItem
-                  key={tx.id}
-                  tx={tx}
-                  categories={categories}
-                  tagMap={tagMap}
-                  categoryLabel={
-                    tx.categoryId
-                      ? (categoryNameMap.get(tx.categoryId) ?? "Uncategorized")
-                      : "Uncategorized"
-                  }
-                  currency={currency}
-                  isEditingCategory={editingCategoryTxId === tx.id}
-                  onStartEditCategory={setEditingCategoryTxId}
-                  onCancelEditCategory={() => setEditingCategoryTxId(null)}
-                  onQuickCategorize={onQuickCategorize}
-                  onEditTransaction={onEditTransaction}
-                  matchingRules={matchingRules}
-                  ruleMatchStatus={ruleMatchStatus}
-                  applicableRuleCategoryLabel={applicableRuleCategoryLabel}
-                  onOpenRuleModal={onOpenRuleModal}
-                  onApplyRuleForTransaction={onApplyRuleForTransaction}
-                  accountTypes={accountTypes}
-                />
-              );
-            })
-          )}
-        </div>
-
-        {/* Pagination Footer */}
+        </>
+      }
+      bodyClassName="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 thin-scrollbar"
+      bottomBar={
         <PaginationControls
           page={safePage}
           totalPages={totalPages}
@@ -311,7 +236,58 @@ export function DrillDownSheet({
           onPageChange={setPage}
           variant="sheetFooter"
         />
-      </div>
-    </div>
+      }
+    >
+      {sortedTransactions.length === 0 ? (
+        <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+          No transactions match this selection.
+        </div>
+      ) : (
+        displayedSlice.map((tx) => {
+          const matchingRules =
+            preparedRules.length > 0
+              ? findAllMatchingRulesForTransaction(
+                  tx.description,
+                  tx.amount,
+                  preparedRules,
+                )
+              : [];
+          const ruleMatchStatus = getTransactionRuleMatchStatus(
+            tx,
+            matchingRules,
+          );
+          const primaryRule = matchingRules[0] ?? null;
+          const applicableRuleCategoryLabel = primaryRule
+            ? (categoryNameMap.get(primaryRule.categoryId) ??
+              "Unknown Category")
+            : undefined;
+          return (
+            <TransactionRowItem
+              key={tx.id}
+              tx={tx}
+              categories={categories}
+              tagMap={tagMap}
+              categoryLabel={
+                tx.categoryId
+                  ? (categoryNameMap.get(tx.categoryId) ?? "Uncategorized")
+                  : "Uncategorized"
+              }
+              currency={currency}
+              isEditingCategory={editingCategoryTxId === tx.id}
+              onStartEditCategory={setEditingCategoryTxId}
+              onCancelEditCategory={() => setEditingCategoryTxId(null)}
+              onQuickCategorize={onQuickCategorize}
+              onEditTransaction={onEditTransaction}
+              matchingRules={matchingRules}
+              ruleMatchStatus={ruleMatchStatus}
+              applicableRuleCategoryLabel={applicableRuleCategoryLabel}
+              onOpenRuleModal={onOpenRuleModal}
+              onApplyRuleForTransaction={onApplyRuleForTransaction}
+              accountTypes={accountTypes}
+            />
+          );
+        })
+      )}
+    </SideDrawer>
   );
 }

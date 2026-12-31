@@ -37,13 +37,12 @@ import {
   ImportSummaryStrip,
   XhbImportControls,
 } from "./ImportModalSections";
+import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BACKDROP,
   MODAL_BODY,
   MODAL_CLOSE_BTN,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_SUBTITLE,
   MODAL_TITLE,
 } from "./modalStyles";
@@ -875,185 +874,179 @@ export function ImportModal({
       : undefined;
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="import-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !isCommitting) handleClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape" && !isCommitting) handleClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={handleClose}
+      closeOnBackdrop={!isCommitting}
+      closeOnEscape={!isCommitting}
+      maxWidthClass="max-w-4xl"
+      ariaLabelledBy="import-modal-title"
     >
-      <div className={`${MODAL_PANEL_BASE} max-w-4xl`}>
-        <div className={MODAL_HEADER}>
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span className={MODAL_ICON_BLUE}>
-              <FileUp className="w-4 h-4" />
-            </span>
-            <div className="min-w-0">
-              <h2 id="import-modal-title" className={MODAL_TITLE}>
-                Import Data
-              </h2>
-              <p className={MODAL_SUBTITLE}>
-                Supports CSV, Excel (.xlsx), bank OFX / QFX, and HomeBank (.xhb)
-                files (multiple CSV, Excel, or OFX/QFX files allowed for one
-                account)
-              </p>
-            </div>
+      <div className={MODAL_HEADER}>
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className={MODAL_ICON_BLUE}>
+            <FileUp className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h2 id="import-modal-title" className={MODAL_TITLE}>
+              Import Data
+            </h2>
+            <p className={MODAL_SUBTITLE}>
+              Supports CSV, Excel (.xlsx), bank OFX / QFX, and HomeBank (.xhb)
+              files (multiple CSV, Excel, or OFX/QFX files allowed for one
+              account)
+            </p>
           </div>
-          <button
-            type="button"
-            disabled={isCommitting}
-            onClick={handleClose}
-            aria-label="Close import dialog"
-            className={`${MODAL_CLOSE_BTN} disabled:opacity-40`}
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
+        <button
+          type="button"
+          disabled={isCommitting}
+          onClick={handleClose}
+          aria-label="Close import dialog"
+          className={`${MODAL_CLOSE_BTN} disabled:opacity-40`}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-        <div className={`${MODAL_BODY} space-y-3`}>
-          <ImportDropZone
-            fileInputRef={fileInputRef}
-            fileNames={fileNames}
-            isBusy={isBusy}
-            isCommitting={isCommitting}
-            isDragging={isDragging}
-            isCompact={isCompactDropZone}
-            label={getDropZoneLabel(fileNames)}
-            onDragChange={setIsDragging}
-            onFilesDropped={processFiles}
-            onFileInputChange={handleFileChange}
-          />
-
-          {isBusy && progress && (
-            <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 rounded-xl p-3.5">
-              <ProgressBar
-                phase={progress.phase}
-                percent={progress.percent}
-                processed={progressProcessed}
-                total={progressTotal}
-              />
-            </div>
-          )}
-
-          {error && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {!isParsing && previewRows.length > 0 && (
-            <>
-              {fileType === "xhb" && xhbParsed ? (
-                <XhbImportControls
-                  xhbAccountFilterId={xhbAccountFilterId}
-                  xhbParsed={xhbParsed}
-                  selectedXhbAccount={selectedXhbAccount}
-                  isCommitting={isCommitting}
-                  isParsing={isParsing}
-                  preserveExisting={preserveExistingXhbCategories}
-                  importCategoriesAndRules={importXhbCategoriesAndRules}
-                  onAccountFilterChange={handleXhbAccountFilter}
-                  onFlipSigns={toggleFlipSigns}
-                  onTogglePreserve={(checked) => {
-                    setPreserveExistingXhbCategories(checked);
-                    reapplyXhbOptions(checked, importXhbCategoriesAndRules);
-                  }}
-                  onToggleImportConfig={(checked) => {
-                    setImportXhbCategoriesAndRules(checked);
-                    reapplyXhbOptions(preserveExistingXhbCategories, checked);
-                  }}
-                />
-              ) : (
-                <AccountImportControls
-                  dateColId={dateColId}
-                  descColId={descColId}
-                  amountColId={amountColId}
-                  typeColId={typeColId}
-                  isCommitting={isCommitting}
-                  isCreatingNewAccount={isCreatingNewAccount}
-                  missingRequiredAccount={missingRequiredAccount}
-                  selectedAccountOption={selectedAccountOption}
-                  newAccountName={newAccountName}
-                  suggestedAccountHint={suggestedAccountHint}
-                  existingAccounts={existingAccounts}
-                  canMapColumns={
-                    (fileType === "csv" || fileType === "xlsx") &&
-                    csvResults.length > 0 &&
-                    csvMapping !== null
-                  }
-                  showColumnMapper={showColumnMapper}
-                  csvResults={csvResults}
-                  csvMapping={csvMapping}
-                  onAccountSelectChange={handleAccountSelectChange}
-                  onNewAccountNameChange={handleNewAccountNameChange}
-                  onFlipSigns={toggleFlipSigns}
-                  onToggleColumnMapper={() => setShowColumnMapper((v) => !v)}
-                  onMappingChange={handleMappingChange}
-                />
-              )}
-
-              <ImportSummaryStrip
-                summaryHeadline={summaryHeadline}
-                filteredCount={filteredRows.length}
-                isXhb={fileType === "xhb"}
-                stats={stats}
-                isCommitting={isCommitting}
-                onSelectAll={() =>
-                  setPreviewRows((prev) =>
-                    prev.map((r) => ({ ...r, selected: true })),
-                  )
-                }
-                onSkipDuplicates={() =>
-                  setPreviewRows((prev) =>
-                    prev.map((r) => ({ ...r, selected: !r.isDuplicate })),
-                  )
-                }
-              />
-
-              <ImportPreviewList
-                rows={displayedSlice}
-                totalFilteredCount={filteredRows.length}
-                selectedCount={stats.selectedCount}
-                categories={effectivePreviewCategories}
-                currency={currency}
-                isCommitting={isCommitting}
-                onToggleRow={(tempId, selected) =>
-                  setPreviewRows((prev) =>
-                    prev.map((r) =>
-                      r.tempId === tempId ? { ...r, selected } : r,
-                    ),
-                  )
-                }
-                onChangeRowCategory={(tempId, catId) =>
-                  setPreviewRows((prev) =>
-                    prev.map((r) =>
-                      r.tempId === tempId
-                        ? { ...r, suggestedCategoryId: catId }
-                        : r,
-                    ),
-                  )
-                }
-                onShowMore={() => setDisplayLimit((cur) => cur + 200)}
-              />
-            </>
-          )}
-        </div>
-
-        <ImportModalFooter
+      <div className={`${MODAL_BODY} space-y-3`}>
+        <ImportDropZone
+          fileInputRef={fileInputRef}
+          fileNames={fileNames}
           isBusy={isBusy}
           isCommitting={isCommitting}
-          selectedCount={stats.selectedCount}
-          missingRequiredAccount={missingRequiredAccount}
-          onClose={handleClose}
-          onConfirm={handleConfirmImport}
+          isDragging={isDragging}
+          isCompact={isCompactDropZone}
+          label={getDropZoneLabel(fileNames)}
+          onDragChange={setIsDragging}
+          onFilesDropped={processFiles}
+          onFileInputChange={handleFileChange}
         />
+
+        {isBusy && progress && (
+          <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 rounded-xl p-3.5">
+            <ProgressBar
+              phase={progress.phase}
+              percent={progress.percent}
+              processed={progressProcessed}
+              total={progressTotal}
+            />
+          </div>
+        )}
+
+        {error && (
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {!isParsing && previewRows.length > 0 && (
+          <>
+            {fileType === "xhb" && xhbParsed ? (
+              <XhbImportControls
+                xhbAccountFilterId={xhbAccountFilterId}
+                xhbParsed={xhbParsed}
+                selectedXhbAccount={selectedXhbAccount}
+                isCommitting={isCommitting}
+                isParsing={isParsing}
+                preserveExisting={preserveExistingXhbCategories}
+                importCategoriesAndRules={importXhbCategoriesAndRules}
+                onAccountFilterChange={handleXhbAccountFilter}
+                onFlipSigns={toggleFlipSigns}
+                onTogglePreserve={(checked) => {
+                  setPreserveExistingXhbCategories(checked);
+                  reapplyXhbOptions(checked, importXhbCategoriesAndRules);
+                }}
+                onToggleImportConfig={(checked) => {
+                  setImportXhbCategoriesAndRules(checked);
+                  reapplyXhbOptions(preserveExistingXhbCategories, checked);
+                }}
+              />
+            ) : (
+              <AccountImportControls
+                dateColId={dateColId}
+                descColId={descColId}
+                amountColId={amountColId}
+                typeColId={typeColId}
+                isCommitting={isCommitting}
+                isCreatingNewAccount={isCreatingNewAccount}
+                missingRequiredAccount={missingRequiredAccount}
+                selectedAccountOption={selectedAccountOption}
+                newAccountName={newAccountName}
+                suggestedAccountHint={suggestedAccountHint}
+                existingAccounts={existingAccounts}
+                canMapColumns={
+                  (fileType === "csv" || fileType === "xlsx") &&
+                  csvResults.length > 0 &&
+                  csvMapping !== null
+                }
+                showColumnMapper={showColumnMapper}
+                csvResults={csvResults}
+                csvMapping={csvMapping}
+                onAccountSelectChange={handleAccountSelectChange}
+                onNewAccountNameChange={handleNewAccountNameChange}
+                onFlipSigns={toggleFlipSigns}
+                onToggleColumnMapper={() => setShowColumnMapper((v) => !v)}
+                onMappingChange={handleMappingChange}
+              />
+            )}
+
+            <ImportSummaryStrip
+              summaryHeadline={summaryHeadline}
+              filteredCount={filteredRows.length}
+              isXhb={fileType === "xhb"}
+              stats={stats}
+              isCommitting={isCommitting}
+              onSelectAll={() =>
+                setPreviewRows((prev) =>
+                  prev.map((r) => ({ ...r, selected: true })),
+                )
+              }
+              onSkipDuplicates={() =>
+                setPreviewRows((prev) =>
+                  prev.map((r) => ({ ...r, selected: !r.isDuplicate })),
+                )
+              }
+            />
+
+            <ImportPreviewList
+              rows={displayedSlice}
+              totalFilteredCount={filteredRows.length}
+              selectedCount={stats.selectedCount}
+              categories={effectivePreviewCategories}
+              currency={currency}
+              isCommitting={isCommitting}
+              onToggleRow={(tempId, selected) =>
+                setPreviewRows((prev) =>
+                  prev.map((r) =>
+                    r.tempId === tempId ? { ...r, selected } : r,
+                  ),
+                )
+              }
+              onChangeRowCategory={(tempId, catId) =>
+                setPreviewRows((prev) =>
+                  prev.map((r) =>
+                    r.tempId === tempId
+                      ? { ...r, suggestedCategoryId: catId }
+                      : r,
+                  ),
+                )
+              }
+              onShowMore={() => setDisplayLimit((cur) => cur + 200)}
+            />
+          </>
+        )}
       </div>
-    </div>
+
+      <ImportModalFooter
+        isBusy={isBusy}
+        isCommitting={isCommitting}
+        selectedCount={stats.selectedCount}
+        missingRequiredAccount={missingRequiredAccount}
+        onClose={handleClose}
+        onConfirm={handleConfirmImport}
+      />
+    </ModalDialog>
   );
 }

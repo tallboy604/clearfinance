@@ -9,7 +9,7 @@ import { formatCompactAxis } from "../utils/chartHelpers";
 import type {
   FireProjectionSummary as FireProjectionResult,
   FireProjectionRow,
-  ResolvedProjectionInputs,
+  ProjectionInputSources,
 } from "../utils/fireProjection";
 import {
   type BasicSummaryMetrics,
@@ -26,8 +26,6 @@ import type { ProjectionDrillDownMetric } from "./FireProjectionDrillDownSheet";
 import { FireWorldAssumptionsSection } from "./FireWorldAssumptionsSection";
 import { FiStatusIcon } from "./FiStatusIcon";
 import { PersonBadge, PersonIcon } from "./PersonBadge";
-
-type ProjectionInputSources = ResolvedProjectionInputs["sources"];
 
 interface BasicKpiStripProps {
   isEmptyPlan: boolean;

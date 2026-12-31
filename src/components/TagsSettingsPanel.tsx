@@ -22,6 +22,18 @@ import {
   TAG_COLOR_PALETTE,
 } from "../utils/tags";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_ICON_BLUE,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 
 interface TagsSettingsPanelProps {
   tags: Tag[];
@@ -397,198 +409,176 @@ export function TagsSettingsPanel({
       </section>
 
       {isAddModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="add-tag-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) closeAddModal();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") closeAddModal();
-          }}
+        <ModalDialog
+          open
+          onClose={closeAddModal}
+          maxWidthClass="max-w-md"
+          ariaLabelledBy="add-tag-title"
         >
-          <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <TagIcon className="w-4 h-4" />
-                </span>
-                <h2
-                  id="add-tag-title"
-                  className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+          <div className={MODAL_HEADER}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className={MODAL_ICON_BLUE}>
+                <TagIcon className="w-4 h-4" />
+              </span>
+              <h2 id="add-tag-title" className={MODAL_TITLE}>
+                Add Tag
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={closeAddModal}
+              aria-label="Close modal"
+              className={MODAL_CLOSE_BTN}
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleAdd}
+            className="flex-1 min-h-0 flex flex-col overflow-hidden"
+          >
+            <div className={`${MODAL_BODY} space-y-3`}>
+              <div>
+                <label
+                  htmlFor={addTagNameId}
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
                 >
-                  Add Tag
-                </h2>
+                  Tag Name
+                </label>
+                <input
+                  id={addTagNameId}
+                  type="text"
+                  required
+                  autoFocus
+                  value={newName}
+                  onChange={(e) => {
+                    setNewName(e.target.value);
+                    if (addError) setAddError(null);
+                  }}
+                  placeholder="e.g. Vacation, Tax Deductible, Reimbursable"
+                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+                {addError && (
+                  <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                    {addError}
+                  </p>
+                )}
               </div>
+
+              <div>
+                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                  Color
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {TAG_COLOR_PALETTE.map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setNewColor(c)}
+                      aria-label={`Select color ${c}`}
+                      className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
+                        newColor === c
+                          ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#161D22] scale-110"
+                          : "opacity-80 hover:opacity-100"
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className={`${MODAL_FOOTER} justify-end`}>
               <button
                 type="button"
                 onClick={closeAddModal}
-                aria-label="Close modal"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleAdd}
-              className="flex-1 min-h-0 flex flex-col overflow-hidden"
-            >
-              <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-                <div>
-                  <label
-                    htmlFor={addTagNameId}
-                    className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                  >
-                    Tag Name
-                  </label>
-                  <input
-                    id={addTagNameId}
-                    type="text"
-                    required
-                    autoFocus
-                    value={newName}
-                    onChange={(e) => {
-                      setNewName(e.target.value);
-                      if (addError) setAddError(null);
-                    }}
-                    placeholder="e.g. Vacation, Tax Deductible, Reimbursable"
-                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
-                  {addError && (
-                    <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
-                      {addError}
-                    </p>
-                  )}
-                </div>
-
-                <div>
-                  <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                    Color
-                  </span>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {TAG_COLOR_PALETTE.map((c) => (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => setNewColor(c)}
-                        aria-label={`Select color ${c}`}
-                        className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
-                          newColor === c
-                            ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#161D22] scale-110"
-                            : "opacity-80 hover:opacity-100"
-                        }`}
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-                <button
-                  type="button"
-                  onClick={closeAddModal}
-                  className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!normalizeTagName(newName)}
-                  className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-                >
-                  Add Tag
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {mergingTag && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Merge Tag"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMergingTag(null);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setMergingTag(null);
-          }}
-        >
-          <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <GitMerge className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate">
-                    Merge Tag
-                  </h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Move all transactions from &quot;{mergingTag.name}&quot;
-                    into another tag and delete &quot;{mergingTag.name}&quot;.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMergingTag(null)}
-                aria-label="Close modal"
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2">
-              <label
-                htmlFor={mergeTargetTagId}
-                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-              >
-                Target Tag
-              </label>
-              <select
-                id={mergeTargetTagId}
-                value={targetMergeTagId}
-                onChange={(e) => setTargetMergeTagId(e.target.value)}
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              >
-                {mergeCandidates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({(txCountByTag.get(t.id) ?? 0).toLocaleString()}{" "}
-                    tx)
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-              <button
-                type="button"
-                onClick={() => setMergingTag(null)}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                className={MODAL_SECONDARY_BTN}
               >
                 Cancel
               </button>
               <button
-                type="button"
-                disabled={!targetMergeTagId}
-                onClick={handleConfirmMerge}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                type="submit"
+                disabled={!normalizeTagName(newName)}
+                className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
               >
-                <GitMerge className="w-3.5 h-3.5" />
-                <span>Merge Tags</span>
+                Add Tag
               </button>
             </div>
+          </form>
+        </ModalDialog>
+      )}
+
+      {mergingTag && (
+        <ModalDialog
+          open
+          onClose={() => setMergingTag(null)}
+          maxWidthClass="max-w-md"
+          ariaLabel="Merge Tag"
+        >
+          <div className={MODAL_HEADER}>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className={MODAL_ICON_BLUE}>
+                <GitMerge className="w-4 h-4" />
+              </span>
+              <div className="min-w-0">
+                <h3 className={MODAL_TITLE}>Merge Tag</h3>
+                <p className={MODAL_SUBTITLE}>
+                  Move all transactions from &quot;{mergingTag.name}&quot; into
+                  another tag and delete &quot;{mergingTag.name}&quot;.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMergingTag(null)}
+              aria-label="Close modal"
+              className={MODAL_CLOSE_BTN}
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-        </div>
+
+          <div className={`${MODAL_BODY} space-y-2`}>
+            <label
+              htmlFor={mergeTargetTagId}
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+            >
+              Target Tag
+            </label>
+            <select
+              id={mergeTargetTagId}
+              value={targetMergeTagId}
+              onChange={(e) => setTargetMergeTagId(e.target.value)}
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            >
+              {mergeCandidates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name} ({(txCountByTag.get(t.id) ?? 0).toLocaleString()} tx)
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className={`${MODAL_FOOTER} justify-end`}>
+            <button
+              type="button"
+              onClick={() => setMergingTag(null)}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={!targetMergeTagId}
+              onClick={handleConfirmMerge}
+              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5`}
+            >
+              <GitMerge className="w-3.5 h-3.5" />
+              <span>Merge Tags</span>
+            </button>
+          </div>
+        </ModalDialog>
       )}
 
       <ConfirmDialog

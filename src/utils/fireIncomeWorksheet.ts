@@ -34,6 +34,30 @@ export function calculateAgeFromBirthYear(
   return Math.max(0, currentYear - Math.round(birthYear));
 }
 
+export function formatYearForAge(birthYear: number, age: number): number {
+  return Math.round(birthYear) + Math.round(age);
+}
+
+export type IncomeDrilldownCategory =
+  | "total"
+  | "employment"
+  | "pensions"
+  | "cpp"
+  | "oas"
+  | "otherPension"
+  | "windfall";
+
+export function getPersonRoleLabel(
+  role: FirePerson["role"],
+  name?: string,
+): string {
+  const trimmed = name?.trim();
+  if (trimmed) return trimmed;
+  if (role === "primary") return "Primary Planner";
+  if (role === "spouse") return "Spouse / Partner";
+  return "Child";
+}
+
 export function getPrimaryPerson(people: FirePerson[]): FirePerson | null {
   return people.find((p) => p.role === "primary") ?? people[0] ?? null;
 }

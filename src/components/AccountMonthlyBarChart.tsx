@@ -1,14 +1,15 @@
 import { useMemo, useState } from "react";
 import type { AccountType } from "../types/finance";
-import { formatCompactAxis, niceCeiling } from "../utils/chartHelpers";
+import { niceCeiling } from "../utils/chartHelpers";
 import type { MonthSlot } from "../utils/dateRange";
 import {
-  FULL_MONTH_NAMES,
   formatCurrency,
   getAccountTypeLabel,
   MONTH_NAMES,
 } from "../utils/defaults";
 import { AccountTypeIcon } from "./AccountTypeIcon";
+import { MonthlyBarPlot, resolveYearMonthSlots } from "./MonthlyBarPlot";
+import { SURFACE_CARD } from "./modalStyles";
 
 export interface AccountBarChartRow {
   account: string;
@@ -31,8 +32,6 @@ interface AccountMonthlyBarChartProps {
   currency: string;
   onSelectAccountMonth: (account: string, monthIdx: number | null) => void;
 }
-
-const Y_TICKS = [1, 0];
 
 interface SingleAccountChartCardProps {
   periodLabel: string;
@@ -260,7 +259,7 @@ function SingleAccountChartCard({
       : `${periodLabel} Total`;
 
   return (
-    <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 sm:p-3.5 space-y-2.5 flex flex-col">
+    <div className={`${SURFACE_CARD} p-3 sm:p-3.5 space-y-2.5 flex flex-col`}>
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -304,51 +303,28 @@ function SingleAccountChartCard({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch flex-1">
-          <div className="sm:col-span-8 flex gap-1.5 min-h-[108px] pt-0.5">
-            <div className="w-8 sm:w-9 flex flex-col justify-between items-end pr-0.5 text-[9px] sm:text-[10px] tracking-tight sm:tracking-normal font-mono tabular-nums text-slate-400 dark:text-slate-500 shrink-0 select-none pb-5">
-              {Y_TICKS.map((ratio) => (
-                <span key={ratio} className="leading-none whitespace-nowrap">
-                  {formatCompactAxis(maxScale * ratio, currency)}
-                </span>
-              ))}
-            </div>
-
-            <div className="flex-1 min-w-0 relative min-h-[108px]">
-              <div className="pointer-events-none absolute inset-x-0 top-0 bottom-5 flex flex-col justify-between">
-                {Y_TICKS.map((ratio) => (
-                  <div
-                    key={ratio}
-                    className={`w-full border-t ${
-                      ratio === 0
-                        ? "border-slate-300 dark:border-slate-700"
-                        : "border-dashed border-slate-200/80 dark:border-slate-800"
-                    }`}
-                  />
-                ))}
-              </div>
-
-              <div className="absolute inset-x-0 top-0 bottom-5 z-10 flex items-end gap-0.5 sm:gap-1">
-                {slots.map((slot, mIdx) => (
-                  <MonthBarColumn
-                    key={slot.ym}
-                    slot={slot}
-                    account={row.account}
-                    credit={row.monthCredits[mIdx] ?? 0}
-                    debit={row.monthDebits[mIdx] ?? 0}
-                    count={row.monthCounts[mIdx] ?? 0}
-                    maxScale={maxScale}
-                    currency={currency}
-                    isHovered={hoveredMonth === mIdx}
-                    hoveredSeries={hoveredSeries}
-                    onHover={(hovered) =>
-                      setHoveredMonth(hovered ? mIdx : null)
-                    }
-                    onSelect={() => onSelectAccountMonth(row.account, mIdx)}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
+          <MonthlyBarPlot
+            colSpanClassName="sm:col-span-8"
+            maxScale={maxScale}
+            currency={currency}
+          >
+            {slots.map((slot, mIdx) => (
+              <MonthBarColumn
+                key={slot.ym}
+                slot={slot}
+                account={row.account}
+                credit={row.monthCredits[mIdx] ?? 0}
+                debit={row.monthDebits[mIdx] ?? 0}
+                count={row.monthCounts[mIdx] ?? 0}
+                maxScale={maxScale}
+                currency={currency}
+                isHovered={hoveredMonth === mIdx}
+                hoveredSeries={hoveredSeries}
+                onHover={(hovered) => setHoveredMonth(hovered ? mIdx : null)}
+                onSelect={() => onSelectAccountMonth(row.account, mIdx)}
+              />
+            ))}
+          </MonthlyBarPlot>
 
           <AccountChartLegend
             label={legendLabel}
@@ -378,17 +354,10 @@ export function AccountMonthlyBarChart({
   onSelectAccountMonth,
 }: AccountMonthlyBarChartProps) {
   const effectivePeriodLabel = periodLabel ?? String(year);
-  const slots = useMemo<MonthSlot[]>(() => {
-    if (monthSlots && monthSlots.length > 0) return monthSlots;
-    return MONTH_NAMES.map((name, idx) => ({
-      ym: `${year}-${String(idx + 1).padStart(2, "0")}`,
-      year,
-      monthIdx: idx,
-      shortLabel: name,
-      compactLabel: name[0],
-      fullLabel: `${FULL_MONTH_NAMES[idx]} ${year}`,
-    }));
-  }, [monthSlots, year]);
+  const slots = useMemo(
+    () => resolveYearMonthSlots(year, monthSlots),
+    [monthSlots, year],
+  );
 
   if (rows.length === 0) return null;
 

@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react";
 import type React from "react";
+import { ModalDialog } from "./ModalDialog";
 
 export interface TaskProgressUpdate {
   phase: string;
@@ -79,28 +80,28 @@ export const TaskProgressOverlay: React.FC<TaskProgressOverlayProps> = ({
   if (!progress) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-busy="true"
-      aria-label={progress.title}
+    <ModalDialog
+      open
+      maxWidthClass="max-w-md"
+      zIndexClass="z-[60]"
+      closeOnBackdrop={false}
+      closeOnEscape={false}
+      ariaBusy
+      ariaLabel={progress.title}
     >
-      <div className="w-full max-w-md bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800">
-          <div className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate">
-            {progress.title}
-          </div>
-        </div>
-        <div className="p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A]">
-          <ProgressBar
-            phase={progress.phase}
-            percent={progress.percent}
-            processed={progress.processed}
-            total={progress.total}
-          />
+      <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate">
+          {progress.title}
         </div>
       </div>
-    </div>
+      <div className="p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A]">
+        <ProgressBar
+          phase={progress.phase}
+          percent={progress.percent}
+          processed={progress.processed}
+          total={progress.total}
+        />
+      </div>
+    </ModalDialog>
   );
 };

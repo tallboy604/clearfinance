@@ -10,14 +10,20 @@ import {
   FIRE_ACCOUNT_CATEGORY_OPTIONS,
   FIRE_ACCOUNT_TAX_OPTIONS,
 } from "../utils/fireDefaults";
+import { getPersonRoleLabel } from "../utils/fireIncomeWorksheet";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { PersonIcon } from "./PersonBadge";
-
-function getPersonRoleLabel(person: FirePerson): string {
-  if (person.name.trim()) return person.name.trim();
-  if (person.role === "primary") return "Primary Planner";
-  if (person.role === "spouse") return "Spouse / Partner";
-  return "Child";
-}
 
 export function InstitutionModal({
   mode,
@@ -53,121 +59,110 @@ export function InstitutionModal({
   const deleteBlocked = usage.accountCount > 0 || usage.assetCount > 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hierarchy-inst-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-md"
+      ariaLabelledBy="hierarchy-inst-modal-title"
     >
-      <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <h2
-            id="hierarchy-inst-modal-title"
-            className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-          >
-            {mode === "add"
-              ? "Add Financial Institution"
-              : "Edit Financial Institution"}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className={MODAL_HEADER}>
+        <h2 id="hierarchy-inst-modal-title" className={MODAL_TITLE}>
+          {mode === "add"
+            ? "Add Financial Institution"
+            : "Edit Financial Institution"}
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={onSave}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-3`}>
+          <div>
+            <label
+              htmlFor={instNameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Institution Name
+            </label>
+            <input
+              id={instNameId}
+              type="text"
+              required
+              autoFocus
+              value={nameDraft}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder="e.g., Wealthsimple, Questrade, TD Bank"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+            {mode === "edit" && (
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                Renaming updates all linked accounts and assets underneath it.
+              </p>
+            )}
+          </div>
+
+          <ActiveDateRangeSection
+            fromId="inst-active-from"
+            toId="inst-active-to"
+            fromValue={activeFromDraft}
+            toValue={activeToDraft}
+            dateRangeInvalid={dateRangeInvalid}
+            helperText="Leave blank if always active. Accounts under this FI inherit these dates."
+            onChangeFrom={onChangeActiveFrom}
+            onChangeTo={onChangeActiveTo}
+          />
         </div>
 
-        <form
-          onSubmit={onSave}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-            <div>
-              <label
-                htmlFor={instNameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Institution Name
-              </label>
-              <input
-                id={instNameId}
-                type="text"
-                required
-                autoFocus
-                value={nameDraft}
-                onChange={(e) => onChangeName(e.target.value)}
-                placeholder="e.g., Wealthsimple, Questrade, TD Bank"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-              {mode === "edit" && (
-                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                  Renaming updates all linked accounts and assets underneath it.
-                </p>
-              )}
-            </div>
-
-            <ActiveDateRangeSection
-              fromId="inst-active-from"
-              toId="inst-active-to"
-              fromValue={activeFromDraft}
-              toValue={activeToDraft}
-              dateRangeInvalid={dateRangeInvalid}
-              helperText="Leave blank if always active. Accounts under this FI inherit these dates."
-              onChangeFrom={onChangeActiveFrom}
-              onChangeTo={onChangeActiveTo}
-            />
-          </div>
-
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div>
-              {mode === "edit" && editingOriginal && (
-                <button
-                  type="button"
-                  aria-disabled={deleteBlocked}
-                  onClick={() => {
-                    if (deleteBlocked) return;
-                    onClose();
-                    onDelete(editingOriginal);
-                  }}
-                  className={`min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
-                    deleteBlocked
-                      ? "text-red-600/35 dark:text-red-400/35 cursor-not-allowed"
-                      : "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
-                  }`}
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-            <div className="flex items-center gap-2 ml-auto">
+        <div className={MODAL_FOOTER}>
+          <div>
+            {mode === "edit" && editingOriginal && (
               <button
                 type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                aria-disabled={deleteBlocked}
+                onClick={() => {
+                  if (deleteBlocked) return;
+                  onClose();
+                  onDelete(editingOriginal);
+                }}
+                className={`min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  deleteBlocked
+                    ? "text-red-600/35 dark:text-red-400/35 cursor-not-allowed"
+                    : "text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 cursor-pointer"
+                }`}
               >
-                Cancel
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Delete</span>
               </button>
-              <button
-                type="submit"
-                disabled={!nameDraft.trim() || dateRangeInvalid}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors cursor-pointer shrink-0"
-              >
-                {mode === "add" ? "Add Institution" : "Save Changes"}
-              </button>
-            </div>
+            )}
           </div>
-        </form>
-      </div>
-    </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!nameDraft.trim() || dateRangeInvalid}
+              className={MODAL_PRIMARY_BTN}
+            >
+              {mode === "add" ? "Add Institution" : "Save Changes"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -315,7 +310,7 @@ function JointOwnersPicker({
                 className="w-3 h-3 shrink-0"
               />
               <span className="truncate max-w-[140px]">
-                {getPersonRoleLabel(p)}
+                {getPersonRoleLabel(p.role, p.name)}
               </span>
               {isSelected && (
                 <Check className="w-3 h-3 text-blue-600 dark:text-blue-400 shrink-0" />
@@ -405,299 +400,287 @@ export function AccountModal({
   onDelete: (id: string) => void;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hierarchy-acct-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="hierarchy-acct-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="hierarchy-acct-modal-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              {mode === "add" ? "Add Account" : "Edit Account"}
-            </h2>
-            {mode === "edit" && editingAccount && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Updating this account automatically updates all assets inside
-                it.
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h2 id="hierarchy-acct-modal-title" className={MODAL_TITLE}>
+            {mode === "add" ? "Add Account" : "Edit Account"}
+          </h2>
+          {mode === "edit" && editingAccount && (
+            <p className={MODAL_SUBTITLE}>
+              Updating this account automatically updates all assets inside it.
+            </p>
+          )}
         </div>
-
-        <form
-          onSubmit={onSave}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
         >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-            <div>
-              <label
-                htmlFor={ids.instId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Financial Institution
-              </label>
-              {institutionDraft === "__CUSTOM__" ? (
-                <div className="flex items-center gap-1.5">
-                  <input
-                    id={ids.instId}
-                    type="text"
-                    value={customInstDraft}
-                    onChange={(e) => onChangeCustomInst(e.target.value)}
-                    placeholder="Enter institution name"
-                    className="flex-1 min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                  />
-                  {instChoices.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeInstitution(instChoices[0]);
-                        onChangeCustomInst("");
-                      }}
-                      className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-                    >
-                      List
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <select
-                  id={ids.instId}
-                  aria-label="Account financial institution"
-                  value={institutionDraft}
-                  onChange={(e) => onChangeInstitution(e.target.value)}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  {instChoices.map((inst) => (
-                    <option key={inst} value={inst}>
-                      {inst}
-                    </option>
-                  ))}
-                  <option value="__CUSTOM__">+ Add New Institution…</option>
-                </select>
-              )}
-            </div>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-            <div>
-              <label
-                htmlFor={ids.nameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Name
-              </label>
-              <input
-                id={ids.nameId}
-                type="text"
-                required
-                autoFocus
-                value={nameDraft}
-                onChange={(e) => onChangeName(e.target.value)}
-                placeholder="e.g., Wealthsimple TFSA, TD HISA"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="hierarchy-acct-number"
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Account Number{" "}
-                <span className="font-normal text-slate-400">(optional)</span>
-              </label>
-              <div className="relative flex items-center">
+      <form
+        onSubmit={onSave}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-3`}>
+          <div>
+            <label
+              htmlFor={ids.instId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Financial Institution
+            </label>
+            {institutionDraft === "__CUSTOM__" ? (
+              <div className="flex items-center gap-1.5">
                 <input
-                  id="hierarchy-acct-number"
-                  type={showNumberDraft ? "text" : "password"}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={numberDraft}
-                  onChange={(e) => onChangeNumber(e.target.value)}
-                  placeholder="e.g., 1234-5678-9012"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  id={ids.instId}
+                  type="text"
+                  value={customInstDraft}
+                  onChange={(e) => onChangeCustomInst(e.target.value)}
+                  placeholder="Enter institution name"
+                  className="flex-1 min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
                 />
-                {numberDraft && (
+                {instChoices.length > 0 && (
                   <button
                     type="button"
-                    onClick={onToggleShowNumber}
-                    aria-label={
-                      showNumberDraft
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    title={
-                      showNumberDraft
-                        ? "Mask account number"
-                        : "Show account number"
-                    }
-                    className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                    onClick={() => {
+                      onChangeInstitution(instChoices[0]);
+                      onChangeCustomInst("");
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
                   >
-                    {showNumberDraft ? (
-                      <EyeOff className="w-3.5 h-3.5" />
-                    ) : (
-                      <Eye className="w-3.5 h-3.5" />
-                    )}
+                    List
                   </button>
                 )}
               </div>
-              <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
-                Stored locally. Only the last 4 digits are shown by default.
-              </p>
-            </div>
+            ) : (
+              <select
+                id={ids.instId}
+                aria-label="Account financial institution"
+                value={institutionDraft}
+                onChange={(e) => onChangeInstitution(e.target.value)}
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                {instChoices.map((inst) => (
+                  <option key={inst} value={inst}>
+                    {inst}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">+ Add New Institution…</option>
+              </select>
+            )}
+          </div>
 
-            <div className="space-y-2">
-              <div>
-                <label
-                  htmlFor={ids.ownerId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Owner
-                </label>
-                <select
-                  id={ids.ownerId}
-                  aria-label="Account owner"
-                  value={ownerIdDraft}
-                  onChange={(e) => {
-                    const nextVal = e.target.value;
-                    onChangeOwnerId(nextVal);
-                    if (nextVal) onChangeJointOwnerIds([]);
-                  }}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  <option value="">Joint</option>
-                  {people.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {getPersonRoleLabel(p)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {ownerIdDraft === "" && people.length > 0 && (
-                <JointOwnersPicker
-                  people={people}
-                  selectedIds={jointOwnerIdsDraft}
-                  onChange={onChangeJointOwnerIds}
-                />
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <label
-                  htmlFor={ids.catId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Category
-                </label>
-                <select
-                  id={ids.catId}
-                  aria-label="Account category"
-                  value={categoryDraft}
-                  onChange={(e) =>
-                    onChangeCategory(e.target.value as FireAccountCategory)
-                  }
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  {FIRE_ACCOUNT_CATEGORY_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label
-                  htmlFor={ids.taxId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Tax Treatment
-                </label>
-                <select
-                  id={ids.taxId}
-                  aria-label="Account tax treatment"
-                  value={taxDraft}
-                  onChange={(e) =>
-                    onChangeTax(e.target.value as FireAccountTaxType)
-                  }
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                >
-                  {FIRE_ACCOUNT_TAX_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <ActiveDateRangeSection
-              fromId="acct-active-from"
-              toId="acct-active-to"
-              fromValue={activeFromDraft}
-              toValue={activeToDraft}
-              dateRangeInvalid={dateRangeInvalid}
-              parentRange={selectedParentInstRange}
-              helperText="Leave blank if this account is always active."
-              onChangeFrom={onChangeActiveFrom}
-              onChangeTo={onChangeActiveTo}
+          <div>
+            <label
+              htmlFor={ids.nameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Name
+            </label>
+            <input
+              id={ids.nameId}
+              type="text"
+              required
+              autoFocus
+              value={nameDraft}
+              onChange={(e) => onChangeName(e.target.value)}
+              placeholder="e.g., Wealthsimple TFSA, TD HISA"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
             />
           </div>
 
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div>
-              {mode === "edit" && editingAccount && (
+          <div>
+            <label
+              htmlFor="hierarchy-acct-number"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Account Number{" "}
+              <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <div className="relative flex items-center">
+              <input
+                id="hierarchy-acct-number"
+                type={showNumberDraft ? "text" : "password"}
+                autoComplete="off"
+                spellCheck={false}
+                value={numberDraft}
+                onChange={(e) => onChangeNumber(e.target.value)}
+                placeholder="e.g., 1234-5678-9012"
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl pl-2.5 pr-9 py-1.5 text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              />
+              {numberDraft && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const targetId = editingAccount.id;
-                    onClose();
-                    onDelete(targetId);
-                  }}
-                  className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  onClick={onToggleShowNumber}
+                  aria-label={
+                    showNumberDraft
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  title={
+                    showNumberDraft
+                      ? "Mask account number"
+                      : "Show account number"
+                  }
+                  className="absolute right-1.5 w-7 h-7 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
                 >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Delete</span>
+                  {showNumberDraft ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            <p className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">
+              Stored locally. Only the last 4 digits are shown by default.
+            </p>
+          </div>
+
+          <div className="space-y-2">
+            <div>
+              <label
+                htmlFor={ids.ownerId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
               >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!nameDraft.trim() || dateRangeInvalid}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors cursor-pointer shrink-0"
+                Owner
+              </label>
+              <select
+                id={ids.ownerId}
+                aria-label="Account owner"
+                value={ownerIdDraft}
+                onChange={(e) => {
+                  const nextVal = e.target.value;
+                  onChangeOwnerId(nextVal);
+                  if (nextVal) onChangeJointOwnerIds([]);
+                }}
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
               >
-                {mode === "add" ? "Add Account" : "Save Account"}
-              </button>
+                <option value="">Joint</option>
+                {people.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {getPersonRoleLabel(p.role, p.name)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {ownerIdDraft === "" && people.length > 0 && (
+              <JointOwnersPicker
+                people={people}
+                selectedIds={jointOwnerIdsDraft}
+                onChange={onChangeJointOwnerIds}
+              />
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor={ids.catId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Category
+              </label>
+              <select
+                id={ids.catId}
+                aria-label="Account category"
+                value={categoryDraft}
+                onChange={(e) =>
+                  onChangeCategory(e.target.value as FireAccountCategory)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                {FIRE_ACCOUNT_CATEGORY_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label
+                htmlFor={ids.taxId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Tax Treatment
+              </label>
+              <select
+                id={ids.taxId}
+                aria-label="Account tax treatment"
+                value={taxDraft}
+                onChange={(e) =>
+                  onChangeTax(e.target.value as FireAccountTaxType)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                {FIRE_ACCOUNT_TAX_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
-        </form>
-      </div>
-    </div>
+
+          <ActiveDateRangeSection
+            fromId="acct-active-from"
+            toId="acct-active-to"
+            fromValue={activeFromDraft}
+            toValue={activeToDraft}
+            dateRangeInvalid={dateRangeInvalid}
+            parentRange={selectedParentInstRange}
+            helperText="Leave blank if this account is always active."
+            onChangeFrom={onChangeActiveFrom}
+            onChangeTo={onChangeActiveTo}
+          />
+        </div>
+
+        <div className={MODAL_FOOTER}>
+          <div>
+            {mode === "edit" && editingAccount && (
+              <button
+                type="button"
+                onClick={() => {
+                  const targetId = editingAccount.id;
+                  onClose();
+                  onDelete(targetId);
+                }}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!nameDraft.trim() || dateRangeInvalid}
+              className={MODAL_PRIMARY_BTN}
+            >
+              {mode === "add" ? "Add Account" : "Save Account"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -713,67 +696,22 @@ export function DeleteAccountConfirmModal({
   onConfirm: () => void;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hierarchy-delete-acct-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className="w-full max-w-sm max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200/80 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0">
-              <Trash2 className="w-4 h-4" />
-            </div>
-            <h3
-              id="hierarchy-delete-acct-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              Delete &ldquo;{account.name}&rdquo;?
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A]">
-          <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {assetCount} portfolio asset
-            {assetCount === 1 ? " belongs" : "s belong"} to this account.
-            Deleting it will move{" "}
-            {assetCount === 1 ? "that asset" : "those assets"} to{" "}
-            <strong>Unassigned Assets</strong> so you can reassign them without
-            losing balances.
-          </p>
-        </div>
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-rose-600 hover:bg-rose-700 transition-colors cursor-pointer shrink-0"
-          >
-            Delete Account
-          </button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      open
+      destructive
+      title={`Delete “${account.name}”?`}
+      description={
+        <>
+          {assetCount} portfolio asset
+          {assetCount === 1 ? " belongs" : "s belong"} to this account. Deleting
+          it will move {assetCount === 1 ? "that asset" : "those assets"} to{" "}
+          <strong>Unassigned Assets</strong> so you can reassign them without
+          losing balances.
+        </>
+      }
+      confirmLabel="Delete Account"
+      onConfirm={onConfirm}
+      onCancel={onClose}
+    />
   );
 }

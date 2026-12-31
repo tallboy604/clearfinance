@@ -26,6 +26,17 @@ import {
   getTaxSplitPrimaryPct,
   normalizeTaxBrackets,
 } from "../utils/fireTax";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { NumericInput } from "./NumericInput";
 import { PersonBadge } from "./PersonBadge";
 import { YearInput } from "./YearInput";
@@ -206,168 +217,155 @@ export function AnnualExpenseModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fire-annual-expense-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="fire-annual-expense-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="fire-annual-expense-modal-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              {mode === "add" ? "Add Annual Expense" : "Edit Annual Expense"}
-            </h2>
-            {mode === "edit" && item && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                Prev 12 mo actual: {fmt(item.historical12mAmount)}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h2 id="fire-annual-expense-modal-title" className={MODAL_TITLE}>
+            {mode === "add" ? "Add Annual Expense" : "Edit Annual Expense"}
+          </h2>
+          {mode === "edit" && item && (
+            <p className={`${MODAL_SUBTITLE} font-mono tabular-nums`}>
+              Prev 12 mo actual: {fmt(item.historical12mAmount)}
+            </p>
+          )}
         </div>
-
-        <form
-          onSubmit={handleSave}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
         >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-            <div>
-              <label
-                htmlFor={annNameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Category / Expense Name
-              </label>
-              <input
-                id={annNameId}
-                type="text"
-                required
-                autoFocus
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                placeholder="e.g., Housing, Groceries, Travel"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
+          <X className="w-4 h-4" />
+        </button>
+      </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <label
-                  htmlFor={annProjId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
-                >
-                  Projected Annual Amount ({currency})
-                </label>
-                {mode === "edit" && draftHistorical > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => setDraftProjected(String(draftHistorical))}
-                    className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                  >
-                    Match 12m ({fmt(draftHistorical)})
-                  </button>
-                )}
-              </div>
-              <NumericInput
-                id={annProjId}
-                min={0}
-                step={1}
-                required
-                value={
-                  draftProjected.trim() === "" ? 0 : Number(draftProjected)
-                }
-                onChange={(val) => setDraftProjected(String(val))}
-                className="w-full"
-                inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor={annNotesId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Notes (Optional)
-              </label>
-              <input
-                id={annNotesId}
-                type="text"
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder="Optional note or adjustment reason"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
+      <form
+        onSubmit={handleSave}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-3`}>
+          <div>
+            <label
+              htmlFor={annNameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Category / Expense Name
+            </label>
+            <input
+              id={annNameId}
+              type="text"
+              required
+              autoFocus
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              placeholder="e.g., Housing, Groceries, Travel"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
           </div>
 
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div className="flex items-center gap-1">
-              {mode === "edit" && item && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const targetId = item.id;
-                      onClose();
-                      onDelete(targetId);
-                    }}
-                    className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Delete</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onMoveToPeriodic(item);
-                    }}
-                    className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 transition-colors cursor-pointer"
-                  >
-                    <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden sm:inline">Move to Infrequent</span>
-                  </button>
-                </>
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label
+                htmlFor={annProjId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400"
+              >
+                Projected Annual Amount ({currency})
+              </label>
+              {mode === "edit" && draftHistorical > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setDraftProjected(String(draftHistorical))}
+                  className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Match 12m ({fmt(draftHistorical)})
+                </button>
               )}
             </div>
-
-            <div className="flex items-center justify-end gap-2 ml-auto">
-              <button
-                type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={!draftName.trim()}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-              >
-                {mode === "add" ? "Add Expense" : "Save Expense"}
-              </button>
-            </div>
+            <NumericInput
+              id={annProjId}
+              min={0}
+              step={1}
+              required
+              value={draftProjected.trim() === "" ? 0 : Number(draftProjected)}
+              onChange={(val) => setDraftProjected(String(val))}
+              className="w-full"
+              inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
+            />
           </div>
-        </form>
-      </div>
-    </div>
+
+          <div>
+            <label
+              htmlFor={annNotesId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Notes (Optional)
+            </label>
+            <input
+              id={annNotesId}
+              type="text"
+              value={draftNotes}
+              onChange={(e) => setDraftNotes(e.target.value)}
+              placeholder="Optional note or adjustment reason"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+          </div>
+        </div>
+
+        <div className={MODAL_FOOTER}>
+          <div className="flex items-center gap-1">
+            {mode === "edit" && item && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = item.id;
+                    onClose();
+                    onDelete(targetId);
+                  }}
+                  className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Delete</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onMoveToPeriodic(item);
+                  }}
+                  className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 inline-flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <ArrowDownRight className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Move to Infrequent</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!draftName.trim()}
+              className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+            >
+              {mode === "add" ? "Add Expense" : "Save Expense"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -742,208 +740,195 @@ export function PeriodicExpenseModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fire-periodic-expense-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="fire-periodic-expense-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="fire-periodic-expense-modal-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h2 id="fire-periodic-expense-modal-title" className={MODAL_TITLE}>
+            {mode === "add"
+              ? "Add Infrequent Expense"
+              : "Edit Infrequent Expense"}
+          </h2>
+          {mode === "edit" && item && (
+            <p className={`${MODAL_SUBTITLE} font-mono tabular-nums`}>
+              {formatPeriodicEditSubtitle(item, fmt)}
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleSave}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-3`}>
+          <div>
+            <label
+              htmlFor={perNameId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
             >
-              {mode === "add"
-                ? "Add Infrequent Expense"
-                : "Edit Infrequent Expense"}
-            </h2>
-            {mode === "edit" && item && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                {formatPeriodicEditSubtitle(item, fmt)}
-              </p>
-            )}
+              Expense Name
+            </label>
+            <input
+              id={perNameId}
+              type="text"
+              required
+              autoFocus
+              value={draftName}
+              onChange={(e) => setDraftName(e.target.value)}
+              placeholder="e.g., Vehicle Replacement, Roof Repairs"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor={perCostId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Estimated Amount ({currency})
+              </label>
+              <NumericInput
+                id={perCostId}
+                min={0}
+                step={1}
+                required
+                value={draftCost.trim() === "" ? 0 : Number(draftCost)}
+                onChange={(val) => setDraftCost(String(val))}
+                className="w-full"
+                inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={perStartId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                {draftIsRecurring ? "Starting Year" : "Year"}
+              </label>
+              <YearInput
+                id={perStartId}
+                value={draftStartYear}
+                min={1970}
+                max={2150}
+                ariaLabel={draftIsRecurring ? "Starting year" : "Expense year"}
+                onChange={(next) => {
+                  if (next !== null) setDraftStartYear(next);
+                }}
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              />
+            </div>
+          </div>
+
+          <PeriodicRecurrenceSection
+            perFreqId={perFreqId}
+            perOccId={perOccId}
+            perEndId={perEndId}
+            currentYear={currentYear}
+            draftIsRecurring={draftIsRecurring}
+            draftFreq={draftFreq}
+            draftStartYear={draftStartYear}
+            draftLimitMode={draftLimitMode}
+            draftOccurrences={draftOccurrences}
+            draftEndYear={draftEndYear}
+            onToggleRecurring={(next) => {
+              setDraftIsRecurring(next);
+              if (next && (!draftFreq || Number(draftFreq) < 1)) {
+                setDraftFreq("5");
+              }
+            }}
+            onChangeFreq={setDraftFreq}
+            onChangeLimitMode={setDraftLimitMode}
+            onChangeOccurrences={setDraftOccurrences}
+            onChangeEndYear={setDraftEndYear}
+          />
+
+          <div>
+            <label
+              htmlFor={perNotesId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Notes (Optional)
+            </label>
+            <input
+              id={perNotesId}
+              type="text"
+              value={draftNotes}
+              onChange={(e) => setDraftNotes(e.target.value)}
+              placeholder="Optional note or timing details"
+              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+          </div>
+
+          <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-xs">
+            <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
+              {previewStats.isRecurring
+                ? `${previewStats.occurrencesInLifespan}× in lifespan${previewStats.lastYear !== null ? ` (last: ${previewStats.lastYear})` : ""}`
+                : `One-time in ${Math.round(draftStartYear || currentYear)}`}
+            </span>
+            <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-3 gap-y-0.5 font-mono tabular-nums">
+              <span className="text-[11px] text-slate-600 dark:text-slate-300">
+                Lifetime: {fmt(previewStats.lifetimeCost)}
+              </span>
+              <span className="font-semibold text-blue-600 dark:text-blue-400">
+                {fmt(previewStats.annualAmortized)}/yr (over{" "}
+                {previewStats.amortizedYears} yrs)
+              </span>
+            </div>
+          </div>
         </div>
 
-        <form
-          onSubmit={handleSave}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-            <div>
-              <label
-                htmlFor={perNameId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Expense Name
-              </label>
-              <input
-                id={perNameId}
-                type="text"
-                required
-                autoFocus
-                value={draftName}
-                onChange={(e) => setDraftName(e.target.value)}
-                placeholder="e.g., Vehicle Replacement, Roof Repairs"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              <div>
-                <label
-                  htmlFor={perCostId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  Estimated Amount ({currency})
-                </label>
-                <NumericInput
-                  id={perCostId}
-                  min={0}
-                  step={1}
-                  required
-                  value={draftCost.trim() === "" ? 0 : Number(draftCost)}
-                  onChange={(val) => setDraftCost(String(val))}
-                  className="w-full"
-                  inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={perStartId}
-                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                >
-                  {draftIsRecurring ? "Starting Year" : "Year"}
-                </label>
-                <YearInput
-                  id={perStartId}
-                  value={draftStartYear}
-                  min={1970}
-                  max={2150}
-                  ariaLabel={
-                    draftIsRecurring ? "Starting year" : "Expense year"
-                  }
-                  onChange={(next) => {
-                    if (next !== null) setDraftStartYear(next);
-                  }}
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm font-mono tabular-nums text-right text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-              </div>
-            </div>
-
-            <PeriodicRecurrenceSection
-              perFreqId={perFreqId}
-              perOccId={perOccId}
-              perEndId={perEndId}
-              currentYear={currentYear}
-              draftIsRecurring={draftIsRecurring}
-              draftFreq={draftFreq}
-              draftStartYear={draftStartYear}
-              draftLimitMode={draftLimitMode}
-              draftOccurrences={draftOccurrences}
-              draftEndYear={draftEndYear}
-              onToggleRecurring={(next) => {
-                setDraftIsRecurring(next);
-                if (next && (!draftFreq || Number(draftFreq) < 1)) {
-                  setDraftFreq("5");
-                }
-              }}
-              onChangeFreq={setDraftFreq}
-              onChangeLimitMode={setDraftLimitMode}
-              onChangeOccurrences={setDraftOccurrences}
-              onChangeEndYear={setDraftEndYear}
-            />
-
-            <div>
-              <label
-                htmlFor={perNotesId}
-                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-              >
-                Notes (Optional)
-              </label>
-              <input
-                id={perNotesId}
-                type="text"
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder="Optional note or timing details"
-                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
-
-            <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2 text-xs">
-              <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-                {previewStats.isRecurring
-                  ? `${previewStats.occurrencesInLifespan}× in lifespan${previewStats.lastYear !== null ? ` (last: ${previewStats.lastYear})` : ""}`
-                  : `One-time in ${Math.round(draftStartYear || currentYear)}`}
-              </span>
-              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-x-3 gap-y-0.5 font-mono tabular-nums">
-                <span className="text-[11px] text-slate-600 dark:text-slate-300">
-                  Lifetime: {fmt(previewStats.lifetimeCost)}
-                </span>
-                <span className="font-semibold text-blue-600 dark:text-blue-400">
-                  {fmt(previewStats.annualAmortized)}/yr (over{" "}
-                  {previewStats.amortizedYears} yrs)
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <div>
-              {mode === "edit" && item && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetId = item.id;
-                    onClose();
-                    onDelete(targetId);
-                  }}
-                  className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Delete</span>
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center justify-end gap-2 ml-auto">
+        <div className={MODAL_FOOTER}>
+          <div>
+            {mode === "edit" && item && (
               <button
                 type="button"
-                onClick={onClose}
-                className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+                onClick={() => {
+                  const targetId = item.id;
+                  onClose();
+                  onDelete(targetId);
+                }}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
               >
-                Cancel
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Delete</span>
               </button>
-              <button
-                type="submit"
-                disabled={!draftName.trim()}
-                className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-              >
-                {mode === "add" ? "Add Item" : "Save Item"}
-              </button>
-            </div>
+            )}
           </div>
-        </form>
-      </div>
-    </div>
+
+          <div className="flex items-center justify-end gap-2 ml-auto">
+            <button
+              type="button"
+              onClick={onClose}
+              className={MODAL_SECONDARY_BTN}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!draftName.trim()}
+              className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+            >
+              {mode === "add" ? "Add Item" : "Save Item"}
+            </button>
+          </div>
+        </div>
+      </form>
+    </ModalDialog>
   );
 }
 
@@ -1474,283 +1459,270 @@ export function TaxSettingsModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="fire-tax-drag-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-lg"
+      ariaLabelledBy="fire-tax-drag-modal-title"
     >
-      <div className="w-full max-w-lg max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h2
-              id="fire-tax-drag-modal-title"
-              className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate"
-            >
-              Edit Income Tax Drag
-            </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Configure average tax rate(s) and what annual base tax applies to
-              across projections
-            </p>
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h2 id="fire-tax-drag-modal-title" className={MODAL_TITLE}>
+            Edit Income Tax Drag
+          </h2>
+          <p className={MODAL_SUBTITLE}>
+            Configure average tax rate(s) and what annual base tax applies to
+            across projections
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleSave}
+        className="flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
+        <div className={`${MODAL_BODY} space-y-4`}>
+          <fieldset className="border-0 p-0 m-0">
+            <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+              Apply Tax To
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+              {(
+                [
+                  { id: "income" as const, title: "Total Annual Income" },
+                  { id: "expenses" as const, title: "Total Annual Expenses" },
+                  {
+                    id: "higher_of_income_or_expenses" as const,
+                    title: "Higher of Annual Total Income or Expenses",
+                  },
+                ] as const
+              ).map((opt) => {
+                const active = draftTaxBaseMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDraftTaxBaseMode(opt.id)}
+                    aria-pressed={active}
+                    className={`text-left rounded-xl border px-2.5 py-2 transition-colors cursor-pointer ${
+                      active
+                        ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 dark:border-blue-500"
+                        : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                    }`}
+                  >
+                    <div
+                      className={`text-xs font-semibold leading-snug ${
+                        active
+                          ? "text-blue-700 dark:text-blue-300"
+                          : "text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      {opt.title}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+                Average Tax Rate Method
+              </span>
+              <fieldset
+                aria-label="Tax rate method"
+                className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 m-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => setDraftUseBrackets(false)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    !draftUseBrackets
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  Single Rate
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDraftUseBrackets(true)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    draftUseBrackets
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  Tax Brackets
+                </button>
+              </fieldset>
+            </div>
+
+            {!draftUseBrackets ? (
+              <div>
+                <label
+                  htmlFor={taxRateId}
+                  className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                >
+                  Single Average Tax Rate (%)
+                </label>
+                <NumericInput
+                  id={taxRateId}
+                  min={0}
+                  max={75}
+                  step={0.5}
+                  noPrivacy
+                  required
+                  autoFocus
+                  value={
+                    draftTaxDragPct.trim() === "" ? 0 : Number(draftTaxDragPct)
+                  }
+                  onChange={(val) => setDraftTaxDragPct(String(val))}
+                  className="w-full"
+                  inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
+                />
+              </div>
+            ) : (
+              <TaxBracketsEditor
+                currency={currency}
+                draftTaxBrackets={draftTaxBrackets}
+                selectedProvince={selectedProvince}
+                onSelectProvince={setSelectedProvince}
+                onPopulateProvince={() =>
+                  setDraftTaxBrackets(
+                    toDraftBracketRows(
+                      build2026ProvincialAverageTaxBrackets(selectedProvince),
+                    ),
+                  )
+                }
+                onUpdateRow={(id, patch) =>
+                  setDraftTaxBrackets((prev) =>
+                    prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+                  )
+                }
+                onAddBracket={handleAddDraftBracket}
+                onRemoveBracket={handleRemoveDraftBracket}
+                onClearBrackets={() => setDraftTaxBrackets([])}
+              />
+            )}
           </div>
+
+          <TaxSplittingSection
+            draftIncomeSplitting={draftIncomeSplitting}
+            draftUseBrackets={draftUseBrackets}
+            parsedSplitPrimaryPct={parsedSplitPrimaryPct}
+            householdPeople={householdPeople}
+            primaryPerson={primaryPerson}
+            spousePerson={spousePerson}
+            primaryPersonName={primaryPersonName}
+            spousePersonName={spousePersonName}
+            onToggleSplitting={setDraftIncomeSplitting}
+            onChangeSplitPct={setDraftSplitPrimaryPct}
+          />
+
+          <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <span>Annual Income (Current)</span>
+              <span className="font-mono tabular-nums">
+                {fmt(currentAnnualIncome)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
+              <span>Pre-tax Annual Expenses</span>
+              <span className="font-mono tabular-nums">
+                {fmt(combinedAnnualExpenses)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+              <span>
+                Taxable Base ({getTaxBaseModeShortLabel(previewTaxCalc.mode)})
+              </span>
+              <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                {fmt(previewTaxCalc.taxableBaseReal)}
+              </span>
+            </div>
+            {previewTaxCalc.incomeSplittingEnabled && (
+              <div className="pt-1 pb-0.5 space-y-1 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <PersonBadge
+                      person={primaryPerson}
+                      people={householdPeople}
+                      iconClassName="w-3 h-3 shrink-0"
+                      className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                    >
+                      {primaryPersonName}
+                    </PersonBadge>
+                    <span className="truncate">
+                      ({previewTaxCalc.primarySplitPct}% ·{" "}
+                      {previewTaxCalc.primaryRatePct.toFixed(1)}%)
+                    </span>
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    {fmt(previewTaxCalc.primaryBaseReal)} →{" "}
+                    {fmt(previewTaxCalc.primaryTaxReal)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
+                    <PersonBadge
+                      person={spousePerson}
+                      people={householdPeople}
+                      iconClassName="w-3 h-3 shrink-0"
+                      className="text-[11px] font-medium px-1.5 py-0.5 rounded"
+                    >
+                      {spousePersonName ?? "Spouse"}
+                    </PersonBadge>
+                    <span className="truncate">
+                      ({previewTaxCalc.spouseSplitPct}% ·{" "}
+                      {previewTaxCalc.spouseRatePct.toFixed(1)}%)
+                    </span>
+                  </span>
+                  <span className="font-mono tabular-nums shrink-0">
+                    {fmt(previewTaxCalc.spouseBaseReal)} →{" "}
+                    {fmt(previewTaxCalc.spouseTaxReal)}
+                  </span>
+                </div>
+              </div>
+            )}
+            <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between font-bold text-slate-900 dark:text-slate-50">
+              <span>
+                Calculated Annual Income Tax (
+                {previewTaxCalc.effectiveRatePct.toFixed(1)}%
+                {previewTaxCalc.incomeSplittingEnabled ? " blended" : ""})
+              </span>
+              <span className="font-mono tabular-nums font-bold text-slate-950 dark:text-white">
+                {fmt(previewTaxCalc.taxReal)}/yr
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className={`${MODAL_FOOTER} justify-end`}>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_SECONDARY_BTN}
           >
-            <X className="w-4 h-4" />
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className={`${MODAL_PRIMARY_BTN} whitespace-nowrap`}
+          >
+            Save Tax Settings
           </button>
         </div>
-
-        <form
-          onSubmit={handleSave}
-          className="flex-1 min-h-0 flex flex-col overflow-hidden"
-        >
-          <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-4">
-            <fieldset className="border-0 p-0 m-0">
-              <legend className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Apply Tax To
-              </legend>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                {(
-                  [
-                    { id: "income" as const, title: "Total Annual Income" },
-                    { id: "expenses" as const, title: "Total Annual Expenses" },
-                    {
-                      id: "higher_of_income_or_expenses" as const,
-                      title: "Higher of Annual Total Income or Expenses",
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const active = draftTaxBaseMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setDraftTaxBaseMode(opt.id)}
-                      aria-pressed={active}
-                      className={`text-left rounded-xl border px-2.5 py-2 transition-colors cursor-pointer ${
-                        active
-                          ? "border-blue-600 bg-blue-50/80 dark:bg-blue-950/40 dark:border-blue-500"
-                          : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] hover:bg-slate-50 dark:hover:bg-slate-800/70"
-                      }`}
-                    >
-                      <div
-                        className={`text-xs font-semibold leading-snug ${
-                          active
-                            ? "text-blue-700 dark:text-blue-300"
-                            : "text-slate-800 dark:text-slate-200"
-                        }`}
-                      >
-                        {opt.title}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
-                  Average Tax Rate Method
-                </span>
-                <fieldset
-                  aria-label="Tax rate method"
-                  className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 m-0"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setDraftUseBrackets(false)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                      !draftUseBrackets
-                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                    }`}
-                  >
-                    Single Rate
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDraftUseBrackets(true)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
-                      draftUseBrackets
-                        ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                        : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-                    }`}
-                  >
-                    Tax Brackets
-                  </button>
-                </fieldset>
-              </div>
-
-              {!draftUseBrackets ? (
-                <div>
-                  <label
-                    htmlFor={taxRateId}
-                    className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-                  >
-                    Single Average Tax Rate (%)
-                  </label>
-                  <NumericInput
-                    id={taxRateId}
-                    min={0}
-                    max={75}
-                    step={0.5}
-                    noPrivacy
-                    required
-                    autoFocus
-                    value={
-                      draftTaxDragPct.trim() === ""
-                        ? 0
-                        : Number(draftTaxDragPct)
-                    }
-                    onChange={(val) => setDraftTaxDragPct(String(val))}
-                    className="w-full"
-                    inputClassName="min-h-[38px] rounded-xl px-2.5 py-1.5 text-sm text-right"
-                  />
-                </div>
-              ) : (
-                <TaxBracketsEditor
-                  currency={currency}
-                  draftTaxBrackets={draftTaxBrackets}
-                  selectedProvince={selectedProvince}
-                  onSelectProvince={setSelectedProvince}
-                  onPopulateProvince={() =>
-                    setDraftTaxBrackets(
-                      toDraftBracketRows(
-                        build2026ProvincialAverageTaxBrackets(selectedProvince),
-                      ),
-                    )
-                  }
-                  onUpdateRow={(id, patch) =>
-                    setDraftTaxBrackets((prev) =>
-                      prev.map((r) => (r.id === id ? { ...r, ...patch } : r)),
-                    )
-                  }
-                  onAddBracket={handleAddDraftBracket}
-                  onRemoveBracket={handleRemoveDraftBracket}
-                  onClearBrackets={() => setDraftTaxBrackets([])}
-                />
-              )}
-            </div>
-
-            <TaxSplittingSection
-              draftIncomeSplitting={draftIncomeSplitting}
-              draftUseBrackets={draftUseBrackets}
-              parsedSplitPrimaryPct={parsedSplitPrimaryPct}
-              householdPeople={householdPeople}
-              primaryPerson={primaryPerson}
-              spousePerson={spousePerson}
-              primaryPersonName={primaryPersonName}
-              spousePersonName={spousePersonName}
-              onToggleSplitting={setDraftIncomeSplitting}
-              onChangeSplitPct={setDraftSplitPrimaryPct}
-            />
-
-            <div className="rounded-xl bg-white dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 p-3 space-y-1.5 text-xs">
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                <span>Annual Income (Current)</span>
-                <span className="font-mono tabular-nums">
-                  {fmt(currentAnnualIncome)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-500 dark:text-slate-400">
-                <span>Pre-tax Annual Expenses</span>
-                <span className="font-mono tabular-nums">
-                  {fmt(combinedAnnualExpenses)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
-                <span>
-                  Taxable Base ({getTaxBaseModeShortLabel(previewTaxCalc.mode)})
-                </span>
-                <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
-                  {fmt(previewTaxCalc.taxableBaseReal)}
-                </span>
-              </div>
-              {previewTaxCalc.incomeSplittingEnabled && (
-                <div className="pt-1 pb-0.5 space-y-1 border-t border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                      <PersonBadge
-                        person={primaryPerson}
-                        people={householdPeople}
-                        iconClassName="w-3 h-3 shrink-0"
-                        className="text-[11px] font-medium px-1.5 py-0.5 rounded"
-                      >
-                        {primaryPersonName}
-                      </PersonBadge>
-                      <span className="truncate">
-                        ({previewTaxCalc.primarySplitPct}% ·{" "}
-                        {previewTaxCalc.primaryRatePct.toFixed(1)}%)
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums shrink-0">
-                      {fmt(previewTaxCalc.primaryBaseReal)} →{" "}
-                      {fmt(previewTaxCalc.primaryTaxReal)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 min-w-0 truncate">
-                      <PersonBadge
-                        person={spousePerson}
-                        people={householdPeople}
-                        iconClassName="w-3 h-3 shrink-0"
-                        className="text-[11px] font-medium px-1.5 py-0.5 rounded"
-                      >
-                        {spousePersonName ?? "Spouse"}
-                      </PersonBadge>
-                      <span className="truncate">
-                        ({previewTaxCalc.spouseSplitPct}% ·{" "}
-                        {previewTaxCalc.spouseRatePct.toFixed(1)}%)
-                      </span>
-                    </span>
-                    <span className="font-mono tabular-nums shrink-0">
-                      {fmt(previewTaxCalc.spouseBaseReal)} →{" "}
-                      {fmt(previewTaxCalc.spouseTaxReal)}
-                    </span>
-                  </div>
-                </div>
-              )}
-              <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between font-bold text-slate-900 dark:text-slate-50">
-                <span>
-                  Calculated Annual Income Tax (
-                  {previewTaxCalc.effectiveRatePct.toFixed(1)}%
-                  {previewTaxCalc.incomeSplittingEnabled ? " blended" : ""})
-                </span>
-                <span className="font-mono tabular-nums font-bold text-slate-950 dark:text-white">
-                  {fmt(previewTaxCalc.taxReal)}/yr
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-            >
-              Save Tax Settings
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </ModalDialog>
   );
 }

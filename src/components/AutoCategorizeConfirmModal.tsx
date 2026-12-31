@@ -7,7 +7,6 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import type {
   CategorizationRule,
   Category,
@@ -20,13 +19,12 @@ import {
   applySelectedRuleMatches,
 } from "../utils/categorizer";
 import { buildCategoryDisplayNameMap, formatCurrency } from "../utils/defaults";
+import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BACKDROP,
   MODAL_CLOSE_BTN,
   MODAL_FOOTER,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
   MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
@@ -1104,8 +1102,6 @@ export function AutoCategorizeConfirmModal({
     );
   }, [open]);
 
-  useEscapeKey(open, onClose);
-
   useEffect(() => {
     void activeSection;
     void viewMode;
@@ -1252,195 +1248,183 @@ export function AutoCategorizeConfirmModal({
   };
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="autocat-confirm-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open={open}
+      onClose={onClose}
+      maxWidthClass="max-w-4xl"
+      ariaLabelledBy="autocat-confirm-title"
     >
-      <div className={`max-w-4xl ${MODAL_PANEL_BASE}`}>
-        {/* Header */}
-        <AutoCatHeaderBlock
-          scopedTransactionIds={scopedTransactionIds}
-          scopeLabel={scopeLabel}
-          targetCount={targetTransactions.length}
-          applicableCount={analysis.applicableCount}
-          uncatCount={uncatCount}
-          diffCount={diffCount}
-          onClose={onClose}
-        />
+      {/* Header */}
+      <AutoCatHeaderBlock
+        scopedTransactionIds={scopedTransactionIds}
+        scopeLabel={scopeLabel}
+        targetCount={targetTransactions.length}
+        applicableCount={analysis.applicableCount}
+        uncatCount={uncatCount}
+        diffCount={diffCount}
+        onClose={onClose}
+      />
 
-        {/* Section Tabs */}
-        <div className="px-4 sm:px-5 pt-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-4 shrink-0 bg-slate-50/80 dark:bg-slate-900/60">
-          <button
-            type="button"
-            onClick={() => setActiveSection("uncategorized")}
-            className={`pb-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
-              activeSection === "uncategorized"
-                ? "border-blue-600 text-blue-700 dark:text-blue-300"
-                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+      {/* Section Tabs */}
+      <div className="px-4 sm:px-5 pt-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center gap-4 shrink-0 bg-slate-50/80 dark:bg-slate-900/60">
+        <button
+          type="button"
+          onClick={() => setActiveSection("uncategorized")}
+          className={`pb-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+            activeSection === "uncategorized"
+              ? "border-blue-600 text-blue-700 dark:text-blue-300"
+              : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+          }`}
+        >
+          Uncategorized ({uncatCount.toLocaleString()})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSection("differing")}
+          className={`pb-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
+            activeSection === "differing"
+              ? "border-blue-600 text-blue-700 dark:text-blue-300"
+              : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+          }`}
+        >
+          <span>Differing Assignments</span>
+          <span
+            className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums ${
+              diffCount > 0
+                ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
+                : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
             }`}
           >
-            Uncategorized ({uncatCount.toLocaleString()})
-          </button>
+            {diffCount.toLocaleString()}
+          </span>
+        </button>
+      </div>
+
+      {feedbackBanner && (
+        <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300 shrink-0">
+          <span className="inline-flex items-center gap-1.5">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            {feedbackBanner}
+          </span>
           <button
             type="button"
-            onClick={() => setActiveSection("differing")}
-            className={`pb-2 text-xs font-semibold border-b-2 transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
-              activeSection === "differing"
-                ? "border-blue-600 text-blue-700 dark:text-blue-300"
-                : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
+            onClick={() => setFeedbackBanner(null)}
+            aria-label="Dismiss message"
+            className="text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] cursor-pointer"
           >
-            <span>Differing Assignments</span>
-            <span
-              className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tabular-nums ${
-                diffCount > 0
-                  ? "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              {diffCount.toLocaleString()}
-            </span>
+            Dismiss
           </button>
         </div>
+      )}
 
-        {feedbackBanner && (
-          <div className="px-5 py-2 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-300 shrink-0">
-            <span className="inline-flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 shrink-0" />
-              {feedbackBanner}
-            </span>
-            <button
-              type="button"
-              onClick={() => setFeedbackBanner(null)}
-              aria-label="Dismiss message"
-              className="text-emerald-600 dark:text-emerald-400 hover:underline text-[11px] cursor-pointer"
-            >
-              Dismiss
-            </button>
-          </div>
+      {/* Summary Strip & View Toggle */}
+      <AutoCatSummaryStrip
+        activeSection={activeSection}
+        uncatCount={uncatCount}
+        remainingUncategorized={remainingUncategorized}
+        viewMode={viewMode}
+        categoryGroupCount={categoryGroups.length}
+        diffCount={diffCount}
+        diffViewMode={diffViewMode}
+        differingRuleGroupCount={differingRuleGroups.length}
+        allDiffSelected={allDiffSelected}
+        selectedDiffCount={selectedDiffIds.size}
+        onChangeViewMode={setViewMode}
+        onChangeDiffViewMode={setDiffViewMode}
+        onToggleAllDiff={handleToggleAllDiff}
+      />
+
+      {/* Content Body */}
+      <div className="flex-1 overflow-y-auto thin-scrollbar">
+        {activeSection === "uncategorized" ? (
+          <UncategorizedMatchesPanel
+            uncatCount={uncatCount}
+            diffCount={diffCount}
+            viewMode={viewMode}
+            categoryGroups={categoryGroups}
+            displayedTransactions={displayedTransactions}
+            categoryNames={categoryNames}
+            currency={currency}
+            safePage={safePage}
+            totalPages={totalPages}
+            totalListCount={activeTransactionList.length}
+            onChangePage={setPage}
+            onSwitchToDiffering={() => setActiveSection("differing")}
+          />
+        ) : (
+          <DifferingMatchesPanel
+            diffCount={diffCount}
+            diffViewMode={diffViewMode}
+            differingRuleGroups={differingRuleGroups}
+            displayedTransactions={displayedTransactions}
+            selectedDiffIds={selectedDiffIds}
+            allDiffSelected={allDiffSelected}
+            selectedRuleTargetByRuleId={selectedRuleTargetByRuleId}
+            categoryNames={categoryNames}
+            currency={currency}
+            canUpdateRule={Boolean(onUpdateRule)}
+            safePage={safePage}
+            totalPages={totalPages}
+            totalListCount={activeTransactionList.length}
+            onChangePage={setPage}
+            onToggleAllDiff={handleToggleAllDiff}
+            onToggleDiffSelection={toggleDiffSelection}
+            onSelectRuleTarget={(ruleId, catId) =>
+              setSelectedRuleTargetByRuleId((prev) => ({
+                ...prev,
+                [ruleId]: catId,
+              }))
+            }
+            onUpdateRuleCategory={handleUpdateRuleCategory}
+            onApplyDiffering={handleApplyDiffering}
+          />
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className={`${MODAL_FOOTER} justify-end`}>
+        <button type="button" onClick={onClose} className={MODAL_SECONDARY_BTN}>
+          {analysis.applicableCount > 0 ? "Cancel" : "Close"}
+        </button>
+
+        {activeSection === "uncategorized" && uncatCount > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              onConfirm(
+                applySelectedRuleMatches(
+                  transactions,
+                  analysis.uncategorizedMatches,
+                ),
+                uncatCount,
+                {
+                  keepOpen: false,
+                  actionLabel: `Auto-categorize ${uncatCount} transaction${
+                    uncatCount === 1 ? "" : "s"
+                  }`,
+                },
+              )
+            }
+            className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            {`Apply ${uncatCount.toLocaleString()} Categorization${uncatCount === 1 ? "" : "s"}`}
+          </button>
         )}
 
-        {/* Summary Strip & View Toggle */}
-        <AutoCatSummaryStrip
-          activeSection={activeSection}
-          uncatCount={uncatCount}
-          remainingUncategorized={remainingUncategorized}
-          viewMode={viewMode}
-          categoryGroupCount={categoryGroups.length}
-          diffCount={diffCount}
-          diffViewMode={diffViewMode}
-          differingRuleGroupCount={differingRuleGroups.length}
-          allDiffSelected={allDiffSelected}
-          selectedDiffCount={selectedDiffIds.size}
-          onChangeViewMode={setViewMode}
-          onChangeDiffViewMode={setDiffViewMode}
-          onToggleAllDiff={handleToggleAllDiff}
-        />
-
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto thin-scrollbar">
-          {activeSection === "uncategorized" ? (
-            <UncategorizedMatchesPanel
-              uncatCount={uncatCount}
-              diffCount={diffCount}
-              viewMode={viewMode}
-              categoryGroups={categoryGroups}
-              displayedTransactions={displayedTransactions}
-              categoryNames={categoryNames}
-              currency={currency}
-              safePage={safePage}
-              totalPages={totalPages}
-              totalListCount={activeTransactionList.length}
-              onChangePage={setPage}
-              onSwitchToDiffering={() => setActiveSection("differing")}
-            />
-          ) : (
-            <DifferingMatchesPanel
-              diffCount={diffCount}
-              diffViewMode={diffViewMode}
-              differingRuleGroups={differingRuleGroups}
-              displayedTransactions={displayedTransactions}
-              selectedDiffIds={selectedDiffIds}
-              allDiffSelected={allDiffSelected}
-              selectedRuleTargetByRuleId={selectedRuleTargetByRuleId}
-              categoryNames={categoryNames}
-              currency={currency}
-              canUpdateRule={Boolean(onUpdateRule)}
-              safePage={safePage}
-              totalPages={totalPages}
-              totalListCount={activeTransactionList.length}
-              onChangePage={setPage}
-              onToggleAllDiff={handleToggleAllDiff}
-              onToggleDiffSelection={toggleDiffSelection}
-              onSelectRuleTarget={(ruleId, catId) =>
-                setSelectedRuleTargetByRuleId((prev) => ({
-                  ...prev,
-                  [ruleId]: catId,
-                }))
-              }
-              onUpdateRuleCategory={handleUpdateRuleCategory}
-              onApplyDiffering={handleApplyDiffering}
-            />
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className={`${MODAL_FOOTER} justify-end`}>
+        {activeSection === "differing" && diffCount > 0 && (
           <button
             type="button"
-            onClick={onClose}
-            className={MODAL_SECONDARY_BTN}
+            onClick={applyAllDiffering}
+            className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
           >
-            {analysis.applicableCount > 0 ? "Cancel" : "Close"}
+            <Sparkles className="w-3.5 h-3.5" />
+            {selectedDiffIds.size > 0
+              ? `Update ${selectedDiffIds.size.toLocaleString()} Selected`
+              : `Update All ${diffCount.toLocaleString()}`}
           </button>
-
-          {activeSection === "uncategorized" && uncatCount > 0 && (
-            <button
-              type="button"
-              onClick={() =>
-                onConfirm(
-                  applySelectedRuleMatches(
-                    transactions,
-                    analysis.uncategorizedMatches,
-                  ),
-                  uncatCount,
-                  {
-                    keepOpen: false,
-                    actionLabel: `Auto-categorize ${uncatCount} transaction${
-                      uncatCount === 1 ? "" : "s"
-                    }`,
-                  },
-                )
-              }
-              className={`${MODAL_PRIMARY_BTN} inline-flex items-center gap-1.5 whitespace-nowrap`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {`Apply ${uncatCount.toLocaleString()} Categorization${uncatCount === 1 ? "" : "s"}`}
-            </button>
-          )}
-
-          {activeSection === "differing" && diffCount > 0 && (
-            <button
-              type="button"
-              onClick={applyAllDiffering}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              {selectedDiffIds.size > 0
-                ? `Update ${selectedDiffIds.size.toLocaleString()} Selected`
-                : `Update All ${diffCount.toLocaleString()}`}
-            </button>
-          )}
-        </div>
+        )}
       </div>
-    </div>
+    </ModalDialog>
   );
 }

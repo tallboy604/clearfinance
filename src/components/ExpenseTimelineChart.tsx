@@ -1,16 +1,26 @@
 import { BarChart3 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { FireAssumptions, FireExpenseWorksheet } from "../types/fire";
-import { formatCompactAxis, niceCeiling } from "../utils/chartHelpers";
+import {
+  getTimelineLabelStep,
+  type HorizonChoice,
+  niceCeiling,
+} from "../utils/chartHelpers";
 import { formatCurrency } from "../utils/defaults";
 import {
   buildAnnualExpenseTimeline,
   summarizeExpenseWorksheet,
 } from "../utils/fireExpenseWorksheet";
 import { computeAnnualTax } from "../utils/fireTax";
-
-const PRESET_HORIZONS = [10, 15, 20, 30] as const;
-type HorizonChoice = "full" | (typeof PRESET_HORIZONS)[number];
+import {
+  TIMELINE_CHART_GEOMETRY,
+  TimelineBarSlot,
+  TimelineChartHeader,
+  TimelineChartSection,
+  TimelineChartSvgFrame,
+  TimelineLegendFooter,
+  useHorizonOptions,
+} from "./TimelineChartCard";
 
 const COLOR_REGULAR = "#3B82F6"; // blue-500
 const COLOR_INFREQUENT = "#F59E0B"; // amber-500
@@ -35,14 +45,6 @@ interface TimelineStats {
   lowestTotal: number;
   average: number;
   spikeYears: number;
-}
-
-function getLabelStep(length: number): number {
-  if (length > 45) return 5;
-  if (length > 25) return 4;
-  if (length > 16) return 3;
-  if (length > 10) return 2;
-  return 1;
 }
 
 function computeTimelineStats(
@@ -84,11 +86,6 @@ function ExpenseTimelineBarGroup({
   idx,
   pointsCount,
   labelStep,
-  padTop,
-  padLeft,
-  padBottom,
-  plotH,
-  baseY,
   slotW,
   barW,
   barRadius,
@@ -104,11 +101,6 @@ function ExpenseTimelineBarGroup({
   idx: number;
   pointsCount: number;
   labelStep: number;
-  padTop: number;
-  padLeft: number;
-  padBottom: number;
-  plotH: number;
-  baseY: number;
   slotW: number;
   barW: number;
   barRadius: number;
@@ -120,7 +112,8 @@ function ExpenseTimelineBarGroup({
   onHover: (year: number) => void;
   onActivate: (year: number) => void;
 }) {
-  const cx = padLeft + slotW * idx + slotW / 2;
+  const { pad, plotH, baseY } = TIMELINE_CHART_GEOMETRY;
+  const cx = pad.left + slotW * idx + slotW / 2;
   const x = cx - barW / 2;
 
   const regH = maxVal > 0 ? (pt.regularTotal / maxVal) * plotH : 0;
@@ -131,50 +124,19 @@ function ExpenseTimelineBarGroup({
   const infY = regY - infH;
   const taxY = infY - taxH;
 
-  const isLast = idx === pointsCount - 1;
-  const distFromLastTick = idx % labelStep;
-  const showLabel =
-    distFromLastTick === 0 ||
-    (isLast && distFromLastTick >= Math.ceil(labelStep / 2));
-
   return (
-    <g
-      role="menuitem"
-      tabIndex={0}
-      aria-label={`${pt.year} projected expenses: ${fmt(pt.totalWithTax)}`}
-      className="cursor-pointer focus:outline-none"
-      onMouseEnter={() => onHover(pt.year)}
-      onClick={() => onActivate(pt.year)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onActivate(pt.year);
-        }
-      }}
-      style={{
-        opacity: isDimmed ? 0.55 : 1,
-        transition: "opacity 120ms ease",
-      }}
+    <TimelineBarSlot
+      year={pt.year}
+      idx={idx}
+      totalCount={pointsCount}
+      slotW={slotW}
+      labelStep={labelStep}
+      isActive={isActive}
+      isDimmed={isDimmed}
+      ariaLabel={`${pt.year} projected expenses: ${fmt(pt.totalWithTax)}`}
+      onHover={onHover}
+      onActivate={onActivate}
     >
-      {isActive && (
-        <rect
-          x={padLeft + slotW * idx + 1}
-          y={padTop}
-          width={Math.max(0, slotW - 2)}
-          height={plotH}
-          rx={4}
-          className="fill-slate-100/80 dark:fill-slate-800/45"
-        />
-      )}
-
-      <rect
-        x={padLeft + slotW * idx}
-        y={padTop}
-        width={slotW}
-        height={plotH + padBottom}
-        fill="transparent"
-      />
-
       {regH > 0 && (
         <rect
           x={x}
@@ -207,22 +169,7 @@ function ExpenseTimelineBarGroup({
           fill={COLOR_TAX}
         />
       )}
-
-      {showLabel && (
-        <text
-          x={cx}
-          y={baseY + 15}
-          textAnchor="middle"
-          className={`text-[9px] font-mono ${
-            isActive
-              ? "fill-slate-900 dark:fill-slate-50 font-bold"
-              : "fill-slate-500 dark:fill-slate-400"
-          }`}
-        >
-          {pt.year}
-        </text>
-      )}
-    </g>
+    </TimelineBarSlot>
   );
 }
 
@@ -377,142 +324,161 @@ function ExpenseTimelineActiveReadout({
   );
 }
 
-function ExpenseTimelineHeader({
-  currency,
+function TaxToggleButton({
   hasConfiguredTax,
   includeTax,
   effectiveBaselineRatePct,
-  horizonOptions,
-  horizonChoice,
-  resolvedFullHorizon,
-  onToggleTax,
-  onSelectHorizon,
+  onToggle,
 }: {
-  currency: string;
   hasConfiguredTax: boolean;
   includeTax: boolean;
   effectiveBaselineRatePct: number;
-  horizonOptions: HorizonChoice[];
-  horizonChoice: HorizonChoice;
-  resolvedFullHorizon: number;
-  onToggleTax: () => void;
-  onSelectHorizon: (opt: HorizonChoice) => void;
+  onToggle: () => void;
 }) {
+  if (!hasConfiguredTax) return null;
   return (
-    <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-      <div className="flex items-start gap-2.5 min-w-0">
-        <BarChart3 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-        <div className="min-w-0">
-          <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
-            Annual Expenses Over Time
-          </h3>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Actual non-amortized infrequent expenses shown in the years they
-            occur (today&apos;s {currency}).
-          </p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 shrink-0">
-        {hasConfiguredTax && (
-          <button
-            type="button"
-            onClick={onToggleTax}
-            aria-pressed={includeTax}
-            className={`min-h-[28px] px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-              includeTax
-                ? "border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300"
-                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-            }`}
-          >
-            {includeTax
-              ? `Incl. Tax (${effectiveBaselineRatePct.toFixed(1)}%)`
-              : "Excl. Tax"}
-          </button>
-        )}
-
-        <fieldset
-          aria-label="Chart time horizon"
-          className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 m-0"
-        >
-          {horizonOptions.map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              aria-pressed={horizonChoice === opt}
-              onClick={() => onSelectHorizon(opt)}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
-                horizonChoice === opt
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
-              }`}
-            >
-              {opt === "full"
-                ? `Full (${resolvedFullHorizon} yr)`
-                : `${opt} yr`}
-            </button>
-          ))}
-        </fieldset>
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={includeTax}
+      className={`min-h-[28px] px-2.5 py-1 rounded-lg border text-[11px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+        includeTax
+          ? "border-rose-200 dark:border-rose-900/70 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-300"
+          : "border-slate-200 dark:border-slate-700 bg-white dark:bg-[#1B2329] text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+      }`}
+    >
+      {includeTax
+        ? `Incl. Tax (${effectiveBaselineRatePct.toFixed(1)}%)`
+        : "Excl. Tax"}
+    </button>
   );
 }
 
-function ExpenseTimelineLegend({
-  showTax,
-  hasInfrequentInHorizon,
-  amortizedBaseline,
-  spikeYears,
+function ExpenseTimelineBody({
+  points,
+  stats,
   horizonYears,
+  amortizedBaseline,
+  maxVal,
+  currency,
+  showTax,
+  hoveredYear,
+  activePoint,
+  hasInfrequentInHorizon,
+  legendItems,
   fmt,
+  getPointTotal,
+  onHoverYear,
+  onActivateYear,
+  onSelectYear,
 }: {
-  showTax: boolean;
-  hasInfrequentInHorizon: boolean;
-  amortizedBaseline: number;
-  spikeYears: number;
+  points: TimelinePoint[];
+  stats: TimelineStats;
   horizonYears: number;
+  amortizedBaseline: number;
+  maxVal: number;
+  currency: string;
+  showTax: boolean;
+  hoveredYear: number | null;
+  activePoint: TimelinePoint | null;
+  hasInfrequentInHorizon: boolean;
+  legendItems: { color: string; label: string }[];
   fmt: (val: number) => string;
+  getPointTotal: (pt: TimelinePoint) => number;
+  onHoverYear: (yr: number | null) => void;
+  onActivateYear: (yr: number) => void;
+  onSelectYear?: (yr: number) => void;
 }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="w-2.5 h-2.5 rounded-xs shrink-0"
-            style={{ backgroundColor: COLOR_REGULAR }}
-          />
-          Regular annual
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span
-            className="w-2.5 h-2.5 rounded-xs shrink-0"
-            style={{ backgroundColor: COLOR_INFREQUENT }}
-          />
-          Infrequent (actual)
-        </span>
-        {showTax && (
-          <span className="inline-flex items-center gap-1.5">
-            <span
-              className="w-2.5 h-2.5 rounded-xs shrink-0"
-              style={{ backgroundColor: COLOR_TAX }}
-            />
-            Income tax
-          </span>
-        )}
-        {hasInfrequentInHorizon && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-4 h-0 border-t-2 border-dashed border-slate-600 dark:border-slate-300 shrink-0" />
-            Amortized avg ({fmt(amortizedBaseline)})
-          </span>
-        )}
-      </div>
+  const { width, pad, plotW, plotH } = TIMELINE_CHART_GEOMETRY;
+  const slotW = points.length > 0 ? plotW / points.length : plotW;
+  const barW = Math.min(18, Math.max(3, slotW * 0.54));
+  const barRadius = barW < 6 ? 1 : 2;
+  const labelStep = getTimelineLabelStep(points.length);
+  const baselineY =
+    pad.top + plotH - (maxVal > 0 ? (amortizedBaseline / maxVal) * plotH : 0);
 
-      {hasInfrequentInHorizon && (
-        <span className="font-mono tabular-nums text-[10px]">
-          {spikeYears} of {horizonYears} yr{horizonYears === 1 ? "" : "s"} with
-          infrequent outlays
-        </span>
+  return (
+    <div className="p-4 space-y-3">
+      <ExpenseTimelineSummaryStrip
+        stats={stats}
+        horizonYears={horizonYears}
+        amortizedBaseline={amortizedBaseline}
+        fmt={fmt}
+        onSelectYear={onSelectYear}
+      />
+
+      <TimelineChartSvgFrame
+        pointsCount={points.length}
+        maxVal={maxVal}
+        currency={currency}
+        ariaLabel={`Projected annual expenses over ${horizonYears} years with non-amortized infrequent expenses`}
+        onMouseLeave={() => onHoverYear(null)}
+      >
+        {points.map((pt, idx) => (
+          <ExpenseTimelineBarGroup
+            key={pt.year}
+            pt={pt}
+            idx={idx}
+            pointsCount={points.length}
+            labelStep={labelStep}
+            slotW={slotW}
+            barW={barW}
+            barRadius={barRadius}
+            maxVal={maxVal}
+            showTax={showTax}
+            isActive={activePoint?.year === pt.year}
+            isDimmed={hoveredYear !== null && hoveredYear !== pt.year}
+            fmt={fmt}
+            onHover={onHoverYear}
+            onActivate={onActivateYear}
+          />
+        ))}
+
+        {hasInfrequentInHorizon && amortizedBaseline > 0 && (
+          <g pointerEvents="none">
+            <line
+              x1={pad.left}
+              x2={width - pad.right}
+              y1={baselineY}
+              y2={baselineY}
+              stroke="currentColor"
+              strokeWidth={1}
+              strokeDasharray="4 3"
+              className="text-slate-600 dark:text-slate-300"
+            />
+          </g>
+        )}
+      </TimelineChartSvgFrame>
+
+      {activePoint && (
+        <ExpenseTimelineActiveReadout
+          activePoint={activePoint}
+          peakYear={stats.peak.year}
+          peakHasInfrequent={stats.peak.infrequentTotal > 0}
+          showTax={showTax}
+          hasInfrequentInHorizon={hasInfrequentInHorizon}
+          amortizedBaseline={amortizedBaseline}
+          pointTotal={getPointTotal(activePoint)}
+          fmt={fmt}
+        />
       )}
+
+      <TimelineLegendFooter
+        items={legendItems}
+        extraLegend={
+          hasInfrequentInHorizon ? (
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-4 h-0 border-t-2 border-dashed border-slate-600 dark:border-slate-300 shrink-0" />
+              Amortized avg ({fmt(amortizedBaseline)})
+            </span>
+          ) : undefined
+        }
+        rightText={
+          hasInfrequentInHorizon
+            ? `${stats.spikeYears} of ${horizonYears} yr${horizonYears === 1 ? "" : "s"} with infrequent outlays`
+            : undefined
+        }
+      />
     </div>
   );
 }
@@ -531,11 +497,8 @@ export function ExpenseTimelineChart({
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
   const [pinnedYear, setPinnedYear] = useState<number | null>(null);
 
-  const resolvedFullHorizon = Math.max(1, Math.round(fullHorizonYears));
-  const horizonOptions = useMemo<HorizonChoice[]>(
-    () => [...PRESET_HORIZONS.filter((yr) => yr < resolvedFullHorizon), "full"],
-    [resolvedFullHorizon],
-  );
+  const { resolvedFullHorizon, horizonOptions } =
+    useHorizonOptions(fullHorizonYears);
   const horizonYears =
     horizonChoice === "full"
       ? resolvedFullHorizon
@@ -630,30 +593,11 @@ export function ExpenseTimelineChart({
   }, [amortizedBaseline, points, getPointTotal]);
 
   const hasData = maxVal > 0 && points.some((pt) => getPointTotal(pt) > 0);
-
-  const width = 920;
-  const height = 276;
-  const pad = { top: 20, right: 16, bottom: 38, left: 60 };
-  const plotW = width - pad.left - pad.right;
-  const plotH = height - pad.top - pad.bottom;
-
-  const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const yOf = (val: number) =>
-    pad.top + plotH - (maxVal > 0 ? (val / maxVal) * plotH : 0);
-  const baseY = pad.top + plotH;
-
-  const slotW = points.length > 0 ? plotW / points.length : plotW;
-  const barW = Math.min(18, Math.max(3, slotW * 0.54));
-  const barRadius = barW < 6 ? 1 : 2;
-  const labelStep = getLabelStep(points.length);
-
   const activeYear = hoveredYear ?? pinnedYear ?? stats?.peak.year ?? null;
   const activePoint =
     activeYear !== null
       ? (points.find((pt) => pt.year === activeYear) ?? null)
       : null;
-
-  const baselineY = yOf(amortizedBaseline);
   const hasInfrequentInHorizon = points.some((pt) => pt.infrequentTotal > 0);
 
   const handleActivateYear = (yr: number) => {
@@ -664,21 +608,36 @@ export function ExpenseTimelineChart({
     }
   };
 
+  const legendItems = [
+    { color: COLOR_REGULAR, label: "Regular annual" },
+    { color: COLOR_INFREQUENT, label: "Infrequent (actual)" },
+    ...(showTax ? [{ color: COLOR_TAX, label: "Income tax" }] : []),
+  ];
+
   return (
-    <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-      <ExpenseTimelineHeader
-        currency={currency}
-        hasConfiguredTax={hasConfiguredTax}
-        includeTax={includeTax}
-        effectiveBaselineRatePct={effectiveBaselineRatePct}
+    <TimelineChartSection>
+      <TimelineChartHeader
+        icon={
+          <BarChart3 className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        }
+        title="Annual Expenses Over Time"
+        subtitle={`Actual non-amortized infrequent expenses shown in the years they occur (today's ${currency}).`}
+        horizonAriaLabel="Chart time horizon"
         horizonOptions={horizonOptions}
         horizonChoice={horizonChoice}
         resolvedFullHorizon={resolvedFullHorizon}
-        onToggleTax={() => setIncludeTax((prev) => !prev)}
         onSelectHorizon={(opt) => {
           setHorizonChoice(opt);
           setPinnedYear(null);
         }}
+        rightControls={
+          <TaxToggleButton
+            hasConfiguredTax={hasConfiguredTax}
+            includeTax={includeTax}
+            effectiveBaselineRatePct={effectiveBaselineRatePct}
+            onToggle={() => setIncludeTax((prev) => !prev)}
+          />
+        }
       />
 
       {!hasData || !stats ? (
@@ -687,119 +646,25 @@ export function ExpenseTimelineChart({
           over time.
         </div>
       ) : (
-        <div className="p-4 space-y-3">
-          <ExpenseTimelineSummaryStrip
-            stats={stats}
-            horizonYears={horizonYears}
-            amortizedBaseline={amortizedBaseline}
-            fmt={fmt}
-            onSelectYear={onSelectYear}
-          />
-
-          <div className="overflow-x-auto">
-            <svg
-              viewBox={`0 0 ${width} ${height}`}
-              className={`w-full h-auto select-none ${points.length > 30 ? "min-w-[600px]" : "min-w-[540px]"}`}
-              role="img"
-              aria-label={`Projected annual expenses over ${horizonYears} years with non-amortized infrequent expenses`}
-              onMouseLeave={() => setHoveredYear(null)}
-            >
-              {yTicks.map((t) => {
-                const val = maxVal * t;
-                const y = yOf(val);
-                return (
-                  <g key={t}>
-                    <line
-                      x1={pad.left}
-                      x2={width - pad.right}
-                      y1={y}
-                      y2={y}
-                      stroke="currentColor"
-                      strokeWidth={t === 0 ? 0.75 : 0.6}
-                      strokeDasharray={t === 0 ? undefined : "3 3"}
-                      className={
-                        t === 0
-                          ? "text-slate-300 dark:text-slate-700"
-                          : "text-slate-200 dark:text-slate-800"
-                      }
-                    />
-                    <text
-                      x={pad.left - 8}
-                      y={y + 3}
-                      textAnchor="end"
-                      className="fill-slate-500 dark:fill-slate-400 text-[9px] font-mono"
-                    >
-                      {formatCompactAxis(val, currency)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {points.map((pt, idx) => (
-                <ExpenseTimelineBarGroup
-                  key={pt.year}
-                  pt={pt}
-                  idx={idx}
-                  pointsCount={points.length}
-                  labelStep={labelStep}
-                  padTop={pad.top}
-                  padLeft={pad.left}
-                  padBottom={pad.bottom}
-                  plotH={plotH}
-                  baseY={baseY}
-                  slotW={slotW}
-                  barW={barW}
-                  barRadius={barRadius}
-                  maxVal={maxVal}
-                  showTax={showTax}
-                  isActive={activePoint?.year === pt.year}
-                  isDimmed={hoveredYear !== null && hoveredYear !== pt.year}
-                  fmt={fmt}
-                  onHover={setHoveredYear}
-                  onActivate={handleActivateYear}
-                />
-              ))}
-
-              {hasInfrequentInHorizon && amortizedBaseline > 0 && (
-                <g pointerEvents="none">
-                  <line
-                    x1={pad.left}
-                    x2={width - pad.right}
-                    y1={baselineY}
-                    y2={baselineY}
-                    stroke="currentColor"
-                    strokeWidth={1}
-                    strokeDasharray="4 3"
-                    className="text-slate-600 dark:text-slate-300"
-                  />
-                </g>
-              )}
-            </svg>
-          </div>
-
-          {activePoint && (
-            <ExpenseTimelineActiveReadout
-              activePoint={activePoint}
-              peakYear={stats.peak.year}
-              peakHasInfrequent={stats.peak.infrequentTotal > 0}
-              showTax={showTax}
-              hasInfrequentInHorizon={hasInfrequentInHorizon}
-              amortizedBaseline={amortizedBaseline}
-              pointTotal={getPointTotal(activePoint)}
-              fmt={fmt}
-            />
-          )}
-
-          <ExpenseTimelineLegend
-            showTax={showTax}
-            hasInfrequentInHorizon={hasInfrequentInHorizon}
-            amortizedBaseline={amortizedBaseline}
-            spikeYears={stats.spikeYears}
-            horizonYears={horizonYears}
-            fmt={fmt}
-          />
-        </div>
+        <ExpenseTimelineBody
+          points={points}
+          stats={stats}
+          horizonYears={horizonYears}
+          amortizedBaseline={amortizedBaseline}
+          maxVal={maxVal}
+          currency={currency}
+          showTax={showTax}
+          hoveredYear={hoveredYear}
+          activePoint={activePoint}
+          hasInfrequentInHorizon={hasInfrequentInHorizon}
+          legendItems={legendItems}
+          fmt={fmt}
+          getPointTotal={getPointTotal}
+          onHoverYear={setHoveredYear}
+          onActivateYear={handleActivateYear}
+          onSelectYear={onSelectYear}
+        />
       )}
-    </section>
+    </TimelineChartSection>
   );
 }

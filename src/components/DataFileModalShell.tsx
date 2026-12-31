@@ -15,18 +15,16 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
-import { useEscapeKey } from "../hooks/useEscapeKey";
 import { isTopLevelWindow } from "../services/localFileTransport";
 import type { SaveChangeSummaryResult } from "../utils/saveChangeSummary";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BACKDROP,
   MODAL_BODY,
   MODAL_CLOSE_BTN,
   MODAL_FOOTER,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
-  MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
   MODAL_SUBTITLE,
   MODAL_TITLE,
@@ -330,14 +328,6 @@ export function DataFileModalShell({
     setConfirmStartOverOpen(false);
   }, [open, activeSuggestedName]);
 
-  useEscapeKey(open, () => {
-    if (confirmStartOverOpen) {
-      if (!isFileBusy) setConfirmStartOverOpen(false);
-      return;
-    }
-    onClose();
-  });
-
   const previewJson = useMemo(() => {
     if (!open || !showRawJson) return "";
     return buildPreviewJson();
@@ -357,19 +347,14 @@ export function DataFileModalShell({
     : `This resets your current ${startOverEntityLabel} in this browser to a blank slate and unlinks any open file. Any file previously saved on your computer will remain untouched.`;
 
   return (
-    <div
-      className={MODAL_BACKDROP}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
-    >
-      <div className={`${MODAL_PANEL_BASE} max-w-md`}>
+    <>
+      <ModalDialog
+        open={open}
+        onClose={onClose}
+        closeOnEscape={!confirmStartOverOpen}
+        maxWidthClass="max-w-md"
+        ariaLabelledBy={titleId}
+      >
         {/* Header */}
         <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -514,7 +499,7 @@ export function DataFileModalShell({
             Done
           </button>
         </div>
-      </div>
+      </ModalDialog>
 
       {onStartOverFromScratch && (
         <ConfirmDialog
@@ -544,6 +529,6 @@ export function DataFileModalShell({
           onCancel={() => setConfirmStartOverOpen(false)}
         />
       )}
-    </div>
+    </>
   );
 }

@@ -30,20 +30,28 @@ import { formatCompactAxis } from "../utils/chartHelpers";
 import type { FirePageTodoTarget } from "../utils/fireChecklist";
 import type {
   DerivedPortfolioMix,
-  resolveEffectiveWeights,
+  EffectiveAssetWeights,
 } from "../utils/fireModeling";
 import type {
   FireProjectionRow,
-  ResolvedProjectionInputs,
+  ProjectionInputSources,
 } from "../utils/fireProjection";
 import { evaluateBasicArithmetic } from "../utils/mathEval";
 import type { FireIncomeSubTab } from "../utils/urlRouting";
 import type { ProjectionControlInfoKey } from "./FireProjectionInfoModals";
+import { ModalDialog } from "./ModalDialog";
+import {
+  MODAL_BODY,
+  MODAL_CLOSE_BTN,
+  MODAL_FOOTER,
+  MODAL_HEADER,
+  MODAL_PRIMARY_BTN,
+  MODAL_SECONDARY_BTN,
+  MODAL_SUBTITLE,
+  MODAL_TITLE,
+} from "./modalStyles";
 import { NumericInput } from "./NumericInput";
 import { TodoBadge } from "./TodoMarker";
-
-type EffectiveAssetWeights = ReturnType<typeof resolveEffectiveWeights>;
-type ProjectionInputSources = ResolvedProjectionInputs["sources"];
 
 interface ArithmeticExpressionHintProps {
   focused: boolean;
@@ -1662,129 +1670,118 @@ export function YearOverrideModal({
   const ovNoteId = useId();
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Escape") onClose();
-      }}
+    <ModalDialog
+      open
+      onClose={onClose}
+      maxWidthClass="max-w-md"
+      ariaLabel={`Customize Year ${editingYearRow.year} (Age ${editingYearRow.age})`}
     >
-      <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
-          <div className="min-w-0">
-            <h3 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 truncate">
-              Customize Year {editingYearRow.year} (Age {editingYearRow.age})
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Override income or expenses in today&apos;s dollars; leave blank
-              to use baseline
-            </p>
-          </div>
+      <div className={MODAL_HEADER}>
+        <div className="min-w-0">
+          <h3 className={MODAL_TITLE}>
+            Customize Year {editingYearRow.year} (Age {editingYearRow.age})
+          </h3>
+          <p className={MODAL_SUBTITLE}>
+            Override income or expenses in today&apos;s dollars; leave blank to
+            use baseline
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close modal"
+          className={MODAL_CLOSE_BTN}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className={`${MODAL_BODY} space-y-3`}>
+        <div className="space-y-1">
+          <label
+            htmlFor={ovIncomeId}
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+          >
+            Annual Income Override (Today&apos;s $)
+          </label>
+          <NumericInput
+            id={ovIncomeId}
+            value={ovIncome.trim() === "" ? null : Number(ovIncome)}
+            min={0}
+            step={1000}
+            allowEmpty
+            onEmpty={() => onChangeIncome("")}
+            onChange={(n) => onChangeIncome(String(Math.round(n)))}
+            placeholder={`Baseline: ${Math.round(editingYearRow.incomeReal)}`}
+            className="w-full"
+            inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={ovExpensesId}
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+          >
+            Annual Expenses Override (Today&apos;s $)
+          </label>
+          <NumericInput
+            id={ovExpensesId}
+            value={ovExpenses.trim() === "" ? null : Number(ovExpenses)}
+            min={0}
+            step={1000}
+            allowEmpty
+            onEmpty={() => onChangeExpenses("")}
+            onChange={(n) => onChangeExpenses(String(Math.round(n)))}
+            placeholder={`Baseline: ${Math.round(editingYearRow.expensesReal)}`}
+            className="w-full"
+            inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label
+            htmlFor={ovNoteId}
+            className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+          >
+            Note
+          </label>
+          <input
+            id={ovNoteId}
+            type="text"
+            value={ovNote}
+            onChange={(e) => onChangeNote(e.target.value)}
+            placeholder="e.g. Sabbatical year, home renovation"
+            className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+          />
+        </div>
+      </div>
+
+      <div className={MODAL_FOOTER}>
+        {existingOverride ? (
+          <button
+            type="button"
+            onClick={onClearOverride}
+            className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+          >
+            Clear override
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="flex items-center gap-2 ml-auto">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className={MODAL_SECONDARY_BTN}
           >
-            <X className="w-4 h-4" />
+            Cancel
+          </button>
+          <button type="button" onClick={onSave} className={MODAL_PRIMARY_BTN}>
+            Save Year
           </button>
         </div>
-
-        <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-          <div className="space-y-1">
-            <label
-              htmlFor={ovIncomeId}
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Annual Income Override (Today&apos;s $)
-            </label>
-            <NumericInput
-              id={ovIncomeId}
-              value={ovIncome.trim() === "" ? null : Number(ovIncome)}
-              min={0}
-              step={1000}
-              allowEmpty
-              onEmpty={() => onChangeIncome("")}
-              onChange={(n) => onChangeIncome(String(Math.round(n)))}
-              placeholder={`Baseline: ${Math.round(editingYearRow.incomeReal)}`}
-              className="w-full"
-              inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor={ovExpensesId}
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Annual Expenses Override (Today&apos;s $)
-            </label>
-            <NumericInput
-              id={ovExpensesId}
-              value={ovExpenses.trim() === "" ? null : Number(ovExpenses)}
-              min={0}
-              step={1000}
-              allowEmpty
-              onEmpty={() => onChangeExpenses("")}
-              onChange={(n) => onChangeExpenses(String(Math.round(n)))}
-              placeholder={`Baseline: ${Math.round(editingYearRow.expensesReal)}`}
-              className="w-full"
-              inputClassName="min-h-[38px] rounded-xl px-3 py-1.5 text-sm"
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label
-              htmlFor={ovNoteId}
-              className="block text-xs font-medium text-slate-700 dark:text-slate-300"
-            >
-              Note
-            </label>
-            <input
-              id={ovNoteId}
-              type="text"
-              value={ovNote}
-              onChange={(e) => onChangeNote(e.target.value)}
-              placeholder="e.g. Sabbatical year, home renovation"
-              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-            />
-          </div>
-        </div>
-
-        <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-          {existingOverride ? (
-            <button
-              type="button"
-              onClick={onClearOverride}
-              className="min-h-[34px] px-2.5 py-1.5 rounded-xl text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-            >
-              Clear override
-            </button>
-          ) : (
-            <span />
-          )}
-          <div className="flex items-center gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              onClick={onSave}
-              className="min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors cursor-pointer shrink-0"
-            >
-              Save Year
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
