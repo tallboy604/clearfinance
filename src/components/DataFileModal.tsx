@@ -1,21 +1,16 @@
-import { useMemo } from 'react';
-import {
-  FileSpreadsheet,
-  FileText,
-  Landmark,
-  Settings2,
-} from 'lucide-react';
+import { FileSpreadsheet, FileText, Landmark, Settings2 } from "lucide-react";
+import { useMemo } from "react";
 import {
   DEFAULT_LEDGER_FILENAME,
   ensureCcfFileName,
-} from '../services/localFile';
-import { LedgerDocument } from '../types/finance';
-import { TransactionExportFormat } from '../utils/transactionExport';
+} from "../services/localFile";
+import type { LedgerDocument } from "../types/finance";
 import {
   summarizeLedgerChangesSinceSave,
-  UnsavedChangeEntry,
-} from '../utils/saveChangeSummary';
-import { DataFileModalShell } from './DataFileModalShell';
+  type UnsavedChangeEntry,
+} from "../utils/saveChangeSummary";
+import type { TransactionExportFormat } from "../utils/transactionExport";
+import { DataFileModalShell } from "./DataFileModalShell";
 
 export interface DataFileModalProps {
   open: boolean;
@@ -32,11 +27,11 @@ export interface DataFileModalProps {
   onSaveToFile: (
     customFileName?: string,
     forceSaveAs?: boolean,
-    mode?: 'picker' | 'download' | 'auto'
+    mode?: "picker" | "download" | "auto",
   ) => void;
   onExportTransactions?: (format: TransactionExportFormat) => void;
   onOpenExportSettings?: () => void;
-  onStartOverFromScratch?: () => Promise<boolean> | void;
+  onStartOverFromScratch?: () => Promise<boolean | undefined> | undefined;
 }
 
 export function DataFileModal({
@@ -58,7 +53,11 @@ export function DataFileModal({
 }: DataFileModalProps) {
   const changesSummary = useMemo(() => {
     if (!open || !hasUnsavedFileChanges) return null;
-    return summarizeLedgerChangesSinceSave(lastSavedLedger, ledger, unsavedChangesLog);
+    return summarizeLedgerChangesSinceSave(
+      lastSavedLedger,
+      ledger,
+      unsavedChangesLog,
+    );
   }, [open, hasUnsavedFileChanges, lastSavedLedger, ledger, unsavedChangesLog]);
 
   const buildPreviewJson = useMemo(
@@ -74,12 +73,12 @@ export function DataFileModal({
             ],
           },
           null,
-          2
+          2,
         );
       }
       return JSON.stringify(ledger, null, 2);
     },
-    [ledger]
+    [ledger],
   );
 
   return (
@@ -117,7 +116,8 @@ export function DataFileModal({
           <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                Export all transactions ({ledger.transactions.length.toLocaleString()})
+                Export all transactions (
+                {ledger.transactions.length.toLocaleString()})
               </span>
               {onOpenExportSettings && (
                 <button
@@ -137,7 +137,7 @@ export function DataFileModal({
               <button
                 type="button"
                 disabled={ledger.transactions.length === 0}
-                onClick={() => onExportTransactions('csv')}
+                onClick={() => onExportTransactions("csv")}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <FileText className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
@@ -146,7 +146,7 @@ export function DataFileModal({
               <button
                 type="button"
                 disabled={ledger.transactions.length === 0}
-                onClick={() => onExportTransactions('xlsx')}
+                onClick={() => onExportTransactions("xlsx")}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -155,7 +155,7 @@ export function DataFileModal({
               <button
                 type="button"
                 disabled={ledger.transactions.length === 0}
-                onClick={() => onExportTransactions('ofx')}
+                onClick={() => onExportTransactions("ofx")}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <Landmark className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
@@ -164,7 +164,7 @@ export function DataFileModal({
               <button
                 type="button"
                 disabled={ledger.transactions.length === 0}
-                onClick={() => onExportTransactions('qfx')}
+                onClick={() => onExportTransactions("qfx")}
                 className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors cursor-pointer"
               >
                 <Landmark className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />

@@ -1,4 +1,4 @@
-export type FlowType = 'income' | 'expense' | 'excluded';
+export type FlowType = "income" | "expense" | "excluded";
 
 export interface Category {
   id: string;
@@ -15,8 +15,8 @@ export interface Tag {
   sortOrder: number;
 }
 
-export type RuleMatchType = 'contains' | 'startsWith' | 'regex';
-export type RuleAppliesTo = 'all' | 'expense' | 'income';
+export type RuleMatchType = "contains" | "startsWith" | "regex";
+export type RuleAppliesTo = "all" | "expense" | "income";
 
 export interface CategorizationRule {
   id: string;
@@ -29,7 +29,8 @@ export interface CategorizationRule {
   enabled: boolean;
 }
 
-export type TransactionSource = 'csv' | 'ofx' | 'qfx' | 'xlsx' | 'xhb' | 'manual';
+export type TransactionSource =
+  "csv" | "ofx" | "qfx" | "xlsx" | "xhb" | "manual";
 
 export interface Transaction {
   id: string;
@@ -47,29 +48,29 @@ export interface Transaction {
   tagIds?: string[];
 }
 
-export type AccountType = 'cash' | 'chequing_savings' | 'credit' | 'investment';
+export type AccountType = "cash" | "chequing_savings" | "credit" | "investment";
 
 export type ExportColumnKey =
-  | 'date'
-  | 'description'
-  | 'originalDescription'
-  | 'account'
-  | 'category'
-  | 'tags'
-  | 'type'
-  | 'amount'
-  | 'currency'
-  | 'notes'
-  | 'source'
-  | 'id';
+  | "date"
+  | "description"
+  | "originalDescription"
+  | "account"
+  | "category"
+  | "tags"
+  | "type"
+  | "amount"
+  | "currency"
+  | "notes"
+  | "source"
+  | "id";
 
 export type ExportDateFormat =
-  | 'YYYY-MM-DD'
-  | 'YYYY/MM/DD'
-  | 'MM/DD/YYYY'
-  | 'DD/MM/YYYY'
-  | 'YYYYMMDD'
-  | 'MMM D, YYYY';
+  | "YYYY-MM-DD"
+  | "YYYY/MM/DD"
+  | "MM/DD/YYYY"
+  | "DD/MM/YYYY"
+  | "YYYYMMDD"
+  | "MMM D, YYYY";
 
 export interface ExportColumnConfig {
   key: ExportColumnKey;
@@ -84,11 +85,11 @@ export interface TabularExportFormatSettings {
   sheetName?: string;
 }
 
-import type { ChecklistButtonPosition } from './fire';
+import type { ChecklistButtonPosition } from "./fire";
 
 export type { ChecklistButtonPosition };
 
-export type CashflowChecklistUseCase = 'import_history' | 'manual_tracking';
+export type CashflowChecklistUseCase = "import_history" | "manual_tracking";
 
 export interface CashflowSetupChecklistState {
   /** Checklist item IDs manually checked off by the user */
@@ -143,7 +144,7 @@ export interface ParsedImportRow {
   sourceCategoryId?: string | null;
   matchedRuleId?: string;
   isDuplicate: boolean;
-  duplicateSource?: 'ledger' | 'batch';
+  duplicateSource?: "ledger" | "batch";
   selected: boolean;
   rawMeta?: string;
 }
@@ -151,19 +152,19 @@ export interface ParsedImportRow {
 export interface DrillDownContext {
   title: string;
   subtitle: string;
-  year?: number | 'all';
+  year?: number | "all";
   month?: number | null; // 0..11
   months?: number[]; // optional multi-month filter (0..11)
   startYm?: string; // optional inclusive 'YYYY-MM'
   endYm?: string; // optional inclusive 'YYYY-MM'
   yms?: string[]; // optional explicit 'YYYY-MM' list
-  categoryId?: string | 'uncategorized' | null;
-  categoryIds?: Array<string | 'uncategorized'>; // optional multi-category filter
-  tagId?: string | 'untagged' | 'tagged' | null;
-  tagIds?: Array<string | 'untagged'>; // optional multi-tag filter
+  categoryId?: string | "uncategorized" | null;
+  categoryIds?: Array<string | "uncategorized">; // optional multi-category filter
+  tagId?: string | "untagged" | "tagged" | null;
+  tagIds?: Array<string | "untagged">; // optional multi-tag filter
   includeChildren?: boolean;
-  flowType?: FlowType | 'all';
+  flowType?: FlowType | "all";
   account?: string | null;
   includeExcluded?: boolean;
-  amountSign?: 'positive' | 'negative';
+  amountSign?: "positive" | "negative";
 }

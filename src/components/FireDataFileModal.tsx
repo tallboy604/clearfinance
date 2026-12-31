@@ -1,15 +1,15 @@
-import { useMemo } from 'react';
+import { useMemo } from "react";
 import {
   DEFAULT_FIRE_FILENAME,
   ensureFireFileName,
   FIRE_FILE_EXTENSION,
-} from '../services/fireStorage';
-import { FireDocument } from '../types/fire';
+} from "../services/fireStorage";
+import type { FireDocument } from "../types/fire";
 import {
   summarizeFireChangesSinceSave,
-  UnsavedChangeEntry,
-} from '../utils/saveChangeSummary';
-import { DataFileModalShell } from './DataFileModalShell';
+  type UnsavedChangeEntry,
+} from "../utils/saveChangeSummary";
+import { DataFileModalShell } from "./DataFileModalShell";
 
 export interface FireDataFileModalProps {
   open: boolean;
@@ -26,9 +26,9 @@ export interface FireDataFileModalProps {
   onSaveToFile: (
     customFileName?: string,
     forceSaveAs?: boolean,
-    mode?: 'picker' | 'download' | 'auto'
+    mode?: "picker" | "download" | "auto",
   ) => void;
-  onStartOverFromScratch?: () => Promise<boolean> | void;
+  onStartOverFromScratch?: () => Promise<boolean | undefined> | undefined;
 }
 
 export function FireDataFileModal({
@@ -48,12 +48,22 @@ export function FireDataFileModal({
 }: FireDataFileModalProps) {
   const changesSummary = useMemo(() => {
     if (!open || !hasUnsavedFileChanges) return null;
-    return summarizeFireChangesSinceSave(lastSavedFireDoc, fireDoc, unsavedChangesLog);
-  }, [open, hasUnsavedFileChanges, lastSavedFireDoc, fireDoc, unsavedChangesLog]);
+    return summarizeFireChangesSinceSave(
+      lastSavedFireDoc,
+      fireDoc,
+      unsavedChangesLog,
+    );
+  }, [
+    open,
+    hasUnsavedFileChanges,
+    lastSavedFireDoc,
+    fireDoc,
+    unsavedChangesLog,
+  ]);
 
   const buildPreviewJson = useMemo(
     () => () => JSON.stringify(fireDoc, null, 2),
-    [fireDoc]
+    [fireDoc],
   );
 
   return (

@@ -38,6 +38,9 @@ jobs:
             npm install
           fi
 
+      - name: Run Biome code quality checks
+        run: npx biome check --reporter=github .
+
       - name: Build static bundle
         run: npm run build
 

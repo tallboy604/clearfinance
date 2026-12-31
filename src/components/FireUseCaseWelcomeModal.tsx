@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Calculator,
@@ -6,10 +5,10 @@ import {
   FolderOpen,
   PieChart,
   TrendingUp,
-} from 'lucide-react';
-import { ChecklistUseCase } from '../types/fire';
-import { CHECKLIST_USE_CASES } from '../utils/fireChecklist';
-import { ClearFireLogo } from './SuiteAppSwitcher';
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import type { ChecklistUseCase } from "../types/fire";
+import { CHECKLIST_USE_CASES } from "../utils/fireChecklist";
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -19,7 +18,8 @@ import {
   MODAL_PRIMARY_BTN,
   MODAL_SUBTITLE,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
+import { ClearFireLogo } from "./SuiteAppSwitcher";
 
 interface FireUseCaseWelcomeModalProps {
   open: boolean;
@@ -29,8 +29,8 @@ interface FireUseCaseWelcomeModalProps {
 }
 
 function getUseCaseIcon(id: ChecklistUseCase) {
-  if (id === 'portfolio') return PieChart;
-  if (id === 'quick_planning') return Calculator;
+  if (id === "portfolio") return PieChart;
+  if (id === "quick_planning") return Calculator;
   return TrendingUp;
 }
 
@@ -40,7 +40,8 @@ export function FireUseCaseWelcomeModal({
   onSelectUseCase,
   onLoadFromFile,
 }: FireUseCaseWelcomeModalProps) {
-  const [selectedUseCase, setSelectedUseCase] = useState<ChecklistUseCase | null>(null);
+  const [selectedUseCase, setSelectedUseCase] =
+    useState<ChecklistUseCase | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -67,7 +68,8 @@ export function FireUseCaseWelcomeModal({
                 Welcome to ClearFIRE
               </h2>
               <p className={MODAL_SUBTITLE}>
-                Select how you plan to use ClearFIRE to tailor your workspace and setup checklist.
+                Select how you plan to use ClearFIRE to tailor your workspace
+                and setup checklist.
               </p>
             </div>
           </div>
@@ -75,32 +77,35 @@ export function FireUseCaseWelcomeModal({
 
         {/* Body */}
         <div className={`${MODAL_BODY} space-y-3`}>
-          <div
-            role="radiogroup"
+          <fieldset
             aria-labelledby="welcome-usecase-modal-title"
-            className="space-y-2.5"
+            className="space-y-2.5 border-0 p-0 m-0"
           >
             {CHECKLIST_USE_CASES.map((option) => {
               const Icon = getUseCaseIcon(option.id);
               const isSelected = selectedUseCase === option.id;
               return (
-                <button
+                <label
                   key={option.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setSelectedUseCase(option.id)}
-                  className={`w-full text-left p-4 rounded-xl border transition-colors cursor-pointer flex items-start gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                  className={`w-full text-left p-4 rounded-xl border transition-colors cursor-pointer flex items-start gap-3.5 focus-within:ring-2 focus-within:ring-blue-500 ${
                     isSelected
-                      ? 'bg-blue-50/75 dark:bg-blue-950/35 border-blue-500 dark:border-blue-500 ring-1 ring-blue-500/20'
-                      : 'bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/60 dark:hover:bg-slate-800/40'
+                      ? "bg-blue-50/75 dark:bg-blue-950/35 border-blue-500 dark:border-blue-500 ring-1 ring-blue-500/20"
+                      : "bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
                   }`}
                 >
+                  <input
+                    type="radio"
+                    name="fire-usecase"
+                    value={option.id}
+                    checked={isSelected}
+                    onChange={() => setSelectedUseCase(option.id)}
+                    className="sr-only"
+                  />
                   <span
                     className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                       isSelected
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                        ? "bg-blue-600 text-white"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -119,16 +124,16 @@ export function FireUseCaseWelcomeModal({
                     aria-hidden="true"
                     className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                       isSelected
-                        ? 'bg-blue-600 border-blue-600 text-white'
-                        : 'bg-white dark:bg-[#1B2329] border-slate-300 dark:border-slate-600'
+                        ? "bg-blue-600 border-blue-600 text-white"
+                        : "bg-white dark:bg-[#1B2329] border-slate-300 dark:border-slate-600"
                     }`}
                   >
                     {isSelected && <Check className="w-3 h-3 stroke-[2.75]" />}
                   </span>
-                </button>
+                </label>
               );
             })}
-          </div>
+          </fieldset>
 
           <p className="text-[11px] text-slate-500 dark:text-slate-400 px-0.5">
             You can switch your focus anytime from the Setup Checklist.
@@ -146,7 +151,9 @@ export function FireUseCaseWelcomeModal({
                 className="min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-45 whitespace-nowrap shrink-0"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                <span>{isLoadingFile ? 'Loading file…' : 'Load .cfire.json file'}</span>
+                <span>
+                  {isLoadingFile ? "Loading file…" : "Load .cfire.json file"}
+                </span>
               </button>
             )}
           </div>

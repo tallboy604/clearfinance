@@ -1,4 +1,5 @@
-export type NormalCurveKey = 'mc-retirement' | 'mc-horizon' | 'hist-retirement' | 'hist-horizon';
+export type NormalCurveKey =
+  "mc-retirement" | "mc-horizon" | "hist-retirement" | "hist-horizon";
 
 export function normalCdf(z: number): number {
   const sign = z < 0 ? -1 : 1;
@@ -6,9 +7,10 @@ export function normalCdf(z: number): number {
   const t = 1 / (1 + 0.3275911 * x);
   const erf =
     1 -
-    (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t +
+    ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) *
+      t +
       0.254829592) *
-      t) *
+      t *
       Math.exp(-x * x);
   return 0.5 * (1 + sign * erf);
 }
@@ -35,7 +37,7 @@ export interface MilestoneCurveData {
   areaRightTail: string;
   xTicks: Array<{ val: number; x: number }>;
   markers: Array<{
-    key: 'p10' | 'p25' | 'p50' | 'p75' | 'p90';
+    key: "p10" | "p25" | "p50" | "p75" | "p90";
     label: string;
     val: number;
     x: number;
@@ -59,7 +61,7 @@ export function buildMilestoneCurveData(
   p75: number,
   p90: number,
   fiTarget: number | null,
-  highlightValue: number | null = null
+  highlightValue: number | null = null,
 ): MilestoneCurveData {
   const width = 460;
   const height = 168;
@@ -96,17 +98,17 @@ export function buildMilestoneCurveData(
       v75,
       v90,
       fullOutline: `M ${padL} ${baseY} L ${width - padR} ${baseY}`,
-      areaLeftTail: '',
-      areaOuterBand: '',
-      areaInnerBand: '',
-      areaRightTail: '',
+      areaLeftTail: "",
+      areaOuterBand: "",
+      areaInnerBand: "",
+      areaRightTail: "",
       xTicks: [{ val: v50, x: xPos }],
       markers: [
-        { key: 'p10', label: 'P10', val: v10, x: xPos, y: baseY },
-        { key: 'p25', label: 'P25', val: v25, x: xPos, y: baseY },
-        { key: 'p50', label: 'P50', val: v50, x: xPos, y: baseY - 24 },
-        { key: 'p75', label: 'P75', val: v75, x: xPos, y: baseY },
-        { key: 'p90', label: 'P90', val: v90, x: xPos, y: baseY },
+        { key: "p10", label: "P10", val: v10, x: xPos, y: baseY },
+        { key: "p25", label: "P25", val: v25, x: xPos, y: baseY },
+        { key: "p50", label: "P50", val: v50, x: xPos, y: baseY - 24 },
+        { key: "p75", label: "P75", val: v75, x: xPos, y: baseY },
+        { key: "p90", label: "P90", val: v90, x: xPos, y: baseY },
       ],
       fiTargetX: null,
       highlightX: null,
@@ -142,7 +144,7 @@ export function buildMilestoneCurveData(
   const buildArea = (a: number, b: number, steps = 28) => {
     const start = Math.max(xMin, Math.min(xMax, a));
     const end = Math.max(start, Math.min(xMax, b));
-    if (end - start <= 1e-6) return '';
+    if (end - start <= 1e-6) return "";
     let d = `M ${toX(start).toFixed(1)} ${baseY.toFixed(1)}`;
     for (let i = 0; i <= steps; i += 1) {
       const xVal = start + ((end - start) * i) / steps;
@@ -153,10 +155,10 @@ export function buildMilestoneCurveData(
   };
 
   const outlineSteps = 96;
-  let fullOutline = '';
+  let fullOutline = "";
   for (let i = 0; i <= outlineSteps; i += 1) {
     const xVal = xMin + (domainSpan * i) / outlineSteps;
-    fullOutline += `${i === 0 ? 'M' : ' L'} ${toX(xVal).toFixed(1)} ${toY(xVal).toFixed(1)}`;
+    fullOutline += `${i === 0 ? "M" : " L"} ${toX(xVal).toFixed(1)} ${toY(xVal).toFixed(1)}`;
   }
 
   const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => {
@@ -164,16 +166,18 @@ export function buildMilestoneCurveData(
     return { val, x: toX(val) };
   });
 
-  const markers: MilestoneCurveData['markers'] = [
-    { key: 'p10', label: 'P10', val: v10, x: toX(v10), y: toY(v10) },
-    { key: 'p25', label: 'P25', val: v25, x: toX(v25), y: toY(v25) },
-    { key: 'p50', label: 'P50', val: v50, x: toX(v50), y: toY(v50) },
-    { key: 'p75', label: 'P75', val: v75, x: toX(v75), y: toY(v75) },
-    { key: 'p90', label: 'P90', val: v90, x: toX(v90), y: toY(v90) },
+  const markers: MilestoneCurveData["markers"] = [
+    { key: "p10", label: "P10", val: v10, x: toX(v10), y: toY(v10) },
+    { key: "p25", label: "P25", val: v25, x: toX(v25), y: toY(v25) },
+    { key: "p50", label: "P50", val: v50, x: toX(v50), y: toY(v50) },
+    { key: "p75", label: "P75", val: v75, x: toX(v75), y: toY(v75) },
+    { key: "p90", label: "P90", val: v90, x: toX(v90), y: toY(v90) },
   ];
 
   const fiTargetX =
-    fiTarget !== null && fiTarget >= xMin && fiTarget <= xMax ? toX(fiTarget) : null;
+    fiTarget !== null && fiTarget >= xMin && fiTarget <= xMax
+      ? toX(fiTarget)
+      : null;
   const clampedHighlight =
     highlightValue !== null && Number.isFinite(highlightValue)
       ? Math.max(xMin, Math.min(xMax, Math.max(0, highlightValue)))
@@ -198,7 +202,8 @@ export function buildMilestoneCurveData(
     v90,
     fullOutline,
     areaLeftTail: buildArea(xMin, v10, 18),
-    areaOuterBand: `${buildArea(v10, v25, 16)} ${buildArea(v75, v90, 16)}`.trim(),
+    areaOuterBand:
+      `${buildArea(v10, v25, 16)} ${buildArea(v75, v90, 16)}`.trim(),
     areaInnerBand: buildArea(v25, v75, 36),
     areaRightTail: buildArea(v90, xMax, 18),
     xTicks,

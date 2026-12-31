@@ -1,6 +1,6 @@
-import { LedgerDocument } from '../types/finance';
-import { FireDocument } from '../types/fire';
-import { formatCurrency } from './defaults';
+import type { LedgerDocument } from "../types/finance";
+import type { FireDocument } from "../types/fire";
+import { formatCurrency } from "./defaults";
 
 export interface UnsavedChangeEntry {
   label: string;
@@ -11,13 +11,13 @@ export interface SaveChangeSummaryItem {
   key: string;
   label: string;
   detail?: string;
-  tone?: 'add' | 'edit' | 'remove' | 'neutral';
+  tone?: "add" | "edit" | "remove" | "neutral";
 }
 
 export interface SaveChangeSummaryResult {
   items: SaveChangeSummaryItem[];
   recentEdits: SaveChangeSummaryItem[];
-  source: 'diff' | 'log' | 'fallback';
+  source: "diff" | "log" | "fallback";
   editCount: number;
 }
 
@@ -28,12 +28,12 @@ export function normalizeUnsavedChangesLog(raw: unknown): UnsavedChangeEntry[] {
   const result: UnsavedChangeEntry[] = [];
   for (let i = 0; i < raw.length; i += 1) {
     const item = raw[i];
-    if (!item || typeof item !== 'object') continue;
+    if (!item || typeof item !== "object") continue;
     const obj = item as Record<string, unknown>;
-    const label = typeof obj.label === 'string' ? obj.label.trim() : '';
+    const label = typeof obj.label === "string" ? obj.label.trim() : "";
     if (!label) continue;
     const timestamp =
-      typeof obj.timestamp === 'string' && obj.timestamp
+      typeof obj.timestamp === "string" && obj.timestamp
         ? obj.timestamp
         : new Date().toISOString();
     result.push({ label, timestamp });
@@ -42,7 +42,7 @@ export function normalizeUnsavedChangesLog(raw: unknown): UnsavedChangeEntry[] {
 }
 
 export function aggregateUnsavedChangesLog(
-  entries: UnsavedChangeEntry[]
+  entries: UnsavedChangeEntry[],
 ): SaveChangeSummaryItem[] {
   if (entries.length === 0) return [];
   const counts = new Map<string, { count: number; latestTs: string }>();
@@ -60,45 +60,50 @@ export function aggregateUnsavedChangesLog(
   }
 
   return orderedLabels.map((label, idx) => {
-    const meta = counts.get(label)!;
+    const meta = counts.get(label);
+    const count = meta?.count ?? 1;
     const lower = label.toLowerCase();
-    const tone: SaveChangeSummaryItem['tone'] =
-      lower.startsWith('add') || lower.startsWith('import') || lower.startsWith('create')
-        ? 'add'
-        : lower.startsWith('delete') || lower.startsWith('remove') || lower.startsWith('clear')
-        ? 'remove'
-        : 'edit';
+    const tone: SaveChangeSummaryItem["tone"] =
+      lower.startsWith("add") ||
+      lower.startsWith("import") ||
+      lower.startsWith("create")
+        ? "add"
+        : lower.startsWith("delete") ||
+            lower.startsWith("remove") ||
+            lower.startsWith("clear")
+          ? "remove"
+          : "edit";
     return {
       key: `log_${idx}_${label}`,
       label,
-      detail: meta.count > 1 ? `×${meta.count}` : undefined,
+      detail: count > 1 ? `×${count}` : undefined,
       tone,
     };
   });
 }
 
 function stableJson(value: unknown): string {
-  if (value === null || typeof value !== 'object') {
+  if (value === null || typeof value !== "object") {
     return JSON.stringify(value);
   }
   if (Array.isArray(value)) {
-    return `[${value.map((item) => stableJson(item)).join(',')}]`;
+    return `[${value.map((item) => stableJson(item)).join(",")}]`;
   }
   const obj = value as Record<string, unknown>;
   const keys = Object.keys(obj)
     .filter((k) => obj[k] !== undefined)
     .sort();
-  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJson(obj[k])}`).join(',')}}`;
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJson(obj[k])}`).join(",")}}`;
 }
 
 function formatDeltaList(parts: string[]): string {
-  return parts.filter(Boolean).join(', ');
+  return parts.filter(Boolean).join(", ");
 }
 
 function diffById<T extends { id: string }>(
   prevItems: T[],
   nextItems: T[],
-  isEqual: (a: T, b: T) => boolean = (a, b) => stableJson(a) === stableJson(b)
+  isEqual: (a: T, b: T) => boolean = (a, b) => stableJson(a) === stableJson(b),
 ): {
   added: T[];
   removed: T[];
@@ -139,152 +144,161 @@ function diffById<T extends { id: string }>(
 
 function diffStringRecord(
   prevRec: Record<string, string> | undefined,
-  nextRec: Record<string, string> | undefined
+  nextRec: Record<string, string> | undefined,
 ): number {
   const prev = prevRec ?? {};
   const next = nextRec ?? {};
   const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
   let changed = 0;
   for (const k of keys) {
-    if ((prev[k] ?? '') !== (next[k] ?? '')) {
+    if ((prev[k] ?? "") !== (next[k] ?? "")) {
       changed += 1;
     }
   }
   return changed;
 }
 
-export function summarizeLedgerChangesSinceSave(
-  saved: LedgerDocument | null,
+function resolveDiffTone(
+  addedCount: number,
+  removedCount: number,
+  modifiedCount: number,
+): SaveChangeSummaryItem["tone"] {
+  if (removedCount > 0 && addedCount === 0 && modifiedCount === 0) {
+    return "remove";
+  }
+  if (addedCount > 0 && removedCount === 0 && modifiedCount === 0) {
+    return "add";
+  }
+  return "edit";
+}
+
+function summarizeSimpleEntityDiff<T extends { id: string }>(
+  key: string,
+  label: string,
+  prevItems: T[],
+  nextItems: T[],
+): SaveChangeSummaryItem | null {
+  const diff = diffById(prevItems, nextItems);
+  const total = diff.added.length + diff.removed.length + diff.modified.length;
+  if (total === 0) return null;
+
+  const parts: string[] = [];
+  if (diff.added.length > 0) parts.push(`+${diff.added.length} added`);
+  if (diff.removed.length > 0) parts.push(`-${diff.removed.length} removed`);
+  if (diff.modified.length > 0) parts.push(`${diff.modified.length} updated`);
+  return { key, label, detail: formatDeltaList(parts), tone: "edit" };
+}
+
+function areTransactionsEqualForSummary(
+  a: LedgerDocument["transactions"][number],
+  b: LedgerDocument["transactions"][number],
+): boolean {
+  return (
+    a.date === b.date &&
+    a.description === b.description &&
+    a.amount === b.amount &&
+    a.account === b.account &&
+    (a.categoryId ?? null) === (b.categoryId ?? null) &&
+    (a.notes ?? "") === (b.notes ?? "") &&
+    stableJson(a.tagIds ?? []) === stableJson(b.tagIds ?? [])
+  );
+}
+
+function hasTxDetailsChanged(
+  prev: LedgerDocument["transactions"][number],
+  next: LedgerDocument["transactions"][number],
+): boolean {
+  return (
+    prev.date !== next.date ||
+    prev.description !== next.description ||
+    prev.amount !== next.amount ||
+    (prev.notes ?? "") !== (next.notes ?? "") ||
+    stableJson(prev.tagIds ?? []) !== stableJson(next.tagIds ?? [])
+  );
+}
+
+function classifyModifiedTransactions(
+  modified: {
+    prev: LedgerDocument["transactions"][number];
+    next: LedgerDocument["transactions"][number];
+  }[],
+) {
+  let recategorized = 0;
+  let accountEdited = 0;
+  let detailsEdited = 0;
+
+  for (const { prev, next } of modified) {
+    if ((prev.categoryId ?? null) !== (next.categoryId ?? null)) {
+      recategorized += 1;
+    }
+    if (prev.account !== next.account) accountEdited += 1;
+    if (hasTxDetailsChanged(prev, next)) detailsEdited += 1;
+  }
+
+  return { recategorized, accountEdited, detailsEdited };
+}
+
+function formatModifiedTransactionsPart(
+  modified: {
+    prev: LedgerDocument["transactions"][number];
+    next: LedgerDocument["transactions"][number];
+  }[],
+): string {
+  const { recategorized, accountEdited, detailsEdited } =
+    classifyModifiedTransactions(modified);
+
+  const modHints: string[] = [];
+  if (recategorized > 0) modHints.push("categories");
+  if (accountEdited > 0) modHints.push("accounts");
+  if (detailsEdited > 0 && recategorized === 0 && accountEdited === 0) {
+    modHints.push("details/notes/tags");
+  }
+  const suffix = modHints.length > 0 ? ` (${modHints.join(", ")})` : "";
+  return `${modified.length.toLocaleString()} updated${suffix}`;
+}
+
+function summarizeLedgerTransactionDiff(
+  saved: LedgerDocument,
   current: LedgerDocument,
-  changeLog: UnsavedChangeEntry[] = []
-): SaveChangeSummaryResult {
-  const recentEdits = aggregateUnsavedChangesLog(changeLog);
-
-  if (!saved) {
-    if (recentEdits.length > 0) {
-      return {
-        items: recentEdits,
-        recentEdits,
-        source: 'log',
-        editCount: changeLog.length,
-      };
-    }
-    return {
-      items: [
-        {
-          key: 'unsaved_browser',
-          label: 'Unsaved workspace data',
-          detail: `${current.transactions.length.toLocaleString()} tx`,
-          tone: 'neutral',
-        },
-      ],
-      recentEdits,
-      source: 'fallback',
-      editCount: 0,
-    };
-  }
-
-  const items: SaveChangeSummaryItem[] = [];
-
-  // 1. Transactions diff
-  const txDiff = diffById(saved.transactions, current.transactions, (a, b) => {
-    return (
-      a.date === b.date &&
-      a.description === b.description &&
-      a.amount === b.amount &&
-      a.account === b.account &&
-      (a.categoryId ?? null) === (b.categoryId ?? null) &&
-      (a.notes ?? '') === (b.notes ?? '') &&
-      stableJson(a.tagIds ?? []) === stableJson(b.tagIds ?? [])
-    );
-  });
-
+): SaveChangeSummaryItem | null {
+  const txDiff = diffById(
+    saved.transactions,
+    current.transactions,
+    areTransactionsEqualForSummary,
+  );
   if (
-    txDiff.added.length > 0 ||
-    txDiff.removed.length > 0 ||
-    txDiff.modified.length > 0
+    txDiff.added.length === 0 &&
+    txDiff.removed.length === 0 &&
+    txDiff.modified.length === 0
   ) {
-    const parts: string[] = [];
-    if (txDiff.added.length > 0) {
-      parts.push(`+${txDiff.added.length.toLocaleString()} added`);
-    }
-    if (txDiff.removed.length > 0) {
-      parts.push(`-${txDiff.removed.length.toLocaleString()} removed`);
-    }
-    if (txDiff.modified.length > 0) {
-      let recategorized = 0;
-      let accountEdited = 0;
-      let detailsEdited = 0;
-      for (let i = 0; i < txDiff.modified.length; i += 1) {
-        const { prev, next } = txDiff.modified[i];
-        if ((prev.categoryId ?? null) !== (next.categoryId ?? null)) recategorized += 1;
-        if (prev.account !== next.account) accountEdited += 1;
-        if (
-          prev.date !== next.date ||
-          prev.description !== next.description ||
-          prev.amount !== next.amount ||
-          (prev.notes ?? '') !== (next.notes ?? '') ||
-          stableJson(prev.tagIds ?? []) !== stableJson(next.tagIds ?? [])
-        ) {
-          detailsEdited += 1;
-        }
-      }
-      const modHints: string[] = [];
-      if (recategorized > 0) modHints.push('categories');
-      if (accountEdited > 0) modHints.push('accounts');
-      if (detailsEdited > 0 && recategorized === 0 && accountEdited === 0) {
-        modHints.push('details/notes/tags');
-      }
-      parts.push(
-        `${txDiff.modified.length.toLocaleString()} updated${
-          modHints.length > 0 ? ` (${modHints.join(', ')})` : ''
-        }`
-      );
-    }
-    items.push({
-      key: 'tx',
-      label: 'Transactions',
-      detail: formatDeltaList(parts),
-      tone:
-        txDiff.removed.length > 0 && txDiff.added.length === 0 && txDiff.modified.length === 0
-          ? 'remove'
-          : txDiff.added.length > 0 && txDiff.removed.length === 0 && txDiff.modified.length === 0
-          ? 'add'
-          : 'edit',
-    });
+    return null;
   }
-
-  // 2. Categories diff
-  const catDiff = diffById(saved.categories, current.categories);
-  if (catDiff.added.length > 0 || catDiff.removed.length > 0 || catDiff.modified.length > 0) {
-    const parts: string[] = [];
-    if (catDiff.added.length > 0) parts.push(`+${catDiff.added.length} added`);
-    if (catDiff.removed.length > 0) parts.push(`-${catDiff.removed.length} removed`);
-    if (catDiff.modified.length > 0) parts.push(`${catDiff.modified.length} updated`);
-    items.push({
-      key: 'categories',
-      label: 'Categories',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+  const parts: string[] = [];
+  if (txDiff.added.length > 0) {
+    parts.push(`+${txDiff.added.length.toLocaleString()} added`);
   }
-
-  // 3. Tags diff
-  const tagDiff = diffById(saved.tags ?? [], current.tags ?? []);
-  if (tagDiff.added.length > 0 || tagDiff.removed.length > 0 || tagDiff.modified.length > 0) {
-    const parts: string[] = [];
-    if (tagDiff.added.length > 0) parts.push(`+${tagDiff.added.length} added`);
-    if (tagDiff.removed.length > 0) parts.push(`-${tagDiff.removed.length} removed`);
-    if (tagDiff.modified.length > 0) parts.push(`${tagDiff.modified.length} updated`);
-    items.push({
-      key: 'tags',
-      label: 'Tags',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+  if (txDiff.removed.length > 0) {
+    parts.push(`-${txDiff.removed.length.toLocaleString()} removed`);
   }
+  if (txDiff.modified.length > 0) {
+    parts.push(formatModifiedTransactionsPart(txDiff.modified));
+  }
+  return {
+    key: "tx",
+    label: "Transactions",
+    detail: formatDeltaList(parts),
+    tone: resolveDiffTone(
+      txDiff.added.length,
+      txDiff.removed.length,
+      txDiff.modified.length,
+    ),
+  };
+}
 
-  // 4. Rules diff
+function summarizeLedgerRulesDiff(
+  saved: LedgerDocument,
+  current: LedgerDocument,
+): SaveChangeSummaryItem | null {
   const ruleDiff = diffById(saved.rules, current.rules);
   const rulesReordered =
     ruleDiff.added.length === 0 &&
@@ -292,62 +306,93 @@ export function summarizeLedgerChangesSinceSave(
     ruleDiff.modified.length === 0 &&
     saved.rules.length === current.rules.length &&
     saved.rules.some((r, idx) => current.rules[idx]?.id !== r.id);
-  if (
-    ruleDiff.added.length > 0 ||
-    ruleDiff.removed.length > 0 ||
-    ruleDiff.modified.length > 0 ||
-    rulesReordered
-  ) {
-    const parts: string[] = [];
-    if (ruleDiff.added.length > 0) parts.push(`+${ruleDiff.added.length} added`);
-    if (ruleDiff.removed.length > 0) parts.push(`-${ruleDiff.removed.length} removed`);
-    if (ruleDiff.modified.length > 0) parts.push(`${ruleDiff.modified.length} updated`);
-    if (rulesReordered) parts.push('reordered');
-    items.push({
-      key: 'rules',
-      label: 'Automation Rules',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
-  }
 
-  // 5. Accounts & account metadata diff
+  if (
+    ruleDiff.added.length === 0 &&
+    ruleDiff.removed.length === 0 &&
+    ruleDiff.modified.length === 0 &&
+    !rulesReordered
+  ) {
+    return null;
+  }
+  const parts: string[] = [];
+  if (ruleDiff.added.length > 0) parts.push(`+${ruleDiff.added.length} added`);
+  if (ruleDiff.removed.length > 0) {
+    parts.push(`-${ruleDiff.removed.length} removed`);
+  }
+  if (ruleDiff.modified.length > 0) {
+    parts.push(`${ruleDiff.modified.length} updated`);
+  }
+  if (rulesReordered) parts.push("reordered");
+  return {
+    key: "rules",
+    label: "Automation Rules",
+    detail: formatDeltaList(parts),
+    tone: "edit",
+  };
+}
+
+function countSetDiff(prevList: string[], nextList: string[]) {
+  const prevSet = new Set(prevList);
+  const nextSet = new Set(nextList);
+  const added = [...nextSet].filter((item) => !prevSet.has(item)).length;
+  const removed = [...prevSet].filter((item) => !nextSet.has(item)).length;
+  return { added, removed };
+}
+
+function summarizeLedgerAccountsDiff(
+  saved: LedgerDocument,
+  current: LedgerDocument,
+): SaveChangeSummaryItem | null {
   const acctParts: string[] = [];
-  const prevCustom = new Set(saved.customAccounts ?? []);
-  const nextCustom = new Set(current.customAccounts ?? []);
-  const addedAccts = [...nextCustom].filter((a) => !prevCustom.has(a)).length;
-  const removedAccts = [...prevCustom].filter((a) => !nextCustom.has(a)).length;
-  if (addedAccts > 0) acctParts.push(`+${addedAccts} added`);
-  if (removedAccts > 0) acctParts.push(`-${removedAccts} removed`);
+  const customDiff = countSetDiff(
+    saved.customAccounts ?? [],
+    current.customAccounts ?? [],
+  );
+  if (customDiff.added > 0) acctParts.push(`+${customDiff.added} added`);
+  if (customDiff.removed > 0) acctParts.push(`-${customDiff.removed} removed`);
 
   const typeChanges = diffStringRecord(
     saved.accountTypes as Record<string, string> | undefined,
-    current.accountTypes as Record<string, string> | undefined
+    current.accountTypes as Record<string, string> | undefined,
   );
-  if (typeChanges > 0) acctParts.push(`${typeChanges} type${typeChanges === 1 ? '' : 's'} updated`);
+  if (typeChanges > 0) {
+    acctParts.push(
+      `${typeChanges} type${typeChanges === 1 ? "" : "s"} updated`,
+    );
+  }
 
-  const numberChanges = diffStringRecord(saved.accountNumbers, current.accountNumbers);
+  const numberChanges = diffStringRecord(
+    saved.accountNumbers,
+    current.accountNumbers,
+  );
   if (numberChanges > 0) {
-    acctParts.push(`${numberChanges} account number${numberChanges === 1 ? '' : 's'} updated`);
+    acctParts.push(
+      `${numberChanges} account number${numberChanges === 1 ? "" : "s"} updated`,
+    );
   }
 
-  const prevClosed = new Set(saved.closedAccounts ?? []);
-  const nextClosed = new Set(current.closedAccounts ?? []);
-  const closedDiff =
-    [...nextClosed].filter((a) => !prevClosed.has(a)).length +
-    [...prevClosed].filter((a) => !nextClosed.has(a)).length;
-  if (closedDiff > 0) acctParts.push(`${closedDiff} status changed`);
+  const closedDiff = countSetDiff(
+    saved.closedAccounts ?? [],
+    current.closedAccounts ?? [],
+  );
+  const closedTotal = closedDiff.added + closedDiff.removed;
+  if (closedTotal > 0) acctParts.push(`${closedTotal} status changed`);
 
-  if (acctParts.length > 0) {
-    items.push({
-      key: 'accounts',
-      label: 'Accounts',
-      detail: formatDeltaList(acctParts),
-      tone: 'edit',
-    });
-  }
+  return acctParts.length > 0
+    ? {
+        key: "accounts",
+        label: "Accounts",
+        detail: formatDeltaList(acctParts),
+        tone: "edit",
+      }
+    : null;
+}
 
-  // 6. Preferences & settings diff
+function collectLedgerPreferenceParts(
+  saved: LedgerDocument,
+  current: LedgerDocument,
+): string[] {
   const prefParts: string[] = [];
   if (saved.currency !== current.currency) {
     prefParts.push(`Currency (${saved.currency} → ${current.currency})`);
@@ -355,74 +400,58 @@ export function summarizeLedgerChangesSinceSave(
   if ((saved.pageSize ?? 50) !== (current.pageSize ?? 50)) {
     prefParts.push(`Page size (${current.pageSize})`);
   }
-  if (saved.darkMode !== current.darkMode && typeof current.darkMode === 'boolean') {
-    prefParts.push(current.darkMode ? 'Dark mode' : 'Light mode');
-  }
-  if (stableJson(saved.exportSettings ?? null) !== stableJson(current.exportSettings ?? null)) {
-    prefParts.push('Export settings');
-  }
   if (
-    stableJson(saved.ignoredDuplicatePairs ?? []) !==
-    stableJson(current.ignoredDuplicatePairs ?? [])
+    saved.darkMode !== current.darkMode &&
+    typeof current.darkMode === "boolean"
   ) {
-    prefParts.push('Ignored duplicate pairs');
+    prefParts.push(current.darkMode ? "Dark mode" : "Light mode");
   }
-  if (stableJson(saved.setupChecklist ?? null) !== stableJson(current.setupChecklist ?? null)) {
-    prefParts.push('Setup checklist');
+  const optionalSections: [string, unknown, unknown][] = [
+    ["Export settings", saved.exportSettings, current.exportSettings],
+    [
+      "Ignored duplicate pairs",
+      saved.ignoredDuplicatePairs ?? [],
+      current.ignoredDuplicatePairs ?? [],
+    ],
+    ["Setup checklist", saved.setupChecklist, current.setupChecklist],
+  ];
+  for (const [label, prevVal, nextVal] of optionalSections) {
+    if (stableJson(prevVal ?? null) !== stableJson(nextVal ?? null)) {
+      prefParts.push(label);
+    }
   }
-  if (prefParts.length > 0) {
-    items.push({
-      key: 'preferences',
-      label: 'Settings',
-      detail: prefParts.join(', '),
-      tone: 'edit',
-    });
-  }
+  return prefParts;
+}
 
-  if (items.length === 0 && recentEdits.length > 0) {
-    return {
-      items: recentEdits,
-      recentEdits,
-      source: 'log',
-      editCount: changeLog.length,
-    };
-  }
-
+function summarizeLedgerPreferencesDiff(
+  saved: LedgerDocument,
+  current: LedgerDocument,
+): SaveChangeSummaryItem | null {
+  const prefParts = collectLedgerPreferenceParts(saved, current);
+  if (prefParts.length === 0) return null;
   return {
-    items,
-    recentEdits,
-    source: 'diff',
-    editCount: changeLog.length,
+    key: "preferences",
+    label: "Settings",
+    detail: prefParts.join(", "),
+    tone: "edit",
   };
 }
 
-const FIRE_ASSUMPTION_LABELS: { key: keyof FireDocument['assumptions']; label: string }[] = [
-  { key: 'currentAge', label: 'Current age' },
-  { key: 'targetRetirementAge', label: 'Retirement age' },
-  { key: 'lifeExpectancyAge', label: 'Horizon age' },
-  { key: 'annualIncome', label: 'Annual income' },
-  { key: 'annualExpenses', label: 'Annual expenses' },
-  { key: 'retirementExpenseRatioPct', label: 'Retirement expense ratio' },
-  { key: 'incomeGrowthRatePct', label: 'Income growth' },
-  { key: 'inflationRatePct', label: 'Inflation' },
-  { key: 'preRetirementReturnPct', label: 'Pre-retirement return' },
-  { key: 'postRetirementReturnPct', label: 'Post-retirement return' },
-  { key: 'matchPreRetirementReturn', label: 'Return matching' },
-  { key: 'safeWithdrawalRatePct', label: 'Withdrawal rate (SWR)' },
-  { key: 'retirementTaxRatePct', label: 'Retirement tax rate' },
-  { key: 'taxBaseMode', label: 'Taxable base' },
-  { key: 'taxBracketsEnabled', label: 'Tax bracket mode' },
-  { key: 'taxBrackets', label: 'Tax brackets' },
-  { key: 'taxIncomeSplittingEnabled', label: 'Spousal income splitting' },
-  { key: 'taxSplitPrimaryPct', label: 'Income split ratio' },
-  { key: 'startingPortfolioOverride', label: 'Starting balance override' },
-  { key: 'displayInRealDollars', label: 'Dollar basis' },
-];
+function finalizeChangeSummaryResult(
+  items: SaveChangeSummaryItem[],
+  recentEdits: SaveChangeSummaryItem[],
+  editCount: number,
+): SaveChangeSummaryResult {
+  if (items.length === 0 && recentEdits.length > 0) {
+    return { items: recentEdits, recentEdits, source: "log", editCount };
+  }
+  return { items, recentEdits, source: "diff", editCount };
+}
 
-export function summarizeFireChangesSinceSave(
-  saved: FireDocument | null,
-  current: FireDocument,
-  changeLog: UnsavedChangeEntry[] = []
+export function summarizeLedgerChangesSinceSave(
+  saved: LedgerDocument | null,
+  current: LedgerDocument,
+  changeLog: UnsavedChangeEntry[] = [],
 ): SaveChangeSummaryResult {
   const recentEdits = aggregateUnsavedChangesLog(changeLog);
 
@@ -431,227 +460,352 @@ export function summarizeFireChangesSinceSave(
       return {
         items: recentEdits,
         recentEdits,
-        source: 'log',
+        source: "log",
         editCount: changeLog.length,
       };
     }
     return {
       items: [
         {
-          key: 'unsaved_browser',
-          label: 'Unsaved FIRE plan data',
-          detail: `${current.portfolio.assets.length} asset${
-            current.portfolio.assets.length === 1 ? '' : 's'
-          }, ${current.accounts.length} account${current.accounts.length === 1 ? '' : 's'}`,
-          tone: 'neutral',
+          key: "unsaved_browser",
+          label: "Unsaved workspace data",
+          detail: `${current.transactions.length.toLocaleString()} tx`,
+          tone: "neutral",
         },
       ],
       recentEdits,
-      source: 'fallback',
+      source: "fallback",
       editCount: 0,
     };
   }
 
-  const items: SaveChangeSummaryItem[] = [];
+  const candidates = [
+    summarizeLedgerTransactionDiff(saved, current),
+    summarizeSimpleEntityDiff(
+      "categories",
+      "Categories",
+      saved.categories,
+      current.categories,
+    ),
+    summarizeSimpleEntityDiff(
+      "tags",
+      "Tags",
+      saved.tags ?? [],
+      current.tags ?? [],
+    ),
+    summarizeLedgerRulesDiff(saved, current),
+    summarizeLedgerAccountsDiff(saved, current),
+    summarizeLedgerPreferencesDiff(saved, current),
+  ];
 
-  // 1. Portfolio assets diff & net balance delta
+  const items = candidates.filter(
+    (entry): entry is SaveChangeSummaryItem => entry !== null,
+  );
+  return finalizeChangeSummaryResult(items, recentEdits, changeLog.length);
+}
+
+const FIRE_ASSUMPTION_LABELS: {
+  key: keyof FireDocument["assumptions"];
+  label: string;
+}[] = [
+  { key: "currentAge", label: "Current age" },
+  { key: "targetRetirementAge", label: "Retirement age" },
+  { key: "lifeExpectancyAge", label: "Horizon age" },
+  { key: "annualIncome", label: "Annual income" },
+  { key: "annualExpenses", label: "Annual expenses" },
+  { key: "retirementExpenseRatioPct", label: "Retirement expense ratio" },
+  { key: "incomeGrowthRatePct", label: "Income growth" },
+  { key: "inflationRatePct", label: "Inflation" },
+  { key: "preRetirementReturnPct", label: "Pre-retirement return" },
+  { key: "postRetirementReturnPct", label: "Post-retirement return" },
+  { key: "matchPreRetirementReturn", label: "Return matching" },
+  { key: "safeWithdrawalRatePct", label: "Withdrawal rate (SWR)" },
+  { key: "retirementTaxRatePct", label: "Retirement tax rate" },
+  { key: "taxBaseMode", label: "Taxable base" },
+  { key: "taxBracketsEnabled", label: "Tax bracket mode" },
+  { key: "taxBrackets", label: "Tax brackets" },
+  { key: "taxIncomeSplittingEnabled", label: "Spousal income splitting" },
+  { key: "taxSplitPrimaryPct", label: "Income split ratio" },
+  { key: "startingPortfolioOverride", label: "Starting balance override" },
+  { key: "displayInRealDollars", label: "Dollar basis" },
+];
+
+function summarizeFirePortfolioAssetsDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem | null {
   const assetDiff = diffById(saved.portfolio.assets, current.portfolio.assets);
-  const prevTotal = saved.portfolio.assets.reduce((sum, a) => sum + (a.value || 0), 0);
-  const nextTotal = current.portfolio.assets.reduce((sum, a) => sum + (a.value || 0), 0);
+  const total =
+    assetDiff.added.length +
+    assetDiff.removed.length +
+    assetDiff.modified.length;
+  if (total === 0) return null;
+
+  const prevTotal = saved.portfolio.assets.reduce(
+    (sum, a) => sum + (a.value || 0),
+    0,
+  );
+  const nextTotal = current.portfolio.assets.reduce(
+    (sum, a) => sum + (a.value || 0),
+    0,
+  );
   const netDelta = nextTotal - prevTotal;
 
-  if (
-    assetDiff.added.length > 0 ||
-    assetDiff.removed.length > 0 ||
-    assetDiff.modified.length > 0
-  ) {
-    const parts: string[] = [];
-    if (assetDiff.added.length > 0) parts.push(`+${assetDiff.added.length} added`);
-    if (assetDiff.removed.length > 0) parts.push(`-${assetDiff.removed.length} removed`);
-    if (assetDiff.modified.length > 0) parts.push(`${assetDiff.modified.length} updated`);
-    if (Math.abs(netDelta) >= 1) {
-      parts.push(
-        `total ${formatCurrency(netDelta, current.currency, {
-          wholeDollars: true,
-          showPlus: true,
-        })}`
-      );
-    }
-    items.push({
-      key: 'portfolio_assets',
-      label: 'Portfolio Assets',
-      detail: formatDeltaList(parts),
-      tone:
-        assetDiff.removed.length > 0 &&
-        assetDiff.added.length === 0 &&
-        assetDiff.modified.length === 0
-          ? 'remove'
-          : assetDiff.added.length > 0 &&
-            assetDiff.removed.length === 0 &&
-            assetDiff.modified.length === 0
-          ? 'add'
-          : 'edit',
-    });
+  const parts: string[] = [];
+  if (assetDiff.added.length > 0) {
+    parts.push(`+${assetDiff.added.length} added`);
   }
+  if (assetDiff.removed.length > 0) {
+    parts.push(`-${assetDiff.removed.length} removed`);
+  }
+  if (assetDiff.modified.length > 0) {
+    parts.push(`${assetDiff.modified.length} updated`);
+  }
+  if (Math.abs(netDelta) >= 1) {
+    parts.push(
+      `total ${formatCurrency(netDelta, current.currency, {
+        wholeDollars: true,
+        showPlus: true,
+      })}`,
+    );
+  }
+  return {
+    key: "portfolio_assets",
+    label: "Portfolio Assets",
+    detail: formatDeltaList(parts),
+    tone: resolveDiffTone(
+      assetDiff.added.length,
+      assetDiff.removed.length,
+      assetDiff.modified.length,
+    ),
+  };
+}
 
-  // 2. Valuations diff
+function summarizeFireValuationsDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem | null {
   const valDiff = diffById(
     saved.portfolio.valuations ?? [],
-    current.portfolio.valuations ?? []
+    current.portfolio.valuations ?? [],
   );
+  const dateChanged = saved.portfolio.asOfDate !== current.portfolio.asOfDate;
   if (
-    valDiff.added.length > 0 ||
-    valDiff.removed.length > 0 ||
-    valDiff.modified.length > 0 ||
-    saved.portfolio.asOfDate !== current.portfolio.asOfDate
+    valDiff.added.length === 0 &&
+    valDiff.removed.length === 0 &&
+    valDiff.modified.length === 0 &&
+    !dateChanged
   ) {
-    const parts: string[] = [];
-    if (valDiff.added.length > 0) parts.push(`+${valDiff.added.length} added`);
-    if (valDiff.removed.length > 0) parts.push(`-${valDiff.removed.length} removed`);
-    if (valDiff.modified.length > 0) parts.push(`${valDiff.modified.length} updated`);
-    if (parts.length === 0 && saved.portfolio.asOfDate !== current.portfolio.asOfDate) {
-      parts.push(`as of ${current.portfolio.asOfDate}`);
-    }
-    items.push({
-      key: 'valuations',
-      label: 'Valuation History',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+    return null;
   }
+  const parts: string[] = [];
+  if (valDiff.added.length > 0) parts.push(`+${valDiff.added.length} added`);
+  if (valDiff.removed.length > 0) {
+    parts.push(`-${valDiff.removed.length} removed`);
+  }
+  if (valDiff.modified.length > 0) {
+    parts.push(`${valDiff.modified.length} updated`);
+  }
+  if (parts.length === 0 && dateChanged) {
+    parts.push(`as of ${current.portfolio.asOfDate}`);
+  }
+  return {
+    key: "valuations",
+    label: "Valuation History",
+    detail: formatDeltaList(parts),
+    tone: "edit",
+  };
+}
 
-  // 3. Accounts & Institutions diff
-  const acctDiff = diffById(saved.accounts, current.accounts);
-  const prevInst = new Set(saved.institutions);
-  const nextInst = new Set(current.institutions);
-  const addedInst = [...nextInst].filter((i) => !prevInst.has(i)).length;
-  const removedInst = [...prevInst].filter((i) => !nextInst.has(i)).length;
+function summarizeFireInstitutionsDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem | null {
+  const instDiff = countSetDiff(saved.institutions, current.institutions);
   const instRangesChanged =
     stableJson(saved.institutionActiveRanges ?? {}) !==
     stableJson(current.institutionActiveRanges ?? {});
-
-  if (
-    acctDiff.added.length > 0 ||
-    acctDiff.removed.length > 0 ||
-    acctDiff.modified.length > 0
-  ) {
-    const parts: string[] = [];
-    if (acctDiff.added.length > 0) parts.push(`+${acctDiff.added.length} added`);
-    if (acctDiff.removed.length > 0) parts.push(`-${acctDiff.removed.length} removed`);
-    if (acctDiff.modified.length > 0) parts.push(`${acctDiff.modified.length} updated`);
-    items.push({
-      key: 'fire_accounts',
-      label: 'Accounts',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+  if (instDiff.added === 0 && instDiff.removed === 0 && !instRangesChanged) {
+    return null;
   }
+  const parts: string[] = [];
+  if (instDiff.added > 0) parts.push(`+${instDiff.added} added`);
+  if (instDiff.removed > 0) parts.push(`-${instDiff.removed} removed`);
+  if (instRangesChanged) parts.push("active dates updated");
+  return {
+    key: "institutions",
+    label: "Institutions",
+    detail: formatDeltaList(parts),
+    tone: "edit",
+  };
+}
 
-  if (addedInst > 0 || removedInst > 0 || instRangesChanged) {
-    const parts: string[] = [];
-    if (addedInst > 0) parts.push(`+${addedInst} added`);
-    if (removedInst > 0) parts.push(`-${removedInst} removed`);
-    if (instRangesChanged) parts.push('active dates updated');
-    items.push({
-      key: 'institutions',
-      label: 'Institutions',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+function hasIdDiffChanged<T extends { id: string }>(
+  prev: T[],
+  next: T[],
+): boolean {
+  const diff = diffById(prev, next);
+  return diff.added.length + diff.removed.length + diff.modified.length > 0;
+}
+
+function hasIncomeGrowthAssumptionsChanged(
+  prevIncome: FireDocument["incomeWorksheet"],
+  nextIncome: FireDocument["incomeWorksheet"],
+): boolean {
+  return (
+    (prevIncome?.portfolioGrowthPct ?? null) !==
+      (nextIncome?.portfolioGrowthPct ?? null) ||
+    Boolean(prevIncome?.applyGrowthToPostRetirement) !==
+      Boolean(nextIncome?.applyGrowthToPostRetirement)
+  );
+}
+
+function collectFireIncomeChangedParts(
+  prevIncome: FireDocument["incomeWorksheet"],
+  nextIncome: FireDocument["incomeWorksheet"],
+): string[] {
+  const parts: string[] = [];
+  const checks: Array<[string, boolean]> = [
+    [
+      "employment",
+      hasIdDiffChanged(
+        prevIncome?.employmentItems ?? [],
+        nextIncome?.employmentItems ?? [],
+      ),
+    ],
+    [
+      "household",
+      hasIdDiffChanged(prevIncome?.people ?? [], nextIncome?.people ?? []),
+    ],
+    [
+      "pensions",
+      hasIdDiffChanged(
+        prevIncome?.pensions ?? [],
+        nextIncome?.pensions ?? [],
+      ) ||
+        hasIdDiffChanged(
+          prevIncome?.customPensions ?? [],
+          nextIncome?.customPensions ?? [],
+        ),
+    ],
+    [
+      "windfalls",
+      hasIdDiffChanged(
+        prevIncome?.windfallItems ?? [],
+        nextIncome?.windfallItems ?? [],
+      ),
+    ],
+    [
+      "growth assumptions",
+      hasIncomeGrowthAssumptionsChanged(prevIncome, nextIncome),
+    ],
+  ];
+  for (const [label, changed] of checks) {
+    if (changed) parts.push(label);
   }
+  return parts;
+}
 
-  // 4. Income Worksheet diff
+function summarizeFireIncomeWorksheetDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem | null {
   const prevIncome = saved.incomeWorksheet;
   const nextIncome = current.incomeWorksheet;
-  if (stableJson(prevIncome ?? null) !== stableJson(nextIncome ?? null)) {
-    const parts: string[] = [];
-    const empDiff = diffById(
-      prevIncome?.employmentItems ?? [],
-      nextIncome?.employmentItems ?? []
-    );
-    const empCount =
-      empDiff.added.length + empDiff.removed.length + empDiff.modified.length;
-    if (empCount > 0) parts.push('employment');
-
-    const pplDiff = diffById(prevIncome?.people ?? [], nextIncome?.people ?? []);
-    if (pplDiff.added.length + pplDiff.removed.length + pplDiff.modified.length > 0) {
-      parts.push('household');
-    }
-
-    const penDiff = diffById(prevIncome?.pensions ?? [], nextIncome?.pensions ?? []);
-    const cPenDiff = diffById(
-      prevIncome?.customPensions ?? [],
-      nextIncome?.customPensions ?? []
-    );
-    if (
-      penDiff.added.length +
-        penDiff.removed.length +
-        penDiff.modified.length +
-        cPenDiff.added.length +
-        cPenDiff.removed.length +
-        cPenDiff.modified.length >
-      0
-    ) {
-      parts.push('pensions');
-    }
-
-    const wfDiff = diffById(prevIncome?.windfallItems ?? [], nextIncome?.windfallItems ?? []);
-    if (wfDiff.added.length + wfDiff.removed.length + wfDiff.modified.length > 0) {
-      parts.push('windfalls');
-    }
-
-    if (
-      (prevIncome?.portfolioGrowthPct ?? null) !== (nextIncome?.portfolioGrowthPct ?? null) ||
-      Boolean(prevIncome?.applyGrowthToPostRetirement) !==
-        Boolean(nextIncome?.applyGrowthToPostRetirement)
-    ) {
-      parts.push('growth assumptions');
-    }
-
-    items.push({
-      key: 'income_worksheet',
-      label: 'Income Worksheet',
-      detail: parts.length > 0 ? `${parts.join(', ')} updated` : 'Updated',
-      tone: 'edit',
-    });
+  if (stableJson(prevIncome ?? null) === stableJson(nextIncome ?? null)) {
+    return null;
   }
 
-  // 5. Expense Worksheet diff
+  const parts = collectFireIncomeChangedParts(prevIncome, nextIncome);
+  return {
+    key: "income_worksheet",
+    label: "Income Worksheet",
+    detail: parts.length > 0 ? `${parts.join(", ")} updated` : "Updated",
+    tone: "edit",
+  };
+}
+
+function summarizeFireExpenseWorksheetDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem | null {
   const prevExp = saved.expenseWorksheet;
   const nextExp = current.expenseWorksheet;
-  if (stableJson(prevExp ?? null) !== stableJson(nextExp ?? null)) {
-    const annDiff = diffById(prevExp?.annualItems ?? [], nextExp?.annualItems ?? []);
-    const perDiff = diffById(prevExp?.periodicItems ?? [], nextExp?.periodicItems ?? []);
-    const totalAdded = annDiff.added.length + perDiff.added.length;
-    const totalRemoved = annDiff.removed.length + perDiff.removed.length;
-    const totalModified = annDiff.modified.length + perDiff.modified.length;
-    const parts: string[] = [];
-    if (totalAdded > 0) parts.push(`+${totalAdded} added`);
-    if (totalRemoved > 0) parts.push(`-${totalRemoved} removed`);
-    if (totalModified > 0) parts.push(`${totalModified} updated`);
-    if (parts.length === 0) parts.push('updated');
-    items.push({
-      key: 'expense_worksheet',
-      label: 'Expense Worksheet',
-      detail: formatDeltaList(parts),
-      tone: 'edit',
-    });
+  if (stableJson(prevExp ?? null) === stableJson(nextExp ?? null)) {
+    return null;
   }
+  const annDiff = diffById(
+    prevExp?.annualItems ?? [],
+    nextExp?.annualItems ?? [],
+  );
+  const perDiff = diffById(
+    prevExp?.periodicItems ?? [],
+    nextExp?.periodicItems ?? [],
+  );
+  const totalAdded = annDiff.added.length + perDiff.added.length;
+  const totalRemoved = annDiff.removed.length + perDiff.removed.length;
+  const totalModified = annDiff.modified.length + perDiff.modified.length;
+  const parts: string[] = [];
+  if (totalAdded > 0) parts.push(`+${totalAdded} added`);
+  if (totalRemoved > 0) parts.push(`-${totalRemoved} removed`);
+  if (totalModified > 0) parts.push(`${totalModified} updated`);
+  if (parts.length === 0) parts.push("updated");
+  return {
+    key: "expense_worksheet",
+    label: "Expense Worksheet",
+    detail: formatDeltaList(parts),
+    tone: "edit",
+  };
+}
 
-  // 6. Projection Assumptions & Modeling Settings & Year Overrides
+function summarizeYearOverridesDiff(
+  savedOverrides: FireDocument["yearOverrides"],
+  currentOverrides: FireDocument["yearOverrides"],
+): SaveChangeSummaryItem | null {
+  if (stableJson(savedOverrides ?? {}) === stableJson(currentOverrides ?? {})) {
+    return null;
+  }
+  const allYears = new Set([
+    ...Object.keys(savedOverrides ?? {}),
+    ...Object.keys(currentOverrides ?? {}),
+  ]);
+  let changedYears = 0;
+  for (const y of allYears) {
+    const yearNum = Number(y);
+    if (
+      stableJson(savedOverrides?.[yearNum] ?? null) !==
+      stableJson(currentOverrides?.[yearNum] ?? null)
+    ) {
+      changedYears += 1;
+    }
+  }
+  return {
+    key: "year_overrides",
+    label: "Year Overrides",
+    detail: `${changedYears} year${changedYears === 1 ? "" : "s"} changed`,
+    tone: "edit",
+  };
+}
+
+function summarizeFireAssumptionsAndModelingDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem[] {
+  const result: SaveChangeSummaryItem[] = [];
   const changedAssumptions = FIRE_ASSUMPTION_LABELS.filter(
-    ({ key }) => (saved.assumptions[key] ?? null) !== (current.assumptions[key] ?? null)
+    ({ key }) =>
+      (saved.assumptions[key] ?? null) !== (current.assumptions[key] ?? null),
   ).map((entry) => entry.label);
 
   if (changedAssumptions.length > 0) {
-    items.push({
-      key: 'assumptions',
-      label: 'Projection Assumptions',
+    result.push({
+      key: "assumptions",
+      label: "Projection Assumptions",
       detail:
         changedAssumptions.length <= 3
-          ? changedAssumptions.join(', ')
-          : `${changedAssumptions.slice(0, 2).join(', ')} +${changedAssumptions.length - 2} more`,
-      tone: 'edit',
+          ? changedAssumptions.join(", ")
+          : `${changedAssumptions.slice(0, 2).join(", ")} +${changedAssumptions.length - 2} more`,
+      tone: "edit",
     });
   }
 
@@ -659,42 +813,37 @@ export function summarizeFireChangesSinceSave(
     stableJson(saved.modelingSettings ?? null) !==
     stableJson(current.modelingSettings ?? null)
   ) {
-    items.push({
-      key: 'modeling_settings',
-      label: 'Modeling Settings',
-      detail: 'Return, volatility, or simulation parameters updated',
-      tone: 'edit',
+    result.push({
+      key: "modeling_settings",
+      label: "Modeling Settings",
+      detail: "Return, volatility, or simulation parameters updated",
+      tone: "edit",
     });
   }
 
-  if (stableJson(saved.yearOverrides ?? {}) !== stableJson(current.yearOverrides ?? {})) {
-    const prevYears = new Set(Object.keys(saved.yearOverrides ?? {}));
-    const nextYears = new Set(Object.keys(current.yearOverrides ?? {}));
-    const allYears = new Set([...prevYears, ...nextYears]);
-    let changedYears = 0;
-    for (const y of allYears) {
-      if (
-        stableJson(saved.yearOverrides?.[Number(y)] ?? null) !==
-        stableJson(current.yearOverrides?.[Number(y)] ?? null)
-      ) {
-        changedYears += 1;
-      }
-    }
-    items.push({
-      key: 'year_overrides',
-      label: 'Year Overrides',
-      detail: `${changedYears} year${changedYears === 1 ? '' : 's'} changed`,
-      tone: 'edit',
-    });
-  }
+  const overridesItem = summarizeYearOverridesDiff(
+    saved.yearOverrides,
+    current.yearOverrides,
+  );
+  if (overridesItem) result.push(overridesItem);
 
-  // 7. Setup Checklist & General Settings
-  if (stableJson(saved.setupChecklist ?? null) !== stableJson(current.setupChecklist ?? null)) {
-    items.push({
-      key: 'setup_checklist',
-      label: 'Setup Checklist',
-      detail: 'Progress or display preferences updated',
-      tone: 'edit',
+  return result;
+}
+
+function summarizeFireSettingsDiff(
+  saved: FireDocument,
+  current: FireDocument,
+): SaveChangeSummaryItem[] {
+  const result: SaveChangeSummaryItem[] = [];
+  if (
+    stableJson(saved.setupChecklist ?? null) !==
+    stableJson(current.setupChecklist ?? null)
+  ) {
+    result.push({
+      key: "setup_checklist",
+      label: "Setup Checklist",
+      detail: "Progress or display preferences updated",
+      tone: "edit",
     });
   }
 
@@ -702,31 +851,77 @@ export function summarizeFireChangesSinceSave(
   if (saved.currency !== current.currency) {
     settingParts.push(`Currency (${saved.currency} → ${current.currency})`);
   }
-  if (saved.darkMode !== current.darkMode && typeof current.darkMode === 'boolean') {
-    settingParts.push(current.darkMode ? 'Dark mode' : 'Light mode');
+  if (
+    saved.darkMode !== current.darkMode &&
+    typeof current.darkMode === "boolean"
+  ) {
+    settingParts.push(current.darkMode ? "Dark mode" : "Light mode");
   }
   if (settingParts.length > 0) {
-    items.push({
-      key: 'fire_settings',
-      label: 'Settings',
-      detail: settingParts.join(', '),
-      tone: 'edit',
+    result.push({
+      key: "fire_settings",
+      label: "Settings",
+      detail: settingParts.join(", "),
+      tone: "edit",
     });
   }
+  return result;
+}
 
-  if (items.length === 0 && recentEdits.length > 0) {
+export function summarizeFireChangesSinceSave(
+  saved: FireDocument | null,
+  current: FireDocument,
+  changeLog: UnsavedChangeEntry[] = [],
+): SaveChangeSummaryResult {
+  const recentEdits = aggregateUnsavedChangesLog(changeLog);
+
+  if (!saved) {
+    if (recentEdits.length > 0) {
+      return {
+        items: recentEdits,
+        recentEdits,
+        source: "log",
+        editCount: changeLog.length,
+      };
+    }
     return {
-      items: recentEdits,
+      items: [
+        {
+          key: "unsaved_browser",
+          label: "Unsaved FIRE plan data",
+          detail: `${current.portfolio.assets.length} asset${
+            current.portfolio.assets.length === 1 ? "" : "s"
+          }, ${current.accounts.length} account${current.accounts.length === 1 ? "" : "s"}`,
+          tone: "neutral",
+        },
+      ],
       recentEdits,
-      source: 'log',
-      editCount: changeLog.length,
+      source: "fallback",
+      editCount: 0,
     };
   }
 
-  return {
-    items,
-    recentEdits,
-    source: 'diff',
-    editCount: changeLog.length,
-  };
+  const optionalItems = [
+    summarizeFirePortfolioAssetsDiff(saved, current),
+    summarizeFireValuationsDiff(saved, current),
+    summarizeSimpleEntityDiff(
+      "fire_accounts",
+      "Accounts",
+      saved.accounts,
+      current.accounts,
+    ),
+    summarizeFireInstitutionsDiff(saved, current),
+    summarizeFireIncomeWorksheetDiff(saved, current),
+    summarizeFireExpenseWorksheetDiff(saved, current),
+  ];
+
+  const items: SaveChangeSummaryItem[] = [
+    ...optionalItems.filter(
+      (entry): entry is SaveChangeSummaryItem => entry !== null,
+    ),
+    ...summarizeFireAssumptionsAndModelingDiff(saved, current),
+    ...summarizeFireSettingsDiff(saved, current),
+  ];
+
+  return finalizeChangeSummaryResult(items, recentEdits, changeLog.length);
 }

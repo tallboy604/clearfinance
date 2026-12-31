@@ -1,4 +1,4 @@
-import { Category, Transaction } from '../types/finance';
+import type { Category, Transaction } from "../types/finance";
 
 export interface TransferPair {
   key: string;
@@ -18,25 +18,39 @@ export interface TransferPair {
  *
  * Transactions already assigned to an `excluded` category are ignored.
  */
-export function findTransferPairs(
+interface TransferBucket {
+  debits: Transaction[];
+  credits: Transaction[];
+}
+
+function compareTransferTransactions(a: Transaction, b: Transaction): number {
+  return (
+    a.account.localeCompare(b.account) ||
+    a.description.localeCompare(b.description) ||
+    a.id.localeCompare(b.id)
+  );
+}
+
+function compareTransferPairs(a: TransferPair, b: TransferPair): number {
+  return (
+    b.date.localeCompare(a.date) ||
+    b.amount - a.amount ||
+    a.debit.account.localeCompare(b.debit.account) ||
+    a.credit.account.localeCompare(b.credit.account) ||
+    a.key.localeCompare(b.key)
+  );
+}
+
+function buildTransferBuckets(
   transactions: Transaction[],
-  categories: Category[]
-): TransferPair[] {
-  const excludedCategoryIds = new Set<string>();
-  for (let i = 0; i < categories.length; i += 1) {
-    if (categories[i].type === 'excluded') {
-      excludedCategoryIds.add(categories[i].id);
-    }
-  }
+  excludedCategoryIds: ReadonlySet<string>,
+): Map<string, TransferBucket> {
+  const buckets = new Map<string, TransferBucket>();
 
-  const buckets = new Map<string, { debits: Transaction[]; credits: Transaction[] }>();
-
-  for (let i = 0; i < transactions.length; i += 1) {
-    const tx = transactions[i];
+  for (const tx of transactions) {
     if (tx.categoryId && excludedCategoryIds.has(tx.categoryId)) continue;
-
     const absCents = Math.round(Math.abs(tx.amount) * 100);
-    if (absCents <= 0) continue;
+    if (absCents <= 0 || tx.amount === 0) continue;
 
     const bucketKey = `${tx.date}|${absCents}`;
     let bucket = buckets.get(bucketKey);
@@ -47,58 +61,72 @@ export function findTransferPairs(
 
     if (tx.amount < 0) {
       bucket.debits.push(tx);
-    } else if (tx.amount > 0) {
+    } else {
       bucket.credits.push(tx);
     }
   }
 
-  const sortTx = (a: Transaction, b: Transaction) =>
-    a.account.localeCompare(b.account) ||
-    a.description.localeCompare(b.description) ||
-    a.id.localeCompare(b.id);
+  return buckets;
+}
+
+function findMatchingCreditIndex(
+  debitAccount: string,
+  credits: Transaction[],
+  usedCredits: ReadonlySet<number>,
+): number {
+  for (let c = 0; c < credits.length; c += 1) {
+    if (usedCredits.has(c)) continue;
+    const creditAccount = credits[c].account.trim().toLowerCase();
+    if (debitAccount !== creditAccount) return c;
+  }
+  return -1;
+}
+
+function matchBucketPairs(bucket: TransferBucket): TransferPair[] {
+  if (bucket.debits.length === 0 || bucket.credits.length === 0) return [];
+
+  bucket.debits.sort(compareTransferTransactions);
+  bucket.credits.sort(compareTransferTransactions);
 
   const pairs: TransferPair[] = [];
+  const usedCredits = new Set<number>();
 
-  for (const [, bucket] of buckets.entries()) {
-    if (bucket.debits.length === 0 || bucket.credits.length === 0) continue;
+  for (const debit of bucket.debits) {
+    const creditIdx = findMatchingCreditIndex(
+      debit.account.trim().toLowerCase(),
+      bucket.credits,
+      usedCredits,
+    );
+    if (creditIdx < 0) continue;
 
-    bucket.debits.sort(sortTx);
-    bucket.credits.sort(sortTx);
-
-    const usedCredits = new Set<number>();
-
-    for (let d = 0; d < bucket.debits.length; d += 1) {
-      const debit = bucket.debits[d];
-      const debitAccount = debit.account.trim().toLowerCase();
-
-      for (let c = 0; c < bucket.credits.length; c += 1) {
-        if (usedCredits.has(c)) continue;
-        const credit = bucket.credits[c];
-        const creditAccount = credit.account.trim().toLowerCase();
-
-        if (debitAccount === creditAccount) continue;
-
-        usedCredits.add(c);
-        pairs.push({
-          key: `${debit.id}::${credit.id}`,
-          date: debit.date,
-          amount: Math.abs(debit.amount),
-          debit,
-          credit,
-        });
-        break;
-      }
-    }
+    const credit = bucket.credits[creditIdx];
+    usedCredits.add(creditIdx);
+    pairs.push({
+      key: `${debit.id}::${credit.id}`,
+      date: debit.date,
+      amount: Math.abs(debit.amount),
+      debit,
+      credit,
+    });
   }
 
-  pairs.sort(
-    (a, b) =>
-      b.date.localeCompare(a.date) ||
-      b.amount - a.amount ||
-      a.debit.account.localeCompare(b.debit.account) ||
-      a.credit.account.localeCompare(b.credit.account) ||
-      a.key.localeCompare(b.key)
-  );
+  return pairs;
+}
 
+export function findTransferPairs(
+  transactions: Transaction[],
+  categories: Category[],
+): TransferPair[] {
+  const excludedCategoryIds = new Set(
+    categories.filter((c) => c.type === "excluded").map((c) => c.id),
+  );
+  const buckets = buildTransferBuckets(transactions, excludedCategoryIds);
+  const pairs: TransferPair[] = [];
+
+  for (const bucket of buckets.values()) {
+    pairs.push(...matchBucketPairs(bucket));
+  }
+
+  pairs.sort(compareTransferPairs);
   return pairs;
 }

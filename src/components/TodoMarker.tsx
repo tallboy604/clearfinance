@@ -5,8 +5,8 @@ interface TodoBadgeProps {
 }
 
 export function TodoBadge({
-  label = 'Todo',
-  title = 'Needs data input',
+  label = "Todo",
+  title = "Needs data input",
   compactOnMobile = false,
 }: TodoBadgeProps) {
   return (
@@ -14,8 +14,13 @@ export function TodoBadge({
       title={title}
       className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold uppercase tracking-wide bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 leading-none shrink-0"
     >
-      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" aria-hidden="true" />
-      <span className={compactOnMobile ? 'hidden sm:inline' : undefined}>{label}</span>
+      <span
+        className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+        aria-hidden="true"
+      />
+      <span className={compactOnMobile ? "hidden sm:inline" : undefined}>
+        {label}
+      </span>
     </span>
   );
 }
@@ -24,7 +29,7 @@ interface TodoDotProps {
   className?: string;
 }
 
-export function TodoDot({ className = '' }: TodoDotProps) {
+export function TodoDot({ className = "" }: TodoDotProps) {
   return (
     <span
       aria-hidden="true"

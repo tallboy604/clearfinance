@@ -1,27 +1,29 @@
-import { Category, Transaction } from '../types/finance';
-import {
+import type { Category, Transaction } from "../types/finance";
+import type {
   FireAnnualExpenseItem,
   FireAssumptions,
   FireExpenseWorksheet,
   FirePeriodicExpenseItem,
-} from '../types/fire';
-import { computeAnnualTax } from './fireTax';
-import { computeAnnualCashflow } from './cashflowMatrix';
+} from "../types/fire";
+import { computeAnnualCashflow } from "./cashflowMatrix";
 import {
   addMonths,
   formatPeriodLabel,
   getCurrentYearMonth,
   getMonthSlots,
   isDateInPeriod,
-  ReportPeriod,
-} from './dateRange';
-import { generateId } from './defaults';
+  type ReportPeriod,
+} from "./dateRange";
+import { generateId } from "./defaults";
+import { computeAnnualTax } from "./fireTax";
 
 /**
  * Returns the previous 12 complete calendar months ending with last month.
  * Example: if today is Dec 22, 2026 -> Dec 2025 through Nov 2026 (2025-12, 12 months).
  */
-export function getPrevious12FullMonthsPeriod(now: Date = new Date()): ReportPeriod {
+export function getPrevious12FullMonthsPeriod(
+  now: Date = new Date(),
+): ReportPeriod {
   const currentYm = getCurrentYearMonth(now);
   return {
     startYm: addMonths(currentYm, -12),
@@ -33,8 +35,10 @@ export function getPrevious12FullMonthsPeriod(now: Date = new Date()): ReportPer
  * Finds the 12-month window ending on the latest transaction month in ClearCashflow,
  * useful when historical ledger data predates the current rolling 12 full months.
  */
-export function getLatest12LedgerMonthsPeriod(transactions: Transaction[]): ReportPeriod | null {
-  let maxYm = '';
+export function getLatest12LedgerMonthsPeriod(
+  transactions: Transaction[],
+): ReportPeriod | null {
+  let maxYm = "";
   for (let i = 0; i < transactions.length; i += 1) {
     const ym = transactions[i].date.slice(0, 7);
     if (/^\d{4}-\d{2}$/.test(ym) && ym > maxYm) {
@@ -63,9 +67,11 @@ export interface PopulatedExpensesFromCashflow {
 export function buildAnnualExpensesFromCashflow(
   transactions: Transaction[],
   categories: Category[],
-  period: ReportPeriod
+  period: ReportPeriod,
 ): PopulatedExpensesFromCashflow {
-  const periodTxs = transactions.filter((tx) => isDateInPeriod(tx.date, period));
+  const periodTxs = transactions.filter((tx) =>
+    isDateInPeriod(tx.date, period),
+  );
   const slots = getMonthSlots(period);
   const summary = computeAnnualCashflow(periodTxs, categories, slots);
 
@@ -76,12 +82,15 @@ export function buildAnnualExpensesFromCashflow(
     .map((row) => {
       const rounded = Math.max(0, Math.round(row.yearTotal * 100) / 100);
       return {
-        id: generateId('exp_ann'),
+        id: generateId("exp_ann"),
         categoryId: row.isUncategorized ? null : row.id,
         name: row.name,
         historical12mAmount: rounded,
         projectedAnnualAmount: rounded,
-        notes: row.txCount > 0 ? `${row.txCount} transaction${row.txCount === 1 ? '' : 's'}` : '',
+        notes:
+          row.txCount > 0
+            ? `${row.txCount} transaction${row.txCount === 1 ? "" : "s"}`
+            : "",
       };
     });
 
@@ -93,8 +102,14 @@ export function buildAnnualExpensesFromCashflow(
     return a.name.localeCompare(b.name);
   });
 
-  const totalHistorical = items.reduce((s, item) => s + item.historical12mAmount, 0);
-  const expenseTransactionCount = parentRows.reduce((s, row) => s + row.txCount, 0);
+  const totalHistorical = items.reduce(
+    (s, item) => s + item.historical12mAmount,
+    0,
+  );
+  const expenseTransactionCount = parentRows.reduce(
+    (s, row) => s + row.txCount,
+    0,
+  );
 
   return {
     items,
@@ -113,11 +128,13 @@ export interface PeriodicRecurrenceSpec {
   endYear?: number | null;
 }
 
-export function resolvePeriodicIsRecurring(item: PeriodicRecurrenceSpec): boolean {
+export function resolvePeriodicIsRecurring(
+  item: PeriodicRecurrenceSpec,
+): boolean {
   if (item.isRecurring === false) return false;
   if (item.isRecurring === true) return true;
   if (
-    typeof item.occurrences === 'number' &&
+    typeof item.occurrences === "number" &&
     Number.isFinite(item.occurrences) &&
     Math.round(item.occurrences) === 1
   ) {
@@ -126,20 +143,22 @@ export function resolvePeriodicIsRecurring(item: PeriodicRecurrenceSpec): boolea
   return true;
 }
 
-export function getPeriodicItemLastYear(item: PeriodicRecurrenceSpec): number | null {
+export function getPeriodicItemLastYear(
+  item: PeriodicRecurrenceSpec,
+): number | null {
   const firstYear = Math.round(item.startingYear || new Date().getFullYear());
   if (!resolvePeriodicIsRecurring(item)) {
     return firstYear;
   }
   const freq = Math.max(1, Math.round(item.frequencyYears || 1));
   const occ =
-    typeof item.occurrences === 'number' &&
+    typeof item.occurrences === "number" &&
     Number.isFinite(item.occurrences) &&
     item.occurrences >= 1
       ? Math.round(item.occurrences)
       : null;
   const endYr =
-    typeof item.endYear === 'number' && Number.isFinite(item.endYear)
+    typeof item.endYear === "number" && Number.isFinite(item.endYear)
       ? Math.round(item.endYear)
       : null;
 
@@ -147,14 +166,17 @@ export function getPeriodicItemLastYear(item: PeriodicRecurrenceSpec): number | 
   const boundYear =
     occLastYear !== null && endYr !== null
       ? Math.min(occLastYear, endYr)
-      : occLastYear ?? endYr;
+      : (occLastYear ?? endYr);
 
   if (boundYear === null || boundYear < firstYear) return null;
   const steps = Math.floor((boundYear - firstYear) / freq);
   return firstYear + steps * freq;
 }
 
-export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: number): boolean {
+export function periodicItemOccursInYear(
+  item: PeriodicRecurrenceSpec,
+  year: number,
+): boolean {
   const firstYear = Math.round(item.startingYear || year);
   if (!resolvePeriodicIsRecurring(item)) {
     return year === firstYear;
@@ -164,7 +186,7 @@ export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: num
   if ((year - firstYear) % freq !== 0) return false;
 
   if (
-    typeof item.occurrences === 'number' &&
+    typeof item.occurrences === "number" &&
     Number.isFinite(item.occurrences) &&
     item.occurrences >= 1
   ) {
@@ -172,7 +194,7 @@ export function periodicItemOccursInYear(item: PeriodicRecurrenceSpec, year: num
     if (occurrenceIndex > Math.round(item.occurrences)) return false;
   }
 
-  if (typeof item.endYear === 'number' && Number.isFinite(item.endYear)) {
+  if (typeof item.endYear === "number" && Number.isFinite(item.endYear)) {
     if (year > Math.round(item.endYear)) return false;
   }
 
@@ -195,10 +217,15 @@ export interface PeriodicLifetimeStats {
 
 export function computePeriodicLifetimeStats(
   item: FirePeriodicExpenseItem,
-  context?: PeriodicAmortizationContext
+  context?: PeriodicAmortizationContext,
 ): PeriodicLifetimeStats {
-  const cost = Math.max(0, Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0);
-  const currentYear = Math.round(context?.currentYear ?? new Date().getFullYear());
+  const cost = Math.max(
+    0,
+    Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0,
+  );
+  const currentYear = Math.round(
+    context?.currentYear ?? new Date().getFullYear(),
+  );
   const lifespanYears = Math.max(1, Math.round(context?.lifespanYears ?? 40));
   const horizonEndYear = currentYear + lifespanYears - 1;
   const isRecurring = resolvePeriodicIsRecurring(item);
@@ -228,7 +255,7 @@ export function computePeriodicLifetimeStats(
 
 export function computePeriodicAnnualAmortized(
   item: FirePeriodicExpenseItem,
-  context?: PeriodicAmortizationContext
+  context?: PeriodicAmortizationContext,
 ): number {
   return computePeriodicLifetimeStats(item, context).annualAmortized;
 }
@@ -247,11 +274,13 @@ export interface ExpenseWorksheetSummary {
 
 export function summarizeExpenseWorksheet(
   worksheet: FireExpenseWorksheet | undefined,
-  context?: PeriodicAmortizationContext
+  context?: PeriodicAmortizationContext,
 ): ExpenseWorksheetSummary {
   const annualItems = worksheet?.annualItems ?? [];
   const periodicItems = worksheet?.periodicItems ?? [];
-  const currentYear = Math.round(context?.currentYear ?? new Date().getFullYear());
+  const currentYear = Math.round(
+    context?.currentYear ?? new Date().getFullYear(),
+  );
   const lifespanYears = Math.max(1, Math.round(context?.lifespanYears ?? 40));
 
   let historical12mTotal = 0;
@@ -260,7 +289,10 @@ export function summarizeExpenseWorksheet(
 
   for (const item of annualItems) {
     historical12mTotal += Math.max(0, item.historical12mAmount || 0);
-    annualRecurringProjectedTotal += Math.max(0, item.projectedAnnualAmount || 0);
+    annualRecurringProjectedTotal += Math.max(
+      0,
+      item.projectedAnnualAmount || 0,
+    );
     activeAnnualCount += 1;
   }
 
@@ -270,7 +302,10 @@ export function summarizeExpenseWorksheet(
   let activePeriodicCount = 0;
 
   for (const item of periodicItems) {
-    const stats = computePeriodicLifetimeStats(item, { currentYear, lifespanYears });
+    const stats = computePeriodicLifetimeStats(item, {
+      currentYear,
+      lifespanYears,
+    });
     periodicCycleTotal += Math.max(0, item.estimatedCost || 0);
     periodicLifetimeTotal += stats.lifetimeCost;
     periodicAnnualAmortizedTotal += stats.annualAmortized;
@@ -284,7 +319,8 @@ export function summarizeExpenseWorksheet(
     periodicLifetimeTotal,
     periodicAnnualAmortizedTotal,
     lifespanYears,
-    combinedAnnualExpenses: annualRecurringProjectedTotal + periodicAnnualAmortizedTotal,
+    combinedAnnualExpenses:
+      annualRecurringProjectedTotal + periodicAnnualAmortizedTotal,
     activeAnnualCount,
     activePeriodicCount,
   };
@@ -293,7 +329,7 @@ export function summarizeExpenseWorksheet(
 export function buildUpcomingPeriodicSchedule(
   items: FirePeriodicExpenseItem[],
   startYear: number = new Date().getFullYear(),
-  horizonYears = 15
+  horizonYears = 15,
 ): Array<{ year: number; total: number; labels: string[] }> {
   const endYear = startYear + horizonYears - 1;
   const result: Array<{ year: number; total: number; labels: string[] }> = [];
@@ -331,6 +367,45 @@ export interface AnnualExpenseTimelinePoint {
   totalWithTax: number;
 }
 
+function sumRegularAnnualExpenses(
+  annualItems: FireAnnualExpenseItem[],
+): number {
+  let regularTotal = 0;
+  for (const item of annualItems) {
+    const val = Number.isFinite(item.projectedAnnualAmount)
+      ? item.projectedAnnualAmount
+      : 0;
+    regularTotal += Math.max(0, val);
+  }
+  return regularTotal;
+}
+
+function collectInfrequentItemsForYear(
+  periodicItems: FirePeriodicExpenseItem[],
+  year: number,
+): {
+  infrequentTotal: number;
+  infrequentItems: AnnualExpenseTimelineInfrequentItem[];
+} {
+  let infrequentTotal = 0;
+  const infrequentItems: AnnualExpenseTimelineInfrequentItem[] = [];
+
+  for (const item of periodicItems) {
+    const cost = Math.max(
+      0,
+      Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0,
+    );
+    if (cost <= 0 || !periodicItemOccursInYear(item, year)) continue;
+    infrequentTotal += cost;
+    infrequentItems.push({ id: item.id, name: item.name, amount: cost });
+  }
+
+  infrequentItems.sort(
+    (a, b) => b.amount - a.amount || a.name.localeCompare(b.name),
+  );
+  return { infrequentTotal, infrequentItems };
+}
+
 /**
  * Projects annual expenses year by year using actual (non-amortized) lump-sum
  * infrequent expenses in the specific years they occur.
@@ -343,52 +418,39 @@ export function buildAnnualExpenseTimeline(
   taxContext?: {
     assumptions: Pick<
       FireAssumptions,
-      | 'retirementTaxRatePct'
-      | 'taxBaseMode'
-      | 'taxBracketsEnabled'
-      | 'taxBrackets'
-      | 'taxIncomeSplittingEnabled'
-      | 'taxSplitPrimaryPct'
+      | "retirementTaxRatePct"
+      | "taxBaseMode"
+      | "taxBracketsEnabled"
+      | "taxBrackets"
+      | "taxIncomeSplittingEnabled"
+      | "taxSplitPrimaryPct"
     >;
     annualIncome?: number;
-  }
+  },
 ): AnnualExpenseTimelinePoint[] {
-  const annualItems = worksheet?.annualItems ?? [];
+  const regularTotal = sumRegularAnnualExpenses(worksheet?.annualItems ?? []);
   const periodicItems = worksheet?.periodicItems ?? [];
 
-  let regularTotal = 0;
-  for (const item of annualItems) {
-    regularTotal += Math.max(0, Number.isFinite(item.projectedAnnualAmount) ? item.projectedAnnualAmount : 0);
-  }
-
-  const safeTaxRate = Math.min(75, Math.max(0, Number.isFinite(taxRatePct) ? taxRatePct : 0)) / 100;
-  const contextIncome = Math.max(
-    0,
-    taxContext?.annualIncome !== undefined && Number.isFinite(taxContext.annualIncome)
-      ? taxContext.annualIncome
-      : 0
-  );
+  const safeTaxRate =
+    Math.min(75, Math.max(0, Number.isFinite(taxRatePct) ? taxRatePct : 0)) /
+    100;
+  const rawIncome = taxContext?.annualIncome;
+  const contextIncome =
+    rawIncome !== undefined && Number.isFinite(rawIncome)
+      ? Math.max(0, rawIncome)
+      : 0;
   const points: AnnualExpenseTimelinePoint[] = [];
 
   for (let offset = 0; offset < horizonYears; offset += 1) {
     const year = startYear + offset;
-    let infrequentTotal = 0;
-    const infrequentItems: AnnualExpenseTimelineInfrequentItem[] = [];
-
-    for (const item of periodicItems) {
-      const cost = Math.max(0, Number.isFinite(item.estimatedCost) ? item.estimatedCost : 0);
-      if (cost <= 0) continue;
-      if (periodicItemOccursInYear(item, year)) {
-        infrequentTotal += cost;
-        infrequentItems.push({ id: item.id, name: item.name, amount: cost });
-      }
-    }
-
-    infrequentItems.sort((a, b) => b.amount - a.amount || a.name.localeCompare(b.name));
-
+    const { infrequentTotal, infrequentItems } = collectInfrequentItemsForYear(
+      periodicItems,
+      year,
+    );
     const preTaxTotal = regularTotal + infrequentTotal;
     const taxTotal = taxContext
-      ? computeAnnualTax(taxContext.assumptions, contextIncome, preTaxTotal, 1).taxReal
+      ? computeAnnualTax(taxContext.assumptions, contextIncome, preTaxTotal, 1)
+          .taxReal
       : preTaxTotal * safeTaxRate;
 
     points.push({
@@ -404,4 +466,3 @@ export function buildAnnualExpenseTimeline(
 
   return points;
 }
-

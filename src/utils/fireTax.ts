@@ -1,22 +1,27 @@
-import { FireAssumptions, FireTaxBaseMode, FireTaxBracket } from '../types/fire';
+import type {
+  FireAssumptions,
+  FireTaxBaseMode,
+  FireTaxBracket,
+} from "../types/fire";
 
-export const DEFAULT_TAX_BASE_MODE: FireTaxBaseMode = 'higher_of_income_or_expenses';
+export const DEFAULT_TAX_BASE_MODE: FireTaxBaseMode =
+  "higher_of_income_or_expenses";
 export const DEFAULT_TAX_SPLIT_PRIMARY_PCT = 50;
 
 export type CanadianProvinceCode =
-  | 'AB'
-  | 'BC'
-  | 'MB'
-  | 'NB'
-  | 'NL'
-  | 'NS'
-  | 'NT'
-  | 'NU'
-  | 'ON'
-  | 'PE'
-  | 'QC'
-  | 'SK'
-  | 'YT';
+  | "AB"
+  | "BC"
+  | "MB"
+  | "NB"
+  | "NL"
+  | "NS"
+  | "NT"
+  | "NU"
+  | "ON"
+  | "PE"
+  | "QC"
+  | "SK"
+  | "YT";
 
 interface MarginalBracket {
   upTo: number | null;
@@ -37,19 +42,19 @@ export const CANADIAN_PROVINCES_2026: ReadonlyArray<{
   code: CanadianProvinceCode;
   name: string;
 }> = [
-  { code: 'AB', name: 'Alberta' },
-  { code: 'BC', name: 'British Columbia' },
-  { code: 'MB', name: 'Manitoba' },
-  { code: 'NB', name: 'New Brunswick' },
-  { code: 'NL', name: 'Newfoundland & Labrador' },
-  { code: 'NT', name: 'Northwest Territories' },
-  { code: 'NS', name: 'Nova Scotia' },
-  { code: 'NU', name: 'Nunavut' },
-  { code: 'ON', name: 'Ontario' },
-  { code: 'PE', name: 'Prince Edward Island' },
-  { code: 'QC', name: 'Quebec' },
-  { code: 'SK', name: 'Saskatchewan' },
-  { code: 'YT', name: 'Yukon' },
+  { code: "AB", name: "Alberta" },
+  { code: "BC", name: "British Columbia" },
+  { code: "MB", name: "Manitoba" },
+  { code: "NB", name: "New Brunswick" },
+  { code: "NL", name: "Newfoundland & Labrador" },
+  { code: "NT", name: "Northwest Territories" },
+  { code: "NS", name: "Nova Scotia" },
+  { code: "NU", name: "Nunavut" },
+  { code: "ON", name: "Ontario" },
+  { code: "PE", name: "Prince Edward Island" },
+  { code: "QC", name: "Quebec" },
+  { code: "SK", name: "Saskatchewan" },
+  { code: "YT", name: "Yukon" },
 ];
 
 const FEDERAL_BRACKETS_2026: MarginalBracket[] = [
@@ -60,14 +65,17 @@ const FEDERAL_BRACKETS_2026: MarginalBracket[] = [
   { upTo: null, rate: 0.33 },
 ];
 
-const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig2026> = {
+const PROVINCE_TAX_CONFIG_2026: Record<
+  CanadianProvinceCode,
+  ProvinceTaxConfig2026
+> = {
   AB: {
-    code: 'AB',
-    name: 'Alberta',
+    code: "AB",
+    name: "Alberta",
     bpa: 22769,
     brackets: [
       { upTo: 60044, rate: 0.08 },
-      { upTo: 120088, rate: 0.10 },
+      { upTo: 120088, rate: 0.1 },
       { upTo: 150000, rate: 0.12 },
       { upTo: 200000, rate: 0.13 },
       { upTo: 353547, rate: 0.14 },
@@ -75,8 +83,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   BC: {
-    code: 'BC',
-    name: 'British Columbia',
+    code: "BC",
+    name: "British Columbia",
     bpa: 13216,
     brackets: [
       { upTo: 50363, rate: 0.056 },
@@ -89,8 +97,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   MB: {
-    code: 'MB',
-    name: 'Manitoba',
+    code: "MB",
+    name: "Manitoba",
     bpa: 15780,
     brackets: [
       { upTo: 47000, rate: 0.108 },
@@ -99,8 +107,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   NB: {
-    code: 'NB',
-    name: 'New Brunswick',
+    code: "NB",
+    name: "New Brunswick",
     bpa: 13664,
     brackets: [
       { upTo: 52333, rate: 0.094 },
@@ -111,8 +119,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   NL: {
-    code: 'NL',
-    name: 'Newfoundland & Labrador',
+    code: "NL",
+    name: "Newfoundland & Labrador",
     bpa: 13094,
     brackets: [
       { upTo: 44678, rate: 0.087 },
@@ -126,8 +134,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   NT: {
-    code: 'NT',
-    name: 'Northwest Territories',
+    code: "NT",
+    name: "Northwest Territories",
     bpa: 18198,
     brackets: [
       { upTo: 51947, rate: 0.059 },
@@ -137,8 +145,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   NS: {
-    code: 'NS',
-    name: 'Nova Scotia',
+    code: "NS",
+    name: "Nova Scotia",
     bpa: 11932,
     brackets: [
       { upTo: 30995, rate: 0.0879 },
@@ -149,8 +157,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   NU: {
-    code: 'NU',
-    name: 'Nunavut',
+    code: "NU",
+    name: "Nunavut",
     bpa: 19659,
     brackets: [
       { upTo: 55801, rate: 0.04 },
@@ -160,8 +168,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   ON: {
-    code: 'ON',
-    name: 'Ontario',
+    code: "ON",
+    name: "Ontario",
     bpa: 12989,
     brackets: [
       { upTo: 53891, rate: 0.0505 },
@@ -177,8 +185,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ontarioHealthPremium: true,
   },
   PE: {
-    code: 'PE',
-    name: 'Prince Edward Island',
+    code: "PE",
+    name: "Prince Edward Island",
     bpa: 15000,
     brackets: [
       { upTo: 33928, rate: 0.095 },
@@ -186,12 +194,12 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
       { upTo: 106890, rate: 0.166 },
       { upTo: 142520, rate: 0.1762 },
       { upTo: 200000, rate: 0.19 },
-      { upTo: null, rate: 0.20 },
+      { upTo: null, rate: 0.2 },
     ],
   },
   QC: {
-    code: 'QC',
-    name: 'Quebec',
+    code: "QC",
+    name: "Quebec",
     bpa: 18952,
     brackets: [
       { upTo: 54345, rate: 0.14 },
@@ -202,8 +210,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     quebecAbatement: true,
   },
   SK: {
-    code: 'SK',
-    name: 'Saskatchewan',
+    code: "SK",
+    name: "Saskatchewan",
     bpa: 20381,
     brackets: [
       { upTo: 54532, rate: 0.105 },
@@ -212,8 +220,8 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
     ],
   },
   YT: {
-    code: 'YT',
-    name: 'Yukon',
+    code: "YT",
+    name: "Yukon",
     bpa: 16452,
     brackets: [
       { upTo: 58523, rate: 0.064 },
@@ -226,7 +234,10 @@ const PROVINCE_TAX_CONFIG_2026: Record<CanadianProvinceCode, ProvinceTaxConfig20
   },
 };
 
-function computeProgressiveBracketTax(income: number, brackets: MarginalBracket[]): number {
+function computeProgressiveBracketTax(
+  income: number,
+  brackets: MarginalBracket[],
+): number {
   let prevCap = 0;
   let total = 0;
   for (const bracket of brackets) {
@@ -256,7 +267,7 @@ function computeOntarioHealthPremium(income: number): number {
 
 function compute2026CombinedAverageRatePct(
   province: CanadianProvinceCode,
-  taxableIncome: number
+  taxableIncome: number,
 ): number {
   if (taxableIncome <= 0) return 0;
   const cfg = PROVINCE_TAX_CONFIG_2026[province];
@@ -270,8 +281,14 @@ function compute2026CombinedAverageRatePct(
     fedBpa = 16452 - phaseRatio * (16452 - 14829);
   }
 
-  const fedGross = computeProgressiveBracketTax(taxableIncome, FEDERAL_BRACKETS_2026);
-  const fedBasic = Math.max(0, fedGross - fedBpa * FEDERAL_BRACKETS_2026[0].rate);
+  const fedGross = computeProgressiveBracketTax(
+    taxableIncome,
+    FEDERAL_BRACKETS_2026,
+  );
+  const fedBasic = Math.max(
+    0,
+    fedGross - fedBpa * FEDERAL_BRACKETS_2026[0].rate,
+  );
   const fedTax = cfg.quebecAbatement ? fedBasic * (1 - 0.165) : fedBasic;
 
   const provGross = computeProgressiveBracketTax(taxableIncome, cfg.brackets);
@@ -307,16 +324,18 @@ const PROVINCIAL_BRACKET_TIERS_2026: ReadonlyArray<{
 ];
 
 export function build2026ProvincialAverageTaxBrackets(
-  province: CanadianProvinceCode
+  province: CanadianProvinceCode,
 ): FireTaxBracket[] {
   return PROVINCIAL_BRACKET_TIERS_2026.map((tier, idx) => ({
-    id: `tb_2026_${province.toLowerCase()}_${tier.upToAmount ?? 'top'}_${idx + 1}`,
+    id: `tb_2026_${province.toLowerCase()}_${tier.upToAmount ?? "top"}_${idx + 1}`,
     upToAmount: tier.upToAmount,
     ratePct: compute2026CombinedAverageRatePct(province, tier.evalIncome),
   }));
 }
 
-export function normalizeTaxBrackets(raw: FireTaxBracket[] | undefined): FireTaxBracket[] {
+export function normalizeTaxBrackets(
+  raw: FireTaxBracket[] | undefined,
+): FireTaxBracket[] {
   if (!Array.isArray(raw) || raw.length === 0) {
     return [];
   }
@@ -325,15 +344,24 @@ export function normalizeTaxBrackets(raw: FireTaxBracket[] | undefined): FireTax
   let topRow: FireTaxBracket | null = null;
 
   raw.forEach((b, idx) => {
-    if (!b || typeof b !== 'object') return;
+    if (!b || typeof b !== "object") return;
     const ratePct = Math.min(
       80,
-      Math.max(0, typeof b.ratePct === 'number' && Number.isFinite(b.ratePct) ? b.ratePct : 0)
+      Math.max(
+        0,
+        typeof b.ratePct === "number" && Number.isFinite(b.ratePct)
+          ? b.ratePct
+          : 0,
+      ),
     );
-    const id = typeof b.id === 'string' && b.id.trim() ? b.id.trim() : `tb_${idx + 1}`;
+    const id =
+      typeof b.id === "string" && b.id.trim() ? b.id.trim() : `tb_${idx + 1}`;
     if (b.upToAmount === null || b.upToAmount === undefined) {
       topRow = { id, upToAmount: null, ratePct };
-    } else if (typeof b.upToAmount === 'number' && Number.isFinite(b.upToAmount)) {
+    } else if (
+      typeof b.upToAmount === "number" &&
+      Number.isFinite(b.upToAmount)
+    ) {
       finiteRows.push({
         id,
         upToAmount: Math.max(0, Math.round(b.upToAmount)),
@@ -347,7 +375,9 @@ export function normalizeTaxBrackets(raw: FireTaxBracket[] | undefined): FireTax
   // Deduplicate identical thresholds keeping the latest defined entry
   const dedupedFinite: FireTaxBracket[] = [];
   for (const row of finiteRows) {
-    const existingIdx = dedupedFinite.findIndex((r) => r.upToAmount === row.upToAmount);
+    const existingIdx = dedupedFinite.findIndex(
+      (r) => r.upToAmount === row.upToAmount,
+    );
     if (existingIdx >= 0) {
       dedupedFinite[existingIdx] = row;
     } else {
@@ -369,11 +399,13 @@ export function normalizeTaxBrackets(raw: FireTaxBracket[] | undefined): FireTax
   return dedupedFinite;
 }
 
-export function getTaxBaseMode(assumptions: Pick<FireAssumptions, 'taxBaseMode'>): FireTaxBaseMode {
+export function getTaxBaseMode(
+  assumptions: Pick<FireAssumptions, "taxBaseMode">,
+): FireTaxBaseMode {
   if (
-    assumptions.taxBaseMode === 'income' ||
-    assumptions.taxBaseMode === 'expenses' ||
-    assumptions.taxBaseMode === 'higher_of_income_or_expenses'
+    assumptions.taxBaseMode === "income" ||
+    assumptions.taxBaseMode === "expenses" ||
+    assumptions.taxBaseMode === "higher_of_income_or_expenses"
   ) {
     return assumptions.taxBaseMode;
   }
@@ -382,54 +414,74 @@ export function getTaxBaseMode(assumptions: Pick<FireAssumptions, 'taxBaseMode'>
 
 export function getTaxBaseModeLabel(mode: FireTaxBaseMode): string {
   switch (mode) {
-    case 'income':
-      return 'Total Annual Income';
-    case 'expenses':
-      return 'Total Annual Expenses';
-    case 'higher_of_income_or_expenses':
+    case "income":
+      return "Total Annual Income";
+    case "expenses":
+      return "Total Annual Expenses";
     default:
-      return 'Higher of Annual Total Income or Expenses';
+      return "Higher of Annual Total Income or Expenses";
   }
 }
 
 export function getTaxBaseModeShortLabel(mode: FireTaxBaseMode): string {
   switch (mode) {
-    case 'income':
-      return 'total annual income';
-    case 'expenses':
-      return 'pre-tax expenses';
-    case 'higher_of_income_or_expenses':
+    case "income":
+      return "total annual income";
+    case "expenses":
+      return "pre-tax expenses";
     default:
-      return 'higher of income or expenses';
+      return "higher of income or expenses";
   }
 }
 
 export function getTaxBaseAmount(
   incomeAmount: number,
   expensesAmount: number,
-  mode: FireTaxBaseMode
+  mode: FireTaxBaseMode,
 ): number {
-  const safeIncome = Math.max(0, Number.isFinite(incomeAmount) ? incomeAmount : 0);
-  const safeExpenses = Math.max(0, Number.isFinite(expensesAmount) ? expensesAmount : 0);
-  if (mode === 'income') return safeIncome;
-  if (mode === 'expenses') return safeExpenses;
+  const safeIncome = Math.max(
+    0,
+    Number.isFinite(incomeAmount) ? incomeAmount : 0,
+  );
+  const safeExpenses = Math.max(
+    0,
+    Number.isFinite(expensesAmount) ? expensesAmount : 0,
+  );
+  if (mode === "income") return safeIncome;
+  if (mode === "expenses") return safeExpenses;
   return Math.max(safeIncome, safeExpenses);
 }
 
 export function resolveTaxRateForBase(
-  assumptions: Pick<FireAssumptions, 'retirementTaxRatePct' | 'taxBracketsEnabled' | 'taxBrackets'>,
-  taxableBaseReal: number
-): { ratePct: number; isBracketed: boolean; matchedBracket: FireTaxBracket | null } {
-  const safeBaseReal = Math.max(0, Number.isFinite(taxableBaseReal) ? taxableBaseReal : 0);
+  assumptions: Pick<
+    FireAssumptions,
+    "retirementTaxRatePct" | "taxBracketsEnabled" | "taxBrackets"
+  >,
+  taxableBaseReal: number,
+): {
+  ratePct: number;
+  isBracketed: boolean;
+  matchedBracket: FireTaxBracket | null;
+} {
+  const safeBaseReal = Math.max(
+    0,
+    Number.isFinite(taxableBaseReal) ? taxableBaseReal : 0,
+  );
   const flatRate = Math.min(
     80,
     Math.max(
       0,
-      Number.isFinite(assumptions.retirementTaxRatePct) ? assumptions.retirementTaxRatePct : 0
-    )
+      Number.isFinite(assumptions.retirementTaxRatePct)
+        ? assumptions.retirementTaxRatePct
+        : 0,
+    ),
   );
 
-  if (!assumptions.taxBracketsEnabled || !assumptions.taxBrackets || assumptions.taxBrackets.length === 0) {
+  if (
+    !assumptions.taxBracketsEnabled ||
+    !assumptions.taxBrackets ||
+    assumptions.taxBrackets.length === 0
+  ) {
     return { ratePct: flatRate, isBracketed: false, matchedBracket: null };
   }
 
@@ -457,10 +509,10 @@ export function resolveTaxRateForBase(
 }
 
 export function getTaxSplitPrimaryPct(
-  assumptions: Pick<FireAssumptions, 'taxSplitPrimaryPct'>
+  assumptions: Pick<FireAssumptions, "taxSplitPrimaryPct">,
 ): number {
   const raw = assumptions.taxSplitPrimaryPct;
-  if (typeof raw !== 'number' || !Number.isFinite(raw)) {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
     return DEFAULT_TAX_SPLIT_PRIMARY_PCT;
   }
   return Math.min(100, Math.max(0, Math.round(raw * 10) / 10));
@@ -468,12 +520,12 @@ export function getTaxSplitPrimaryPct(
 
 export type TaxCalculationAssumptions = Pick<
   FireAssumptions,
-  | 'retirementTaxRatePct'
-  | 'taxBaseMode'
-  | 'taxBracketsEnabled'
-  | 'taxBrackets'
-  | 'taxIncomeSplittingEnabled'
-  | 'taxSplitPrimaryPct'
+  | "retirementTaxRatePct"
+  | "taxBaseMode"
+  | "taxBracketsEnabled"
+  | "taxBrackets"
+  | "taxIncomeSplittingEnabled"
+  | "taxSplitPrimaryPct"
 >;
 
 export interface AnnualTaxCalculation {
@@ -502,11 +554,18 @@ export function computeAnnualTax(
   assumptions: TaxCalculationAssumptions,
   incomeNominal: number,
   preTaxExpensesNominal: number,
-  inflationFactor = 1
+  inflationFactor = 1,
 ): AnnualTaxCalculation {
-  const safeInf = Number.isFinite(inflationFactor) && inflationFactor > 0 ? inflationFactor : 1;
+  const safeInf =
+    Number.isFinite(inflationFactor) && inflationFactor > 0
+      ? inflationFactor
+      : 1;
   const mode = getTaxBaseMode(assumptions);
-  const taxableBaseNominal = getTaxBaseAmount(incomeNominal, preTaxExpensesNominal, mode);
+  const taxableBaseNominal = getTaxBaseAmount(
+    incomeNominal,
+    preTaxExpensesNominal,
+    mode,
+  );
   const taxableBaseReal = taxableBaseNominal / safeInf;
   const primarySplitPct = getTaxSplitPrimaryPct(assumptions);
   const spouseSplitPct = Math.round((100 - primarySplitPct) * 10) / 10;
@@ -579,25 +638,29 @@ export function computeAnnualTax(
 export function computeRetirementNeedToday(
   assumptions: Pick<
     FireAssumptions,
-    | 'annualExpenses'
-    | 'retirementExpenseRatioPct'
-    | 'retirementTaxRatePct'
-    | 'taxBaseMode'
-    | 'taxBracketsEnabled'
-    | 'taxBrackets'
-    | 'taxIncomeSplittingEnabled'
-    | 'taxSplitPrimaryPct'
-  >
+    | "annualExpenses"
+    | "retirementExpenseRatioPct"
+    | "retirementTaxRatePct"
+    | "taxBaseMode"
+    | "taxBracketsEnabled"
+    | "taxBrackets"
+    | "taxIncomeSplittingEnabled"
+    | "taxSplitPrimaryPct"
+  >,
 ): {
   preTaxExpensesToday: number;
   taxRatePct: number;
   taxToday: number;
   totalNeedToday: number;
 } {
-  const retirementExpenseRatio = Math.max(0, assumptions.retirementExpenseRatioPct) / 100;
-  const preTaxExpensesToday = Math.max(0, assumptions.annualExpenses * retirementExpenseRatio);
+  const retirementExpenseRatio =
+    Math.max(0, assumptions.retirementExpenseRatioPct) / 100;
+  const preTaxExpensesToday = Math.max(
+    0,
+    assumptions.annualExpenses * retirementExpenseRatio,
+  );
   const mode = getTaxBaseMode(assumptions);
-  if (mode === 'income') {
+  if (mode === "income") {
     return {
       preTaxExpensesToday,
       taxRatePct: 0,
@@ -606,10 +669,10 @@ export function computeRetirementNeedToday(
     };
   }
   const taxCalc = computeAnnualTax(
-    { ...assumptions, taxBaseMode: 'expenses' },
+    { ...assumptions, taxBaseMode: "expenses" },
     0,
     preTaxExpensesToday,
-    1
+    1,
   );
   return {
     preTaxExpensesToday,

@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
-import { Database, Trash2 } from 'lucide-react';
-import { formatApproximateBytes } from '../services/browserStorage';
-import { LedgerDocument } from '../types/finance';
+import { Database, Trash2 } from "lucide-react";
+import { useMemo } from "react";
+import { formatApproximateBytes } from "../services/browserStorage";
+import type { LedgerDocument } from "../types/finance";
 
 export interface StorageSettingsPanelProps {
   browserSavedAt: string | null;
@@ -21,7 +21,7 @@ export function StorageSettingsPanel({
       const bytes = new Blob([JSON.stringify(ledger)]).size;
       return formatApproximateBytes(bytes);
     } catch {
-      return '';
+      return "";
     }
   }, [ledger]);
 
@@ -39,12 +39,14 @@ export function StorageSettingsPanel({
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {browserSavedAt
                 ? `Last saved to browser: ${new Date(browserSavedAt).toLocaleString()}`
-                : 'Changes are automatically kept across page refreshes and browser restarts'}
+                : "Changes are automatically kept across page refreshes and browser restarts"}
             </p>
             <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-              {ledger.transactions.length.toLocaleString()} tx · {ledger.categories.length}{' '}
-              categories · {(ledger.tags ?? []).length} tags · {ledger.rules.length} automation rules
-              {approxStorageSize ? ` · ${approxStorageSize}` : ''}
+              {ledger.transactions.length.toLocaleString()} tx ·{" "}
+              {ledger.categories.length} categories ·{" "}
+              {(ledger.tags ?? []).length} tags · {ledger.rules.length}{" "}
+              automation rules
+              {approxStorageSize ? ` · ${approxStorageSize}` : ""}
             </p>
           </div>
         </div>
@@ -52,7 +54,8 @@ export function StorageSettingsPanel({
 
       <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-slate-500 dark:text-slate-400">
-          Removing browser storage does not affect Ledger Backups saved on your device.
+          Removing browser storage does not affect Ledger Backups saved on your
+          device.
         </span>
         <button
           type="button"

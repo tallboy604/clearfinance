@@ -1,55 +1,56 @@
-import React, { useMemo } from 'react';
-import { Category, FlowType } from '../types/finance';
-import { compareCategoriesByName } from '../utils/categories';
+import type React from "react";
+import { useMemo } from "react";
+import type { Category, FlowType } from "../types/finance";
+import { compareCategoriesByName } from "../utils/categories";
 
-export const UNCATEGORIZED_FILTER_ID = '__UNCATEGORIZED__';
+export const UNCATEGORIZED_FILTER_ID = "__UNCATEGORIZED__";
 
 const EXPENSE_DOT_COLORS = [
-  '#2563eb', // blue-600
-  '#e11d48', // rose-600
-  '#d97706', // amber-600
-  '#7c3aed', // violet-600
-  '#ea580c', // orange-600
-  '#0891b2', // cyan-600
-  '#db2777', // pink-600
-  '#4f46e5', // indigo-600
-  '#ca8a04', // yellow-600
-  '#dc2626', // red-600
-  '#0d9488', // teal-600
-  '#64748b', // slate-500
-  '#3b82f6', // blue-500
-  '#f43f5e', // rose-500
-  '#f59e0b', // amber-500
-  '#8b5cf6', // violet-500
+  "#2563eb", // blue-600
+  "#e11d48", // rose-600
+  "#d97706", // amber-600
+  "#7c3aed", // violet-600
+  "#ea580c", // orange-600
+  "#0891b2", // cyan-600
+  "#db2777", // pink-600
+  "#4f46e5", // indigo-600
+  "#ca8a04", // yellow-600
+  "#dc2626", // red-600
+  "#0d9488", // teal-600
+  "#64748b", // slate-500
+  "#3b82f6", // blue-500
+  "#f43f5e", // rose-500
+  "#f59e0b", // amber-500
+  "#8b5cf6", // violet-500
 ];
 
 const INCOME_DOT_COLORS = [
-  '#059669', // emerald-600
-  '#0284c7', // sky-600
-  '#0d9488', // teal-600
-  '#2563eb', // blue-600
-  '#4f46e5', // indigo-600
-  '#0891b2', // cyan-600
-  '#10b981', // emerald-500
-  '#38bdf8', // sky-400
-  '#6366f1', // indigo-500
-  '#14b8a6', // teal-500
+  "#059669", // emerald-600
+  "#0284c7", // sky-600
+  "#0d9488", // teal-600
+  "#2563eb", // blue-600
+  "#4f46e5", // indigo-600
+  "#0891b2", // cyan-600
+  "#10b981", // emerald-500
+  "#38bdf8", // sky-400
+  "#6366f1", // indigo-500
+  "#14b8a6", // teal-500
 ];
 
-const EXCLUDED_DOT_COLOR = '#64748b'; // slate-500
+const EXCLUDED_DOT_COLOR = "#64748b"; // slate-500
 
 export function filterButtonClass(
-  state: 'selected' | 'partial' | 'unselected',
-  compact = false
+  state: "selected" | "partial" | "unselected",
+  compact = false,
 ): string {
   const size = compact
-    ? 'min-h-[28px] px-2 py-0.5 text-[11px] rounded-lg'
-    : 'min-h-[32px] px-2.5 py-1 text-xs rounded-xl';
+    ? "min-h-[28px] px-2 py-0.5 text-[11px] rounded-lg"
+    : "min-h-[32px] px-2.5 py-1 text-xs rounded-xl";
 
-  if (state === 'selected') {
+  if (state === "selected") {
     return `${size} border font-medium bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-800 text-blue-700 dark:text-blue-300 hover:bg-blue-100/70 dark:hover:bg-blue-950/80 transition-colors cursor-pointer select-none`;
   }
-  if (state === 'partial') {
+  if (state === "partial") {
     return `${size} border font-medium bg-blue-50/45 dark:bg-blue-950/25 border-blue-200 dark:border-blue-900 text-blue-700/80 dark:text-blue-300/80 hover:bg-blue-50/80 dark:hover:bg-blue-950/40 transition-colors cursor-pointer select-none`;
   }
   return `${size} border font-medium bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-900 dark:hover:text-slate-200 transition-colors cursor-pointer select-none`;
@@ -57,13 +58,13 @@ export function filterButtonClass(
 
 export function getFilterCategoryIds(
   categories: Category[],
-  options?: { includeExcluded?: boolean; includeUncategorized?: boolean }
+  options?: { includeExcluded?: boolean; includeUncategorized?: boolean },
 ): Set<string> {
   const includeExcluded = options?.includeExcluded ?? true;
   const includeUncategorized = options?.includeUncategorized ?? true;
   const ids = new Set<string>();
   for (const c of categories) {
-    if (!includeExcluded && c.type === 'excluded') continue;
+    if (!includeExcluded && c.type === "excluded") continue;
     ids.add(c.id);
   }
   if (includeUncategorized) {
@@ -80,6 +81,96 @@ interface CategoryFilterTreeProps {
   includeUncategorized?: boolean;
 }
 
+function assignCategoryFlowColors(
+  parents: Category[],
+  palette: string[],
+  childrenByParent: Map<string, Category[]>,
+  colors: Map<string, string>,
+): void {
+  let idx = 0;
+  const walkChildren = (parentId: string) => {
+    for (const ch of childrenByParent.get(parentId) ?? []) {
+      colors.set(ch.id, palette[idx % palette.length]);
+      idx += 1;
+      walkChildren(ch.id);
+    }
+  };
+  for (const p of parents) {
+    colors.set(p.id, palette[idx % palette.length]);
+    idx += 1;
+  }
+  for (const p of parents) {
+    walkChildren(p.id);
+  }
+}
+
+function buildCategoryFilterTreeData(
+  categories: Category[],
+  includeExcluded: boolean,
+  includeUncategorized: boolean,
+) {
+  const childrenByParent = new Map<string, Category[]>();
+  const incomeParents: Category[] = [];
+  const expenseParents: Category[] = [];
+  const excludedParents: Category[] = [];
+  const allCategoryIds = new Set<string>();
+
+  for (const c of categories) {
+    if (!includeExcluded && c.type === "excluded") continue;
+    allCategoryIds.add(c.id);
+    if (c.parentId) {
+      const list = childrenByParent.get(c.parentId) ?? [];
+      list.push(c);
+      childrenByParent.set(c.parentId, list);
+    } else if (c.type === "income") {
+      incomeParents.push(c);
+    } else if (c.type === "expense") {
+      expenseParents.push(c);
+    } else if (c.type === "excluded") {
+      excludedParents.push(c);
+    }
+  }
+  if (includeUncategorized) {
+    allCategoryIds.add(UNCATEGORIZED_FILTER_ID);
+  }
+
+  incomeParents.sort(compareCategoriesByName);
+  expenseParents.sort(compareCategoriesByName);
+  excludedParents.sort(compareCategoriesByName);
+  for (const [, list] of childrenByParent) {
+    list.sort(compareCategoriesByName);
+  }
+
+  const colorByCatId = new Map<string, string>();
+  assignCategoryFlowColors(
+    expenseParents,
+    EXPENSE_DOT_COLORS,
+    childrenByParent,
+    colorByCatId,
+  );
+  assignCategoryFlowColors(
+    incomeParents,
+    INCOME_DOT_COLORS,
+    childrenByParent,
+    colorByCatId,
+  );
+  for (const p of excludedParents) {
+    colorByCatId.set(p.id, EXCLUDED_DOT_COLOR);
+    for (const ch of childrenByParent.get(p.id) ?? []) {
+      colorByCatId.set(ch.id, EXCLUDED_DOT_COLOR);
+    }
+  }
+
+  return {
+    incomeParents,
+    expenseParents,
+    excludedParents,
+    childrenByParent,
+    colorByCatId,
+    allCategoryIds,
+  };
+}
+
 export function CategoryFilterTree({
   categories,
   selectedCategoryIds,
@@ -94,79 +185,15 @@ export function CategoryFilterTree({
     childrenByParent,
     colorByCatId,
     allCategoryIds,
-  } = useMemo(() => {
-    const childrenMap = new Map<string, Category[]>();
-    const inc: Category[] = [];
-    const exp: Category[] = [];
-    const exc: Category[] = [];
-    const allIds = new Set<string>();
-
-    for (const c of categories) {
-      if (!includeExcluded && c.type === 'excluded') continue;
-      allIds.add(c.id);
-      if (c.parentId) {
-        let list = childrenMap.get(c.parentId);
-        if (!list) {
-          list = [];
-          childrenMap.set(c.parentId, list);
-        }
-        list.push(c);
-      } else {
-        if (c.type === 'income') inc.push(c);
-        else if (c.type === 'expense') exp.push(c);
-        else if (c.type === 'excluded' && includeExcluded) exc.push(c);
-      }
-    }
-    if (includeUncategorized) {
-      allIds.add(UNCATEGORIZED_FILTER_ID);
-    }
-
-    inc.sort(compareCategoriesByName);
-    exp.sort(compareCategoriesByName);
-    exc.sort(compareCategoriesByName);
-
-    for (const [, list] of childrenMap) {
-      list.sort(compareCategoriesByName);
-    }
-
-    // Assign consistent color dots matching the Categories by Month filter UI
-    const colors = new Map<string, string>();
-    const assignFlowColors = (parents: Category[], palette: string[]) => {
-      let idx = 0;
-      const walkChildren = (parentId: string) => {
-        for (const ch of childrenMap.get(parentId) ?? []) {
-          colors.set(ch.id, palette[idx % palette.length]);
-          idx += 1;
-          walkChildren(ch.id);
-        }
-      };
-      for (const p of parents) {
-        colors.set(p.id, palette[idx % palette.length]);
-        idx += 1;
-      }
-      for (const p of parents) {
-        walkChildren(p.id);
-      }
-    };
-
-    assignFlowColors(exp, EXPENSE_DOT_COLORS);
-    assignFlowColors(inc, INCOME_DOT_COLORS);
-    for (const p of exc) {
-      colors.set(p.id, EXCLUDED_DOT_COLOR);
-      for (const ch of childrenMap.get(p.id) ?? []) {
-        colors.set(ch.id, EXCLUDED_DOT_COLOR);
-      }
-    }
-
-    return {
-      incomeParents: inc,
-      expenseParents: exp,
-      excludedParents: exc,
-      childrenByParent: childrenMap,
-      colorByCatId: colors,
-      allCategoryIds: allIds,
-    };
-  }, [categories, includeExcluded, includeUncategorized]);
+  } = useMemo(
+    () =>
+      buildCategoryFilterTreeData(
+        categories,
+        includeExcluded,
+        includeUncategorized,
+      ),
+    [categories, includeExcluded, includeUncategorized],
+  );
 
   const totalCategoryCount = allCategoryIds.size;
   const selectedCategoryCount = useMemo(() => {
@@ -210,7 +237,8 @@ export function CategoryFilterTree({
     onChangeCategoryIds(next);
   };
 
-  const selectAllCategories = () => onChangeCategoryIds(new Set(allCategoryIds));
+  const selectAllCategories = () =>
+    onChangeCategoryIds(new Set(allCategoryIds));
   const clearAllCategories = () => onChangeCategoryIds(new Set());
 
   const selectAllInFlow = (flow: FlowType) => {
@@ -238,7 +266,9 @@ export function CategoryFilterTree({
     return result;
   };
 
-  const isUncategorizedSelected = selectedCategoryIds.has(UNCATEGORIZED_FILTER_ID);
+  const isUncategorizedSelected = selectedCategoryIds.has(
+    UNCATEGORIZED_FILTER_ID,
+  );
 
   return (
     <div className="space-y-2.5">
@@ -304,7 +334,7 @@ export function CategoryFilterTree({
         />
         {(includeExcluded || includeUncategorized) && (
           <CategoryFlowSection
-            title={includeExcluded ? 'Excluded & Other' : 'Other'}
+            title={includeExcluded ? "Excluded & Other" : "Other"}
             flow="excluded"
             parents={includeExcluded ? excludedParents : []}
             emptyLabel="No other categories"
@@ -321,15 +351,17 @@ export function CategoryFilterTree({
                 <div>
                   <button
                     type="button"
-                    onClick={() => toggleSingleCategory(UNCATEGORIZED_FILTER_ID)}
+                    onClick={() =>
+                      toggleSingleCategory(UNCATEGORIZED_FILTER_ID)
+                    }
                     className={`${filterButtonClass(
-                      isUncategorizedSelected ? 'selected' : 'unselected',
-                      false
+                      isUncategorizedSelected ? "selected" : "unselected",
+                      false,
                     )} inline-flex items-center gap-1.5 text-left`}
                   >
                     <span
                       className={`w-2 h-2 rounded-xs shrink-0 ${
-                        isUncategorizedSelected ? '' : 'opacity-45'
+                        isUncategorizedSelected ? "" : "opacity-45"
                       }`}
                       style={{ backgroundColor: EXCLUDED_DOT_COLOR }}
                     />
@@ -365,13 +397,15 @@ function CategoryBranchGroup({
   onToggleSingle,
 }: CategoryBranchGroupProps) {
   const hasChildren = descendants.length > 0;
-  const selectedInSubtree = subtreeIds.filter((id) => selectedCategoryIds.has(id)).length;
-  const parentState: 'selected' | 'partial' | 'unselected' =
+  const selectedInSubtree = subtreeIds.filter((id) =>
+    selectedCategoryIds.has(id),
+  ).length;
+  const parentState: "selected" | "partial" | "unselected" =
     selectedInSubtree === subtreeIds.length
-      ? 'selected'
+      ? "selected"
       : selectedInSubtree > 0
-      ? 'partial'
-      : 'unselected';
+        ? "partial"
+        : "unselected";
   const parentColor = colorByCatId.get(parent.id) ?? EXCLUDED_DOT_COLOR;
 
   return (
@@ -391,7 +425,7 @@ function CategoryBranchGroup({
         >
           <span
             className={`w-2 h-2 rounded-xs shrink-0 ${
-              parentState === 'unselected' ? 'opacity-45' : ''
+              parentState === "unselected" ? "opacity-45" : ""
             }`}
             style={{ backgroundColor: parentColor }}
           />
@@ -414,11 +448,11 @@ function CategoryBranchGroup({
                 key={ch.id}
                 type="button"
                 onClick={() => onToggleSingle(ch.id)}
-                title={`${parent.name} › ${ch.name} (${isSelected ? 'Selected' : 'Unselected'})`}
-                className={`${filterButtonClass(isSelected ? 'selected' : 'unselected', true)} inline-flex items-center gap-1.5 text-left`}
+                title={`${parent.name} › ${ch.name} (${isSelected ? "Selected" : "Unselected"})`}
+                className={`${filterButtonClass(isSelected ? "selected" : "unselected", true)} inline-flex items-center gap-1.5 text-left`}
               >
                 <span
-                  className={`w-2 h-2 rounded-xs shrink-0 ${isSelected ? '' : 'opacity-45'}`}
+                  className={`w-2 h-2 rounded-xs shrink-0 ${isSelected ? "" : "opacity-45"}`}
                   style={{ backgroundColor: chColor }}
                 />
                 <span className="truncate max-w-[180px]">{ch.name}</span>
@@ -493,7 +527,8 @@ function CategoryFlowSection({
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 items-start">
           {parents.map((p) => {
             const descendants = flattenDescendants(p.id);
-            const subtreeIds = descendants.length > 0 ? getSubtreeIds(p.id) : [p.id];
+            const subtreeIds =
+              descendants.length > 0 ? getSubtreeIds(p.id) : [p.id];
             return (
               <CategoryBranchGroup
                 key={p.id}

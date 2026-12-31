@@ -1,15 +1,15 @@
-export type FireAccountCategory = 'investment' | 'cash' | 'property' | 'debt';
+export type FireAccountCategory = "investment" | "cash" | "property" | "debt";
 
 export type FireAccountTaxType =
-  | 'taxable'
-  | 'rrsp'
-  | 'tfsa'
-  | 'resp'
-  | 'cash'
-  | 'property'
-  | 'mortgage'
-  | 'loan'
-  | 'other';
+  | "taxable"
+  | "rrsp"
+  | "tfsa"
+  | "resp"
+  | "cash"
+  | "property"
+  | "mortgage"
+  | "loan"
+  | "other";
 
 export interface FireActiveDateRange {
   /** Optional inclusive start date (YYYY-MM-DD) */
@@ -40,16 +40,11 @@ export interface FireAccount {
 }
 
 export type FirePortfolioAssetType =
-  | 'cash_savings'
-  | 'rrsp'
-  | 'tfsa'
-  | 'resp'
-  | 'non_registered'
-  | 'term_deposit';
+  "cash_savings" | "rrsp" | "tfsa" | "resp" | "non_registered" | "term_deposit";
 
-export type FireStandardAssetClassId = 'equities' | 'bonds' | 'cash';
+export type FireStandardAssetClassId = "equities" | "bonds" | "cash";
 
-export type FireGeographyId = 'canada' | 'us' | 'intl_developed' | 'emerging';
+export type FireGeographyId = "canada" | "us" | "intl_developed" | "emerging";
 
 export interface FireAssetClass {
   id: FireStandardAssetClassId;
@@ -107,7 +102,8 @@ export interface FirePortfolio {
   valuations?: FirePortfolioValuation[];
 }
 
-export type FireLifeEventType = 'income' | 'expense' | 'contribution' | 'withdrawal';
+export type FireLifeEventType =
+  "income" | "expense" | "contribution" | "withdrawal";
 
 export interface FireLifeEvent {
   id: string;
@@ -129,7 +125,8 @@ export interface FireYearOverride {
   note?: string;
 }
 
-export type FireTaxBaseMode = 'higher_of_income_or_expenses' | 'income' | 'expenses';
+export type FireTaxBaseMode =
+  "higher_of_income_or_expenses" | "income" | "expenses";
 
 export interface FireTaxBracket {
   id: string;
@@ -192,7 +189,7 @@ export interface FireExpenseWorksheet {
   populatedAt?: string;
 }
 
-export type FirePersonRole = 'primary' | 'spouse' | 'child';
+export type FirePersonRole = "primary" | "spouse" | "child";
 
 export interface FirePerson {
   id: string;
@@ -258,17 +255,14 @@ export interface FireIncomeWorksheet {
 }
 
 export type ChecklistUseCase =
-  | 'portfolio'
-  | 'full_planning'
-  | 'quick_planning'
-  | 'portfolio_full'
-  | 'portfolio_quick';
+  | "portfolio"
+  | "full_planning"
+  | "quick_planning"
+  | "portfolio_full"
+  | "portfolio_quick";
 
 export type ChecklistButtonPosition =
-  | 'top-right'
-  | 'top-left'
-  | 'bottom-right'
-  | 'bottom-left';
+  "top-right" | "top-left" | "bottom-right" | "bottom-left";
 
 export interface FireSetupChecklistState {
   /** Checklist item IDs manually checked off by the user */

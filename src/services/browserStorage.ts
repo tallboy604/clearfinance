@@ -1,18 +1,18 @@
-import { LedgerDocument } from '../types/finance';
+import type { LedgerDocument } from "../types/finance";
 import {
   normalizeUnsavedChangesLog,
-  UnsavedChangeEntry,
-} from '../utils/saveChangeSummary';
-import { createIndexedDbKeyValueStore } from './indexedDbStore';
-import { normalizeLedgerDocument } from './localFile';
+  type UnsavedChangeEntry,
+} from "../utils/saveChangeSummary";
+import { createIndexedDbKeyValueStore } from "./indexedDbStore";
+import { normalizeLedgerDocument } from "./localFile";
 
-const IDB_NAME = 'clear_cashflow_db';
+const IDB_NAME = "clear_cashflow_db";
 const IDB_VERSION = 1;
-const IDB_STORE = 'ledger_state';
-const IDB_KEY = 'active_ledger';
+const IDB_STORE = "ledger_state";
+const IDB_KEY = "active_ledger";
 
-const LOCAL_STORAGE_FALLBACK_KEY = 'clear_cashflow_ledger_v1';
-const THEME_STORAGE_KEY = 'clear_cashflow_theme';
+const LOCAL_STORAGE_FALLBACK_KEY = "clear_cashflow_ledger_v1";
+const THEME_STORAGE_KEY = "clear_cashflow_theme";
 
 export interface StoredBrowserState {
   ledger: LedgerDocument;
@@ -33,22 +33,27 @@ interface RawStoredBrowserState {
 }
 
 function parseStoredState(raw: unknown): StoredBrowserState | null {
-  if (!raw || typeof raw !== 'object') return null;
+  if (!raw || typeof raw !== "object") return null;
   const obj = raw as RawStoredBrowserState;
-  if (!obj.ledger || typeof obj.ledger !== 'object') return null;
+  if (!obj.ledger || typeof obj.ledger !== "object") return null;
 
   const hasUnsavedFileChanges = Boolean(obj.hasUnsavedFileChanges);
   return {
     ledger: normalizeLedgerDocument(obj.ledger),
-    localFileName: typeof obj.localFileName === 'string' && obj.localFileName ? obj.localFileName : null,
+    localFileName:
+      typeof obj.localFileName === "string" && obj.localFileName
+        ? obj.localFileName
+        : null,
     localFileSavedAt:
-      typeof obj.localFileSavedAt === 'string' && obj.localFileSavedAt ? obj.localFileSavedAt : null,
+      typeof obj.localFileSavedAt === "string" && obj.localFileSavedAt
+        ? obj.localFileSavedAt
+        : null,
     hasUnsavedFileChanges,
     unsavedChangesLog: hasUnsavedFileChanges
       ? normalizeUnsavedChangesLog(obj.unsavedChangesLog)
       : [],
     browserSavedAt:
-      typeof obj.browserSavedAt === 'string' && obj.browserSavedAt
+      typeof obj.browserSavedAt === "string" && obj.browserSavedAt
         ? obj.browserSavedAt
         : new Date().toISOString(),
   };
@@ -68,7 +73,9 @@ export async function loadBrowserLedger(): Promise<StoredBrowserState | null> {
 }
 
 export async function saveBrowserLedger(
-  state: Omit<StoredBrowserState, 'browserSavedAt'> & { browserSavedAt?: string }
+  state: Omit<StoredBrowserState, "browserSavedAt"> & {
+    browserSavedAt?: string;
+  },
 ): Promise<StoredBrowserState> {
   const payload: StoredBrowserState = {
     ...state,
@@ -77,12 +84,14 @@ export async function saveBrowserLedger(
   return ledgerBrowserStore.save(payload);
 }
 
-export async function clearBrowserLedger(options?: { preserveTheme?: boolean }): Promise<void> {
+export async function clearBrowserLedger(options?: {
+  preserveTheme?: boolean;
+}): Promise<void> {
   await ledgerBrowserStore.clear();
-  if (typeof window !== 'undefined' && !options?.preserveTheme) {
+  if (typeof window !== "undefined" && !options?.preserveTheme) {
     try {
       window.localStorage.removeItem(THEME_STORAGE_KEY);
-      window.localStorage.removeItem('meridian_google_client_id');
+      window.localStorage.removeItem("meridian_google_client_id");
     } catch {
       // ignore
     }
@@ -90,18 +99,18 @@ export async function clearBrowserLedger(options?: { preserveTheme?: boolean }):
 }
 
 export function loadStoredTheme(): boolean {
-  if (typeof window === 'undefined') return false;
+  if (typeof window === "undefined") return false;
   try {
-    return window.localStorage.getItem(THEME_STORAGE_KEY) === 'dark';
+    return window.localStorage.getItem(THEME_STORAGE_KEY) === "dark";
   } catch {
     return false;
   }
 }
 
 export function saveStoredTheme(isDark: boolean): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? 'dark' : 'light');
+    window.localStorage.setItem(THEME_STORAGE_KEY, isDark ? "dark" : "light");
   } catch {
     // ignore
   }

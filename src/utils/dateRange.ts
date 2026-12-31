@@ -1,4 +1,4 @@
-import { FULL_MONTH_NAMES, MONTH_NAMES } from './defaults';
+import { FULL_MONTH_NAMES, MONTH_NAMES } from "./defaults";
 
 export type YearMonth = string; // 'YYYY-MM'
 
@@ -7,7 +7,7 @@ export interface ReportPeriod {
   monthCount: number; // 1..12
 }
 
-export type ReportPeriodPreset = 'last-12' | 'ytd' | 'last-calendar-year';
+export type ReportPeriodPreset = "last-12" | "ytd" | "last-calendar-year";
 
 export interface MonthSlot {
   ym: YearMonth; // '2025-12'
@@ -20,7 +20,9 @@ export interface MonthSlot {
 
 const YM_REGEX = /^(\d{4})-(\d{2})$/;
 
-export function isValidYearMonth(value: string | undefined | null): value is YearMonth {
+export function isValidYearMonth(
+  value: string | undefined | null,
+): value is YearMonth {
   if (!value) return false;
   const m = YM_REGEX.exec(value.trim());
   if (!m) return false;
@@ -31,10 +33,12 @@ export function isValidYearMonth(value: string | undefined | null): value is Yea
 export function toYearMonth(year: number, monthIdx: number): YearMonth {
   const safeYear = Math.max(1970, Math.min(2200, Math.floor(year)));
   const safeMonth = Math.max(0, Math.min(11, Math.floor(monthIdx)));
-  return `${safeYear}-${String(safeMonth + 1).padStart(2, '0')}`;
+  return `${safeYear}-${String(safeMonth + 1).padStart(2, "0")}`;
 }
 
-export function parseYearMonth(ym: string): { year: number; monthIdx: number } | null {
+export function parseYearMonth(
+  ym: string,
+): { year: number; monthIdx: number } | null {
   const m = YM_REGEX.exec(ym.trim());
   if (!m) return null;
   const year = Number(m[1]);
@@ -67,24 +71,24 @@ export function getPeriodEndYm(period: ReportPeriod): YearMonth {
 
 export function getPresetPeriod(
   preset: ReportPeriodPreset,
-  now: Date = new Date()
+  now: Date = new Date(),
 ): ReportPeriod {
   const curYear = now.getFullYear();
   const curMonthIdx = now.getMonth(); // 0..11
   const curYm = toYearMonth(curYear, curMonthIdx);
 
   switch (preset) {
-    case 'last-12':
+    case "last-12":
       return {
         startYm: addMonths(curYm, -11),
         monthCount: 12,
       };
-    case 'ytd':
+    case "ytd":
       return {
         startYm: toYearMonth(curYear, 0),
         monthCount: curMonthIdx + 1,
       };
-    case 'last-calendar-year':
+    case "last-calendar-year":
       return {
         startYm: toYearMonth(curYear - 1, 0),
         monthCount: 12,
@@ -93,14 +97,14 @@ export function getPresetPeriod(
 }
 
 export function getDefaultReportPeriod(now: Date = new Date()): ReportPeriod {
-  return getPresetPeriod('last-12', now);
+  return getPresetPeriod("last-12", now);
 }
 
 export function getDefaultTxDateRange(now: Date = new Date()): {
   startYm: YearMonth;
   endYm: YearMonth;
 } {
-  const p = getPresetPeriod('last-12', now);
+  const p = getPresetPeriod("last-12", now);
   return {
     startYm: p.startYm,
     endYm: getPeriodEndYm(p),
@@ -109,10 +113,14 @@ export function getDefaultTxDateRange(now: Date = new Date()): {
 
 export function matchReportPreset(
   period: ReportPeriod,
-  now: Date = new Date()
+  now: Date = new Date(),
 ): ReportPeriodPreset | null {
   const normalizedCount = clampMonthCount(period.monthCount);
-  const presets: ReportPeriodPreset[] = ['last-12', 'ytd', 'last-calendar-year'];
+  const presets: ReportPeriodPreset[] = [
+    "last-12",
+    "ytd",
+    "last-calendar-year",
+  ];
   for (const preset of presets) {
     const p = getPresetPeriod(preset, now);
     if (p.startYm === period.startYm && p.monthCount === normalizedCount) {
@@ -135,7 +143,8 @@ export function getMonthSlots(period: ReportPeriod): MonthSlot[] {
 
   for (let i = 0; i < count; i += 1) {
     const ym = addMonths(period.startYm, i);
-    const parsed = parseYearMonth(ym)!;
+    const parsed = parseYearMonth(ym);
+    if (!parsed) continue;
     if (parsed.year < minYear) minYear = parsed.year;
     if (parsed.year > maxYear) maxYear = parsed.year;
     slots.push({ ym, year: parsed.year, monthIdx: parsed.monthIdx });
@@ -174,7 +183,7 @@ export function formatYearMonthFull(ym: string): string {
 
 export function formatPeriodLabel(period: ReportPeriod): string {
   const slots = getMonthSlots(period);
-  if (slots.length === 0) return '';
+  if (slots.length === 0) return "";
   if (slots.length === 1) return slots[0].fullLabel;
   const first = slots[0];
   const last = slots[slots.length - 1];
@@ -195,7 +204,7 @@ export function formatPeriodLabel(period: ReportPeriod): string {
 
 export function formatPeriodFileSlug(period: ReportPeriod): string {
   const slots = getMonthSlots(period);
-  if (slots.length === 0) return 'period';
+  if (slots.length === 0) return "period";
   if (slots.length === 1) return slots[0].ym;
   const first = slots[0];
   const last = slots[slots.length - 1];
@@ -213,11 +222,12 @@ export function formatPeriodFileSlug(period: ReportPeriod): string {
 export function formatTxDateRangeLabel(startYm: string, endYm: string): string {
   const hasStart = isValidYearMonth(startYm);
   const hasEnd = isValidYearMonth(endYm);
-  if (!hasStart && !hasEnd) return 'All dates';
+  if (!hasStart && !hasEnd) return "All dates";
   if (hasStart && hasEnd) {
     if (startYm === endYm) return formatYearMonthFull(startYm);
-    const s = parseYearMonth(startYm)!;
-    const e = parseYearMonth(endYm)!;
+    const s = parseYearMonth(startYm);
+    const e = parseYearMonth(endYm);
+    if (!s || !e) return "All dates";
     if (s.year === e.year && s.monthIdx === 0 && e.monthIdx === 11) {
       return `${s.year}`;
     }
@@ -238,7 +248,7 @@ export function isDateInPeriod(dateStr: string, period: ReportPeriod): boolean {
 
 export function getSelectableYears(
   availableYears: number[],
-  extraYears: number[] = []
+  extraYears: number[] = [],
 ): number[] {
   const curYear = new Date().getFullYear();
   const set = new Set<number>([curYear, curYear - 1]);

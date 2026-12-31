@@ -1,6 +1,6 @@
-import React from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import type React from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 
 interface FireSidePanelProps {
   open: boolean;
@@ -37,11 +37,11 @@ export function FireSidePanel({
   title,
   subtitle,
   onClose,
-  closeLabel = 'Close panel',
+  closeLabel = "Close panel",
   stepControls,
   summaryStrip,
   footer,
-  bodyClassName = 'flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 thin-scrollbar',
+  bodyClassName = "flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 thin-scrollbar",
   children,
 }: FireSidePanelProps) {
   useEscapeKey(open, onClose);
@@ -56,6 +56,9 @@ export function FireSidePanel({
       aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
       }}
     >
       <div className="w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
@@ -82,8 +85,8 @@ export function FireSidePanel({
                   type="button"
                   disabled={!stepControls.canPrev}
                   onClick={stepControls.onPrev}
-                  aria-label={stepControls.prevLabel ?? 'Previous'}
-                  title={stepControls.prevLabel ?? 'Previous'}
+                  aria-label={stepControls.prevLabel ?? "Previous"}
+                  title={stepControls.prevLabel ?? "Previous"}
                   className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -92,8 +95,8 @@ export function FireSidePanel({
                   type="button"
                   disabled={!stepControls.canNext}
                   onClick={stepControls.onNext}
-                  aria-label={stepControls.nextLabel ?? 'Next'}
-                  title={stepControls.nextLabel ?? 'Next'}
+                  aria-label={stepControls.nextLabel ?? "Next"}
+                  title={stepControls.nextLabel ?? "Next"}
                   className="w-8 h-8 flex items-center justify-center rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
                 >
                   <ChevronRight className="w-4 h-4" />

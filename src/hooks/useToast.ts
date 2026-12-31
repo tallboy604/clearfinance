@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface ToastState {
   message: string;
@@ -20,12 +20,15 @@ export function useToast() {
     (message: string, canUndo = false) => {
       clearToastTimer();
       setToastState({ message, canUndo });
-      timerRef.current = window.setTimeout(() => {
-        setToastState(null);
-        timerRef.current = null;
-      }, canUndo ? 4500 : 3200);
+      timerRef.current = window.setTimeout(
+        () => {
+          setToastState(null);
+          timerRef.current = null;
+        },
+        canUndo ? 4500 : 3200,
+      );
     },
-    [clearToastTimer]
+    [clearToastTimer],
   );
 
   useEffect(() => clearToastTimer, [clearToastTimer]);

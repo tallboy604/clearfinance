@@ -1,10 +1,14 @@
-import { useMemo } from 'react';
-import { ClipboardCheck, Database, Info, Palette, Trash2 } from 'lucide-react';
-import { formatApproximateBytes } from '../services/browserStorage';
-import { ChecklistButtonPosition, FireAssumptions, FireDocument } from '../types/fire';
-import { FireSettingsSubTab } from '../utils/urlRouting';
-import { AboutChangelogPanel } from './AboutChangelogPanel';
-import { SubpageTabs } from './SubpageTabs';
+import { ClipboardCheck, Database, Info, Palette, Trash2 } from "lucide-react";
+import { useMemo } from "react";
+import { formatApproximateBytes } from "../services/browserStorage";
+import type {
+  ChecklistButtonPosition,
+  FireAssumptions,
+  FireDocument,
+} from "../types/fire";
+import type { FireSettingsSubTab } from "../utils/urlRouting";
+import { AboutChangelogPanel } from "./AboutChangelogPanel";
+import { SubpageTabs } from "./SubpageTabs";
 
 const FIRE_SETTINGS_TABS: Array<{
   id: FireSettingsSubTab;
@@ -14,21 +18,23 @@ const FIRE_SETTINGS_TABS: Array<{
   icon: typeof Palette;
 }> = [
   {
-    id: 'display',
-    label: 'Display',
-    description: 'Shared light/dark theme, display currency, and trajectory scale.',
+    id: "display",
+    label: "Display",
+    description:
+      "Shared light/dark theme, display currency, and trajectory scale.",
     icon: Palette,
   },
   {
-    id: 'storage',
-    label: 'Storage',
-    description: 'Manage automatic browser storage for ClearFIRE on this device.',
+    id: "storage",
+    label: "Storage",
+    description:
+      "Manage automatic browser storage for ClearFIRE on this device.",
     icon: Database,
   },
   {
-    id: 'about',
-    label: 'About',
-    description: 'Release notes and changelog for ClearFIRE.',
+    id: "about",
+    label: "About",
+    description: "Release notes and changelog for ClearFIRE.",
     icon: Info,
   },
 ];
@@ -47,7 +53,10 @@ interface FireSettingsViewProps {
   browserSavedAt: string | null;
   isFileBusy: boolean;
   onRequestClearBrowserStorage: () => void;
-  onUpdateAssumptions: (updater: (prev: FireAssumptions) => FireAssumptions, label?: string) => void;
+  onUpdateAssumptions: (
+    updater: (prev: FireAssumptions) => FireAssumptions,
+    label?: string,
+  ) => void;
   onChangeCurrency: (currency: string) => void;
   onOpenCashflow?: () => void;
 }
@@ -71,14 +80,15 @@ export function FireSettingsView({
   onOpenCashflow,
 }: FireSettingsViewProps) {
   const { assumptions, currency } = fireDoc;
-  const activeMeta = FIRE_SETTINGS_TABS.find((t) => t.id === subTab) ?? FIRE_SETTINGS_TABS[0];
+  const activeMeta =
+    FIRE_SETTINGS_TABS.find((t) => t.id === subTab) ?? FIRE_SETTINGS_TABS[0];
 
   const approxStorageSize = useMemo(() => {
     try {
       const bytes = new Blob([JSON.stringify(fireDoc)]).size;
       return formatApproximateBytes(bytes);
     } catch {
-      return '';
+      return "";
     }
   }, [fireDoc]);
 
@@ -106,7 +116,7 @@ export function FireSettingsView({
       </div>
 
       {/* Display Tab */}
-      {subTab === 'display' && (
+      {subTab === "display" && (
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800/80">
           <div className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
@@ -114,7 +124,7 @@ export function FireSettingsView({
                 Suite Appearance
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Shared across both{' '}
+                Shared across both{" "}
                 {onOpenCashflow ? (
                   <button
                     type="button"
@@ -124,8 +134,8 @@ export function FireSettingsView({
                     ClearCashflow
                   </button>
                 ) : (
-                  'ClearCashflow'
-                )}{' '}
+                  "ClearCashflow"
+                )}{" "}
                 and ClearFIRE on this device.
               </p>
             </div>
@@ -135,8 +145,8 @@ export function FireSettingsView({
                 onClick={() => onSetDarkMode(false)}
                 className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                   !isDark
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? "bg-white text-slate-900 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 Light
@@ -146,8 +156,8 @@ export function FireSettingsView({
                 onClick={() => onSetDarkMode(true)}
                 className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                   isDark
-                    ? 'bg-[#161D22] text-slate-100 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? "bg-[#161D22] text-slate-100 shadow-xs"
+                    : "text-slate-600 dark:text-slate-400"
                 }`}
               >
                 Dark
@@ -183,7 +193,8 @@ export function FireSettingsView({
                 Projection Dollar Basis
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Show figures in Real (today&apos;s purchasing power) or Nominal future dollars
+                Show figures in Real (today&apos;s purchasing power) or Nominal
+                future dollars
               </p>
             </div>
             <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl self-start sm:self-auto">
@@ -192,13 +203,13 @@ export function FireSettingsView({
                 onClick={() =>
                   onUpdateAssumptions(
                     (prev) => ({ ...prev, displayInRealDollars: true }),
-                    'Show real today dollars'
+                    "Show real today dollars",
                   )
                 }
                 className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                   assumptions.displayInRealDollars
-                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 Real (Today&apos;s $)
@@ -208,13 +219,13 @@ export function FireSettingsView({
                 onClick={() =>
                   onUpdateAssumptions(
                     (prev) => ({ ...prev, displayInRealDollars: false }),
-                    'Show nominal future dollars'
+                    "Show nominal future dollars",
                   )
                 }
                 className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                   !assumptions.displayInRealDollars
-                    ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 Nominal ($)
@@ -228,7 +239,8 @@ export function FireSettingsView({
                 Setup Checklist Button
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Show, hide, or choose which corner holds the floating checklist button.
+                Show, hide, or choose which corner holds the floating checklist
+                button.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -244,7 +256,9 @@ export function FireSettingsView({
                 aria-label="Setup Checklist button corner position"
                 value={checklistButtonPosition}
                 onChange={(e) =>
-                  onSetChecklistButtonPosition(e.target.value as ChecklistButtonPosition)
+                  onSetChecklistButtonPosition(
+                    e.target.value as ChecklistButtonPosition,
+                  )
                 }
                 disabled={checklistButtonHidden}
                 className="min-h-[34px] bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
@@ -260,8 +274,8 @@ export function FireSettingsView({
                   onClick={() => onSetChecklistButtonHidden(false)}
                   className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                     !checklistButtonHidden
-                      ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 dark:text-slate-400"
                   }`}
                 >
                   Shown
@@ -271,8 +285,8 @@ export function FireSettingsView({
                   onClick={() => onSetChecklistButtonHidden(true)}
                   className={`min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
                     checklistButtonHidden
-                      ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
-                      : 'text-slate-500 dark:text-slate-400'
+                      ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 dark:text-slate-400"
                   }`}
                 >
                   Hidden
@@ -284,7 +298,7 @@ export function FireSettingsView({
       )}
 
       {/* Storage Tab */}
-      {subTab === 'storage' && (
+      {subTab === "storage" && (
         <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
@@ -297,19 +311,21 @@ export function FireSettingsView({
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 {browserSavedAt
                   ? `Last saved to browser: ${new Date(browserSavedAt).toLocaleString()}`
-                  : 'Changes auto-save separately from your ClearCashflow ledger on this device.'}
+                  : "Changes auto-save separately from your ClearCashflow ledger on this device."}
               </p>
               <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 mt-1">
-                {fireDoc.portfolio.assets.length} portfolio assets · {fireDoc.accounts.length}{' '}
-                accounts · {fireDoc.institutions.length} institutions
-                {approxStorageSize ? ` · ${approxStorageSize}` : ''}
+                {fireDoc.portfolio.assets.length} portfolio assets ·{" "}
+                {fireDoc.accounts.length} accounts ·{" "}
+                {fireDoc.institutions.length} institutions
+                {approxStorageSize ? ` · ${approxStorageSize}` : ""}
               </p>
             </div>
           </div>
 
           <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs text-slate-500 dark:text-slate-400">
-              Clearing ClearFIRE browser storage keeps your ClearCashflow ledger and saved .cfire.json files untouched.
+              Clearing ClearFIRE browser storage keeps your ClearCashflow ledger
+              and saved .cfire.json files untouched.
             </span>
             <button
               type="button"
@@ -325,7 +341,7 @@ export function FireSettingsView({
       )}
 
       {/* About Tab */}
-      {subTab === 'about' && <AboutChangelogPanel app="fire" />}
+      {subTab === "about" && <AboutChangelogPanel app="fire" />}
     </div>
   );
 }

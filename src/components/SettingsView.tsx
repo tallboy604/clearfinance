@@ -1,6 +1,17 @@
-import { useMemo, useState } from 'react';
-import { Database, Download, FolderTree, Info, Palette, Plus, RotateCcw, Sparkles, Tags, Wallet } from 'lucide-react';
 import {
+  Database,
+  Download,
+  FolderTree,
+  Info,
+  Palette,
+  Plus,
+  RotateCcw,
+  Sparkles,
+  Tags,
+  Wallet,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import type {
   AccountType,
   CategorizationRule,
   Category,
@@ -10,17 +21,17 @@ import {
   Tag,
   Transaction,
   TransactionExportSettings,
-} from '../types/finance';
-import { SettingsSubTab } from '../utils/urlRouting';
-import { AboutChangelogPanel } from './AboutChangelogPanel';
-import { AccountsSettingsPanel } from './AccountsSettingsPanel';
-import { CategoriesSettingsPanel } from './CategoriesSettingsPanel';
-import { DisplaySettingsPanel } from './DisplaySettingsPanel';
-import { ExportSettingsPanel } from './ExportSettingsPanel';
-import { RulesView } from './RulesView';
-import { StorageSettingsPanel } from './StorageSettingsPanel';
-import { SubpageTabs } from './SubpageTabs';
-import { TagsSettingsPanel } from './TagsSettingsPanel';
+} from "../types/finance";
+import type { SettingsSubTab } from "../utils/urlRouting";
+import { AboutChangelogPanel } from "./AboutChangelogPanel";
+import { AccountsSettingsPanel } from "./AccountsSettingsPanel";
+import { CategoriesSettingsPanel } from "./CategoriesSettingsPanel";
+import { DisplaySettingsPanel } from "./DisplaySettingsPanel";
+import { ExportSettingsPanel } from "./ExportSettingsPanel";
+import { RulesView } from "./RulesView";
+import { StorageSettingsPanel } from "./StorageSettingsPanel";
+import { SubpageTabs } from "./SubpageTabs";
+import { TagsSettingsPanel } from "./TagsSettingsPanel";
 
 export type { SettingsSubTab };
 
@@ -32,53 +43,54 @@ const SETTINGS_TABS: Array<{
   icon: typeof Tags;
 }> = [
   {
-    id: 'categories',
-    label: 'Categories',
-    description: 'Organize expense, income, and excluded transfer categories',
+    id: "categories",
+    label: "Categories",
+    description: "Organize expense, income, and excluded transfer categories",
     icon: FolderTree,
   },
   {
-    id: 'tags',
-    label: 'Tags',
-    description: 'Create and manage custom tags across transactions',
+    id: "tags",
+    label: "Tags",
+    description: "Create and manage custom tags across transactions",
     icon: Tags,
   },
   {
-    id: 'rules',
-    label: 'Automation Rules',
-    shortLabel: 'Rules',
+    id: "rules",
+    label: "Automation Rules",
+    shortLabel: "Rules",
     description:
-      'Automate categorization of your transactions using your own customized matching rules. Rules are evaluated top to bottom.',
+      "Automate categorization of your transactions using your own customized matching rules. Rules are evaluated top to bottom.",
     icon: Sparkles,
   },
   {
-    id: 'accounts',
-    label: 'Accounts',
-    description: 'Manage account classifications, renames, and closed accounts',
+    id: "accounts",
+    label: "Accounts",
+    description: "Manage account classifications, renames, and closed accounts",
     icon: Wallet,
   },
   {
-    id: 'display',
-    label: 'Display',
-    description: 'Choose light or dark mode, display currency, and pagination',
+    id: "display",
+    label: "Display",
+    description: "Choose light or dark mode, display currency, and pagination",
     icon: Palette,
   },
   {
-    id: 'export',
-    label: 'Export',
-    description: 'Customize CSV and Excel (.xlsx) column mapping, order, and date format',
+    id: "export",
+    label: "Export",
+    description:
+      "Customize CSV and Excel (.xlsx) column mapping, order, and date format",
     icon: Download,
   },
   {
-    id: 'storage',
-    label: 'Storage',
-    description: 'Manage automatic browser storage on this device',
+    id: "storage",
+    label: "Storage",
+    description: "Manage automatic browser storage on this device",
     icon: Database,
   },
   {
-    id: 'about',
-    label: 'About',
-    description: 'Release notes and changelog for ClearCashflow',
+    id: "about",
+    label: "About",
+    description: "Release notes and changelog for ClearCashflow",
     icon: Info,
   },
 ];
@@ -112,7 +124,10 @@ export interface SettingsViewProps {
   onAddRule: (rule: CategorizationRule) => void;
   onUpdateRule: (rule: CategorizationRule) => void;
   onDeleteRule: (ruleId: string) => void;
-  onMoveRule: (ruleId: string, direction: 'up' | 'down' | 'top' | 'bottom') => void;
+  onMoveRule: (
+    ruleId: string,
+    direction: "up" | "down" | "top" | "bottom",
+  ) => void;
   onMoveRuleBefore?: (ruleId: string, targetRuleId: string) => void;
   onApplyRules: (overwriteExisting: boolean) => number;
   onOpenAutoCategorize?: () => void;
@@ -120,14 +135,14 @@ export interface SettingsViewProps {
   uncategorizedRuleMatchCount?: number;
   onConsolidateRules?: (
     nextRules: CategorizationRule[],
-    summary?: { mergedFrom: number; mergedInto: number }
+    summary?: { mergedFrom: number; mergedInto: number },
   ) => void;
   onRestoreDefaults: () => void;
   onAddAccount?: (
     name: string,
     type: AccountType | null,
     closed?: boolean,
-    accountNumber?: string | null
+    accountNumber?: string | null,
   ) => void;
   onUpdateAccount?: (
     oldName: string,
@@ -136,7 +151,7 @@ export interface SettingsViewProps {
       type: AccountType | null;
       closed: boolean;
       accountNumber?: string | null;
-    }
+    },
   ) => void;
   onDeleteAccount?: (account: string) => void;
   onRenameAccount: (oldName: string, newName: string) => void;
@@ -205,7 +220,7 @@ export function SettingsView({
   onRenameAccount,
   onSetAccountType,
   onToggleAccountClosed,
-  onViewAccountTransactions,
+  onViewAccountTransactions: _onViewAccountTransactions,
   onDrillDown,
   exportSettings,
   onChangeExportSettings,
@@ -215,14 +230,19 @@ export function SettingsView({
   onMarkCategoriesReviewed,
   onMarkRulesReviewed,
   checklistButtonHidden = false,
-  checklistButtonPosition = 'bottom-right',
+  checklistButtonPosition = "bottom-right",
   onSetChecklistButtonHidden,
   onSetChecklistButtonPosition,
   onOpenChecklist,
 }: SettingsViewProps) {
-  const [internalSubTab, setInternalSubTab] = useState<SettingsSubTab>('categories');
-  const [ruleFilterCategoryId, setRuleFilterCategoryId] = useState<string | null>(null);
-  const [rulePrefillCategoryId, setRulePrefillCategoryId] = useState<string | null>(null);
+  const [internalSubTab, setInternalSubTab] =
+    useState<SettingsSubTab>("categories");
+  const [ruleFilterCategoryId, setRuleFilterCategoryId] = useState<
+    string | null
+  >(null);
+  const [rulePrefillCategoryId, setRulePrefillCategoryId] = useState<
+    string | null
+  >(null);
   const [isAddCategoryOpen, setIsAddCategoryOpen] = useState(false);
   const [isAddTagOpen, setIsAddTagOpen] = useState(false);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
@@ -238,11 +258,11 @@ export function SettingsView({
       SETTINGS_TABS.map((t) => ({
         ...t,
         todo:
-          (t.id === 'categories' && Boolean(todoSections?.categories)) ||
-          (t.id === 'accounts' && Boolean(todoSections?.accounts)) ||
-          (t.id === 'rules' && Boolean(todoSections?.rules)),
+          (t.id === "categories" && Boolean(todoSections?.categories)) ||
+          (t.id === "accounts" && Boolean(todoSections?.accounts)) ||
+          (t.id === "rules" && Boolean(todoSections?.rules)),
       })),
-    [todoSections]
+    [todoSections],
   );
 
   const activeTabMeta =
@@ -251,7 +271,7 @@ export function SettingsView({
   const openRulesForCategory = (catId: string, filter = true) => {
     setRuleFilterCategoryId(filter ? catId : null);
     setRulePrefillCategoryId(catId);
-    setSubTab('rules');
+    setSubTab("rules");
   };
 
   return (
@@ -274,18 +294,17 @@ export function SettingsView({
           <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
             {activeTabMeta.label}
           </h2>
-          {currentSubTab !== 'accounts' && (
+          {currentSubTab !== "accounts" && (
             <span className="text-xs text-slate-500 dark:text-slate-400">
               {activeTabMeta.description}
             </span>
           )}
         </div>
 
-        {currentSubTab === 'categories' && (
-          <div
-            role="group"
+        {currentSubTab === "categories" && (
+          <fieldset
             aria-label="Category actions"
-            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
+            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0 m-0"
           >
             <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
               Actions
@@ -314,13 +333,12 @@ export function SettingsView({
               <span className="sm:hidden">Add</span>
               <span className="hidden sm:inline">Add Category</span>
             </button>
-          </div>
+          </fieldset>
         )}
-        {currentSubTab === 'tags' && (
-          <div
-            role="group"
+        {currentSubTab === "tags" && (
+          <fieldset
             aria-label="Tag actions"
-            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
+            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0 m-0"
           >
             <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
               Actions
@@ -339,13 +357,12 @@ export function SettingsView({
               <span className="sm:hidden">Add</span>
               <span className="hidden sm:inline">Add Tag</span>
             </button>
-          </div>
+          </fieldset>
         )}
-        {currentSubTab === 'accounts' && (
-          <div
-            role="group"
+        {currentSubTab === "accounts" && (
+          <fieldset
             aria-label="Account actions"
-            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0"
+            className="inline-flex flex-nowrap items-center gap-0.5 self-start sm:self-auto bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/90 dark:border-slate-800 rounded-lg p-1 shrink-0 m-0"
           >
             <span className="hidden md:inline-block px-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
               Actions
@@ -364,11 +381,11 @@ export function SettingsView({
               <span className="sm:hidden">Add</span>
               <span className="hidden sm:inline">Add Account</span>
             </button>
-          </div>
+          </fieldset>
         )}
       </div>
 
-      {currentSubTab === 'rules' && (
+      {currentSubTab === "rules" && (
         <RulesView
           embedded
           rules={rules}
@@ -394,7 +411,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'accounts' && (
+      {currentSubTab === "accounts" && (
         <AccountsSettingsPanel
           allAccounts={allAccounts}
           transactions={transactions}
@@ -415,7 +432,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'categories' && (
+      {currentSubTab === "categories" && (
         <CategoriesSettingsPanel
           categories={categories}
           rules={rules}
@@ -432,7 +449,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'tags' && (
+      {currentSubTab === "tags" && (
         <TagsSettingsPanel
           tags={tags}
           transactions={transactions}
@@ -447,7 +464,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'display' && (
+      {currentSubTab === "display" && (
         <DisplaySettingsPanel
           isDark={isDark}
           currency={currency}
@@ -463,7 +480,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'export' && (
+      {currentSubTab === "export" && (
         <ExportSettingsPanel
           exportSettings={exportSettings}
           transactions={transactions}
@@ -475,7 +492,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'storage' && (
+      {currentSubTab === "storage" && (
         <StorageSettingsPanel
           browserSavedAt={browserSavedAt}
           isFileBusy={isFileBusy}
@@ -484,7 +501,7 @@ export function SettingsView({
         />
       )}
 
-      {currentSubTab === 'about' && <AboutChangelogPanel app="cashflow" />}
+      {currentSubTab === "about" && <AboutChangelogPanel app="cashflow" />}
     </div>
   );
 }

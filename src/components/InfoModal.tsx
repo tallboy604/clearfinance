@@ -1,6 +1,6 @@
-import { type ReactNode } from 'react';
-import { Info, X } from 'lucide-react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { Info, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -13,7 +13,7 @@ import {
   MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
 
 export interface InfoModalSection {
   heading?: string;
@@ -45,9 +45,9 @@ export function InfoModal({
   open,
   title,
   subtitle,
-  maxWidthClass = 'max-w-lg',
+  maxWidthClass = "max-w-lg",
   zIndexClass,
-  confirmLabel = 'Got it',
+  confirmLabel = "Got it",
   sections,
   guideline,
   footerAction,
@@ -59,7 +59,7 @@ export function InfoModal({
   if (!open) return null;
 
   const backdropClass = zIndexClass
-    ? MODAL_BACKDROP.replace('z-50', zIndexClass)
+    ? MODAL_BACKDROP.replace("z-50", zIndexClass)
     : MODAL_BACKDROP;
 
   return (
@@ -71,6 +71,9 @@ export function InfoModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
       <div className={`${maxWidthClass} ${MODAL_PANEL_BASE}`}>
         <div className={MODAL_HEADER}>
@@ -80,7 +83,9 @@ export function InfoModal({
             </div>
             <div className="min-w-0">
               <h2 className={MODAL_TITLE}>{title}</h2>
-              {subtitle && <p className={`${MODAL_SUBTITLE} truncate`}>{subtitle}</p>}
+              {subtitle && (
+                <p className={`${MODAL_SUBTITLE} truncate`}>{subtitle}</p>
+              )}
             </div>
           </div>
           <button
@@ -93,7 +98,9 @@ export function InfoModal({
           </button>
         </div>
 
-        <div className={`${MODAL_BODY} space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300`}>
+        <div
+          className={`${MODAL_BODY} space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300`}
+        >
           {sections?.map((section, idx) => (
             <div
               key={section.heading ?? idx}
@@ -104,14 +111,16 @@ export function InfoModal({
                   {section.heading}
                 </h3>
               )}
-              <div className="text-slate-600 dark:text-slate-300">{section.body}</div>
+              <div className="text-slate-600 dark:text-slate-300">
+                {section.body}
+              </div>
             </div>
           ))}
           {children}
           {guideline && (
             <div className="bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200/70 dark:border-blue-900/60 rounded-xl p-3 text-[11px] text-blue-800 dark:text-blue-200">
               <span className="font-semibold text-slate-900 dark:text-slate-100">
-                Guideline:{' '}
+                Guideline:{" "}
               </span>
               {guideline}
             </div>
@@ -130,11 +139,7 @@ export function InfoModal({
           ) : (
             <span />
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            className={MODAL_PRIMARY_BTN}
-          >
+          <button type="button" onClick={onClose} className={MODAL_PRIMARY_BTN}>
             {confirmLabel}
           </button>
         </div>
@@ -163,7 +168,7 @@ export function InfoIconButton({
   controls,
   active,
   title,
-  className = '',
+  className = "",
 }: InfoIconButtonProps) {
   return (
     <button
@@ -175,8 +180,8 @@ export function InfoIconButton({
       title={title ?? label}
       className={`min-w-[26px] min-h-[26px] sm:min-w-[22px] sm:min-h-[22px] p-1 rounded-md inline-flex items-center justify-center transition-colors cursor-pointer shrink-0 ${
         active
-          ? 'bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300'
-          : 'text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/60 dark:hover:bg-slate-800'
+          ? "bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300"
+          : "text-slate-400 hover:text-blue-600 dark:text-slate-500 dark:hover:text-blue-400 hover:bg-slate-200/60 dark:hover:bg-slate-800"
       } ${className}`}
     >
       <Info className="w-3.5 h-3.5" />

@@ -1,28 +1,41 @@
-import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
-import { useCopyToClipboard } from '../hooks/useCopyToClipboard';
-import { AccountType, Category, DrillDownContext, Transaction } from '../types/finance';
+import {
+  ChevronDown,
+  ChevronRight,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Fragment, useMemo, useState } from "react";
+import { useCopyToClipboard } from "../hooks/useCopyToClipboard";
+import type {
+  AccountType,
+  Category,
+  DrillDownContext,
+  Transaction,
+} from "../types/finance";
 import {
   formatPeriodFileSlug,
   formatPeriodLabel,
   getMonthSlots,
-  MonthSlot,
-  ReportPeriod,
-} from '../utils/dateRange';
+  type MonthSlot,
+  type ReportPeriod,
+} from "../utils/dateRange";
 import {
   ACCOUNT_TYPE_OPTIONS,
-  formatCurrency,
   FULL_MONTH_NAMES,
+  formatCurrency,
   getAccountTypeLabel,
   MONTH_NAMES,
-} from '../utils/defaults';
-import { exportCashflowByAccountPdf } from '../utils/reportPdfExport';
-import { downloadCsvRows, serializeDelimitedRows } from '../utils/tabularExport';
-import { AccountMonthlyBarChart } from './AccountMonthlyBarChart';
-import { AccountTypeIcon } from './AccountTypeIcon';
-import { ReportActionsBar } from './ReportActionsBar';
-import { ReportEmptyState } from './ReportEmptyState';
-import { ReportPeriodSelector } from './ReportPeriodSelector';
+} from "../utils/defaults";
+import { exportCashflowByAccountPdf } from "../utils/reportPdfExport";
+import {
+  downloadCsvRows,
+  serializeDelimitedRows,
+} from "../utils/tabularExport";
+import { AccountMonthlyBarChart } from "./AccountMonthlyBarChart";
+import { AccountTypeIcon } from "./AccountTypeIcon";
+import { ReportActionsBar } from "./ReportActionsBar";
+import { ReportEmptyState } from "./ReportEmptyState";
+import { ReportPeriodSelector } from "./ReportPeriodSelector";
 
 interface AccountSummaryViewProps {
   yearTransactions: Transaction[];
@@ -65,27 +78,31 @@ const ACCOUNT_TYPE_SORT_ORDER: Record<AccountType, number> = {
   investment: 3,
 };
 
-function MetricLabelCell({ variant }: { variant: 'account' | 'summary' }) {
-  const isSummary = variant === 'summary';
+function MetricLabelCell({ variant }: { variant: "account" | "summary" }) {
+  const isSummary = variant === "summary";
   return (
     <td
       className={`sticky left-0 z-10 w-9 min-w-[34px] pl-2.5 pr-1.5 border-r border-slate-200/70 dark:border-slate-800 align-top ${
         isSummary
-          ? 'bg-blue-50 dark:bg-[#131F33] py-2 text-slate-900 dark:text-slate-50'
-          : 'bg-white dark:bg-[#161D22] py-1.5'
+          ? "bg-blue-50 dark:bg-[#131F33] py-2 text-slate-900 dark:text-slate-50"
+          : "bg-white dark:bg-[#161D22] py-1.5"
       }`}
     >
       <div className="text-right space-y-0.5 select-none">
         <div
           className={`text-[10px] leading-[15px] font-sans ${
-            isSummary ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500'
+            isSummary
+              ? "text-slate-500 dark:text-slate-400"
+              : "text-slate-400 dark:text-slate-500"
           }`}
         >
           Cr
         </div>
         <div
           className={`text-[10px] leading-[15px] font-sans ${
-            isSummary ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500'
+            isSummary
+              ? "text-slate-500 dark:text-slate-400"
+              : "text-slate-400 dark:text-slate-500"
           }`}
         >
           Dr
@@ -93,15 +110,17 @@ function MetricLabelCell({ variant }: { variant: 'account' | 'summary' }) {
         <div
           className={`text-[10px] leading-[16px] pt-0.5 border-t border-transparent font-sans ${
             isSummary
-              ? 'text-slate-600 dark:text-slate-300 font-semibold'
-              : 'text-slate-500 dark:text-slate-400 font-medium'
+              ? "text-slate-600 dark:text-slate-300 font-semibold"
+              : "text-slate-500 dark:text-slate-400 font-medium"
           }`}
         >
           Net
         </div>
         <div
           className={`text-[10px] leading-[15px] font-sans ${
-            isSummary ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500'
+            isSummary
+              ? "text-slate-500 dark:text-slate-400"
+              : "text-slate-400 dark:text-slate-500"
           }`}
         >
           Tx
@@ -111,6 +130,146 @@ function MetricLabelCell({ variant }: { variant: 'account' | 'summary' }) {
   );
 }
 
+type CashflowCellVariant =
+  "account-month" | "account-total" | "summary-month" | "summary-total";
+
+const CELL_TD_CLASS: Record<CashflowCellVariant, string> = {
+  "account-month":
+    "py-1.5 px-2 text-right font-mono tabular-nums align-top border-l border-slate-100 dark:border-slate-800/60",
+  "account-total":
+    "py-1.5 pl-2 pr-3.5 text-right font-mono tabular-nums align-top border-l border-slate-200/70 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20",
+  "summary-month":
+    "py-2 px-2 text-right font-mono tabular-nums align-top border-l border-blue-200/50 dark:border-blue-900/40",
+  "summary-total":
+    "py-2 pl-2 pr-3.5 text-right font-mono tabular-nums align-top border-l border-slate-200/70 dark:border-slate-800",
+};
+
+function getCashflowNetClass(
+  isSummary: boolean,
+  isTotal: boolean,
+  net: number,
+): string {
+  if (isSummary) {
+    const tone =
+      net >= 0
+        ? "text-blue-700 dark:text-blue-300"
+        : "text-red-700 dark:text-red-400";
+    return `border-blue-200/70 dark:border-blue-800/60 font-bold ${tone}`;
+  }
+  const borderClass = isTotal
+    ? "border-slate-200/80 dark:border-slate-700/80"
+    : "border-slate-100 dark:border-slate-800/80";
+  const negativeColor = isTotal
+    ? "text-slate-900 dark:text-slate-100"
+    : "text-slate-800 dark:text-slate-200";
+  let toneClass = "text-slate-500 dark:text-slate-400";
+  if (net > 0.004) toneClass = "text-emerald-700 dark:text-emerald-400";
+  else if (net < -0.004) toneClass = negativeColor;
+  return `${borderClass} font-semibold ${toneClass}`;
+}
+
+function buildAccountMatrixData(
+  yearTransactions: Transaction[],
+  allAccounts: string[],
+  excludedCategoryIds: Set<string>,
+  accountTypes: Record<string, AccountType>,
+  slots: MonthSlot[],
+) {
+  const slotCount = slots.length;
+  const byAccount = new Map<string, AccountMatrixRow>();
+  const ymToSlot = new Map<string, number>();
+  for (let i = 0; i < slots.length; i += 1) {
+    ymToSlot.set(slots[i].ym, i);
+  }
+
+  const createBlankRow = (acct: string): AccountMatrixRow => ({
+    account: acct,
+    months: new Array(slotCount).fill(0),
+    monthCredits: new Array(slotCount).fill(0),
+    monthDebits: new Array(slotCount).fill(0),
+    monthCounts: new Array(slotCount).fill(0),
+    yearTotal: 0,
+    txCount: 0,
+    inflows: 0,
+    outflows: 0,
+  });
+
+  for (const acct of allAccounts) {
+    byAccount.set(acct, createBlankRow(acct));
+  }
+
+  const mTotals = new Array(slotCount).fill(0);
+  const mCredits = new Array(slotCount).fill(0);
+  const mDebits = new Array(slotCount).fill(0);
+  const mCounts = new Array(slotCount).fill(0);
+  let totIn = 0;
+  let totOut = 0;
+  let netAll = 0;
+  let creditCount = 0;
+  let debitCount = 0;
+
+  for (const tx of yearTransactions) {
+    const monthIdx = ymToSlot.get(tx.date.slice(0, 7));
+    if (monthIdx === undefined) continue;
+    const acctName = tx.account?.trim() || "Uncategorized Account";
+    let row = byAccount.get(acctName);
+    if (!row) {
+      row = createBlankRow(acctName);
+      byAccount.set(acctName, row);
+    }
+
+    row.monthCounts[monthIdx] += 1;
+    row.txCount += 1;
+    mCounts[monthIdx] += 1;
+
+    if (tx.categoryId && excludedCategoryIds.has(tx.categoryId)) continue;
+
+    row.months[monthIdx] += tx.amount;
+    row.yearTotal += tx.amount;
+    mTotals[monthIdx] += tx.amount;
+    netAll += tx.amount;
+
+    if (tx.amount >= 0) {
+      row.monthCredits[monthIdx] += tx.amount;
+      row.inflows += tx.amount;
+      mCredits[monthIdx] += tx.amount;
+      totIn += tx.amount;
+      creditCount += 1;
+    } else {
+      const absAmt = -tx.amount;
+      row.monthDebits[monthIdx] += absAmt;
+      row.outflows += absAmt;
+      mDebits[monthIdx] += absAmt;
+      totOut += absAmt;
+      debitCount += 1;
+    }
+  }
+
+  const rows = Array.from(byAccount.values()).sort((a, b) => {
+    const typeA = accountTypes[a.account];
+    const typeB = accountTypes[b.account];
+    const rankA = typeA ? ACCOUNT_TYPE_SORT_ORDER[typeA] : 99;
+    const rankB = typeB ? ACCOUNT_TYPE_SORT_ORDER[typeB] : 99;
+    return rankA !== rankB ? rankA - rankB : a.account.localeCompare(b.account);
+  });
+
+  const activeAccountCount = rows.filter((r) => r.txCount > 0).length;
+
+  return {
+    accountRows: rows,
+    monthTotals: mTotals,
+    monthCredits: mCredits,
+    monthDebits: mDebits,
+    monthCounts: mCounts,
+    grandTotal: netAll,
+    totalInflows: totIn,
+    totalOutflows: totOut,
+    creditTxCount: creditCount,
+    debitTxCount: debitCount,
+    activeAccountCount,
+  };
+}
+
 interface AccountCashflowMetricsCellProps {
   credits: number;
   debits: number;
@@ -118,7 +277,7 @@ interface AccountCashflowMetricsCellProps {
   txCount: number;
   currency: string;
   onClick: () => void;
-  variant: 'account-month' | 'account-total' | 'summary-month' | 'summary-total';
+  variant: CashflowCellVariant;
 }
 
 function AccountCashflowMetricsCell({
@@ -130,43 +289,13 @@ function AccountCashflowMetricsCell({
   onClick,
   variant,
 }: AccountCashflowMetricsCellProps) {
-  const isSummary = variant === 'summary-month' || variant === 'summary-total';
-  const isTotal = variant === 'account-total' || variant === 'summary-total';
-
-  const tdClassName =
-    variant === 'account-month'
-      ? 'py-1.5 px-2 text-right font-mono tabular-nums align-top border-l border-slate-100 dark:border-slate-800/60'
-      : variant === 'account-total'
-      ? 'py-1.5 pl-2 pr-3.5 text-right font-mono tabular-nums align-top border-l border-slate-200/70 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/20'
-      : variant === 'summary-month'
-      ? 'py-2 px-2 text-right font-mono tabular-nums align-top border-l border-blue-200/50 dark:border-blue-900/40'
-      : 'py-2 pl-2 pr-3.5 text-right font-mono tabular-nums align-top border-l border-slate-200/70 dark:border-slate-800';
-
+  const isSummary = variant === "summary-month" || variant === "summary-total";
+  const isTotal = variant === "account-total" || variant === "summary-total";
+  const tdClassName = CELL_TD_CLASS[variant];
   const mutedZeroClass = isSummary
-    ? 'text-slate-400 dark:text-slate-500'
-    : 'text-slate-300 dark:text-slate-600';
-
-  let netClass: string;
-  if (isSummary) {
-    netClass = `border-blue-200/70 dark:border-blue-800/60 font-bold ${
-      net >= 0 ? 'text-blue-700 dark:text-blue-300' : 'text-red-700 dark:text-red-400'
-    }`;
-  } else {
-    const borderClass = isTotal
-      ? 'border-slate-200/80 dark:border-slate-700/80'
-      : 'border-slate-100 dark:border-slate-800/80';
-    const negativeColor = isTotal
-      ? 'text-slate-900 dark:text-slate-100'
-      : 'text-slate-800 dark:text-slate-200';
-    const toneClass =
-      net > 0.004
-        ? 'text-emerald-700 dark:text-emerald-400'
-        : net < -0.004
-        ? negativeColor
-        : 'text-slate-500 dark:text-slate-400';
-    netClass = `${borderClass} font-semibold ${toneClass}`;
-  }
-
+    ? "text-slate-400 dark:text-slate-500"
+    : "text-slate-300 dark:text-slate-600";
+  const netClass = getCashflowNetClass(isSummary, isTotal, net);
   const showDash = !isTotal && txCount === 0;
 
   return (
@@ -181,24 +310,42 @@ function AccountCashflowMetricsCell({
         >
           <div
             className={`text-[10px] leading-[15px] ${
-              credits > 0.004 ? 'text-emerald-700 dark:text-emerald-400' : mutedZeroClass
+              credits > 0.004
+                ? "text-emerald-700 dark:text-emerald-400"
+                : mutedZeroClass
             }`}
           >
-            {formatCurrency(credits, currency, { wholeDollars: true, omitSymbol: true })}
+            {formatCurrency(credits, currency, {
+              wholeDollars: true,
+              omitSymbol: true,
+            })}
           </div>
           <div
             className={`text-[10px] leading-[15px] ${
-              debits > 0.004 ? 'text-rose-700 dark:text-rose-400' : mutedZeroClass
+              debits > 0.004
+                ? "text-rose-700 dark:text-rose-400"
+                : mutedZeroClass
             }`}
           >
-            {formatCurrency(debits, currency, { wholeDollars: true, omitSymbol: true })}
+            {formatCurrency(debits, currency, {
+              wholeDollars: true,
+              omitSymbol: true,
+            })}
           </div>
-          <div className={`text-[11px] leading-[16px] pt-0.5 border-t group-hover:underline ${netClass}`}>
-            {formatCurrency(net, currency, { wholeDollars: true, showPlus: true, omitSymbol: true })}
+          <div
+            className={`text-[11px] leading-[16px] pt-0.5 border-t group-hover:underline ${netClass}`}
+          >
+            {formatCurrency(net, currency, {
+              wholeDollars: true,
+              showPlus: true,
+              omitSymbol: true,
+            })}
           </div>
           <div
             className={`text-[10px] leading-[15px] ${
-              isSummary ? 'text-slate-500 dark:text-slate-400' : 'text-slate-400 dark:text-slate-500'
+              isSummary
+                ? "text-slate-500 dark:text-slate-400"
+                : "text-slate-400 dark:text-slate-500"
             }`}
           >
             {txCount.toLocaleString()}
@@ -230,8 +377,10 @@ export function AccountSummaryView({
   onGoToUncategorized,
   hideTitle = false,
 }: AccountSummaryViewProps) {
-  const [search, setSearch] = useState('');
-  const [typeFilter, setTypeFilter] = useState<'all' | 'unassigned' | AccountType>('all');
+  const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<
+    "all" | "unassigned" | AccountType
+  >("all");
   const [hideInactive, setHideInactive] = useState(true);
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const { copied: copiedTsv, copyText } = useCopyToClipboard();
@@ -240,7 +389,7 @@ export function AccountSummaryView({
     if (monthSlots && monthSlots.length > 0) return monthSlots;
     if (period) return getMonthSlots(period);
     return MONTH_NAMES.map((name, idx) => ({
-      ym: `${selectedYear}-${String(idx + 1).padStart(2, '0')}`,
+      ym: `${selectedYear}-${String(idx + 1).padStart(2, "0")}`,
       year: selectedYear,
       monthIdx: idx,
       shortLabel: name,
@@ -249,14 +398,17 @@ export function AccountSummaryView({
     }));
   }, [monthSlots, period, selectedYear]);
 
-  const effectiveLabel = periodLabel ?? (period ? formatPeriodLabel(period) : String(selectedYear));
-  const effectiveSlug = periodSlug ?? (period ? formatPeriodFileSlug(period) : String(selectedYear));
+  const effectiveLabel =
+    periodLabel ?? (period ? formatPeriodLabel(period) : String(selectedYear));
+  const effectiveSlug =
+    periodSlug ??
+    (period ? formatPeriodFileSlug(period) : String(selectedYear));
   const slotCount = slots.length;
 
   const excludedCategoryIds = useMemo(() => {
     const ids = new Set<string>();
     for (const c of categories) {
-      if (c.type === 'excluded') ids.add(c.id);
+      if (c.type === "excluded") ids.add(c.id);
     }
     return ids;
   }, [categories]);
@@ -273,109 +425,17 @@ export function AccountSummaryView({
     creditTxCount,
     debitTxCount,
     activeAccountCount,
-  } = useMemo(() => {
-    const byAccount = new Map<string, AccountMatrixRow>();
-    const ymToSlot = new Map<string, number>();
-    for (let i = 0; i < slots.length; i += 1) {
-      ymToSlot.set(slots[i].ym, i);
-    }
-
-    const createBlankRow = (acct: string): AccountMatrixRow => ({
-      account: acct,
-      months: new Array(slotCount).fill(0),
-      monthCredits: new Array(slotCount).fill(0),
-      monthDebits: new Array(slotCount).fill(0),
-      monthCounts: new Array(slotCount).fill(0),
-      yearTotal: 0,
-      txCount: 0,
-      inflows: 0,
-      outflows: 0,
-    });
-
-    for (let i = 0; i < allAccounts.length; i += 1) {
-      byAccount.set(allAccounts[i], createBlankRow(allAccounts[i]));
-    }
-
-    const mTotals = new Array(slotCount).fill(0);
-    const mCredits = new Array(slotCount).fill(0);
-    const mDebits = new Array(slotCount).fill(0);
-    const mCounts = new Array(slotCount).fill(0);
-    let totIn = 0;
-    let totOut = 0;
-    let netAll = 0;
-    let creditCount = 0;
-    let debitCount = 0;
-
-    for (let i = 0; i < yearTransactions.length; i += 1) {
-      const tx = yearTransactions[i];
-      const acctName = tx.account?.trim() || 'Uncategorized Account';
-      const monthIdx = ymToSlot.get(tx.date.slice(0, 7));
-      if (monthIdx === undefined) continue;
-
-      let row = byAccount.get(acctName);
-      if (!row) {
-        row = createBlankRow(acctName);
-        byAccount.set(acctName, row);
-      }
-
-      row.monthCounts[monthIdx] += 1;
-      row.txCount += 1;
-      mCounts[monthIdx] += 1;
-
-      const isExcluded = Boolean(tx.categoryId && excludedCategoryIds.has(tx.categoryId));
-      if (!isExcluded) {
-        row.months[monthIdx] += tx.amount;
-        row.yearTotal += tx.amount;
-
-        if (tx.amount >= 0) {
-          row.monthCredits[monthIdx] += tx.amount;
-          row.inflows += tx.amount;
-          mCredits[monthIdx] += tx.amount;
-          totIn += tx.amount;
-          creditCount += 1;
-        } else {
-          row.monthDebits[monthIdx] += -tx.amount;
-          row.outflows += -tx.amount;
-          mDebits[monthIdx] += -tx.amount;
-          totOut += -tx.amount;
-          debitCount += 1;
-        }
-
-        mTotals[monthIdx] += tx.amount;
-        netAll += tx.amount;
-      }
-    }
-
-    const rows = Array.from(byAccount.values()).sort((a, b) => {
-      const typeA = accountTypes[a.account];
-      const typeB = accountTypes[b.account];
-      const rankA = typeA ? ACCOUNT_TYPE_SORT_ORDER[typeA] : 99;
-      const rankB = typeB ? ACCOUNT_TYPE_SORT_ORDER[typeB] : 99;
-      if (rankA !== rankB) {
-        return rankA - rankB;
-      }
-      return a.account.localeCompare(b.account);
-    });
-
-    let activeCount = 0;
-    for (let i = 0; i < rows.length; i += 1) {
-      if (rows[i].txCount > 0) activeCount += 1;
-    }
-
-    return {
-      accountRows: rows,
-      monthTotals: mTotals,
-      monthCredits: mCredits,
-      monthDebits: mDebits,
-      monthCounts: mCounts,
-      grandTotal: netAll,
-      totalInflows: totIn,
-      totalOutflows: totOut,
-      creditTxCount: creditCount,
-      debitTxCount: debitCount,
-      activeAccountCount: activeCount,
-    };
-  }, [yearTransactions, allAccounts, excludedCategoryIds, accountTypes, slots, slotCount]);
+  } = useMemo(
+    () =>
+      buildAccountMatrixData(
+        yearTransactions,
+        allAccounts,
+        excludedCategoryIds,
+        accountTypes,
+        slots,
+      ),
+    [yearTransactions, allAccounts, excludedCategoryIds, accountTypes, slots],
+  );
 
   const uncategorizedInYear = useMemo(() => {
     let count = 0;
@@ -391,8 +451,13 @@ export function AccountSummaryView({
       if (hideInactive && row.txCount === 0) return false;
       if (q && !row.account.toLowerCase().includes(q)) return false;
       const acctType = accountTypes[row.account] ?? null;
-      if (typeFilter === 'unassigned' && acctType !== null) return false;
-      if (typeFilter !== 'all' && typeFilter !== 'unassigned' && acctType !== typeFilter) return false;
+      if (typeFilter === "unassigned" && acctType !== null) return false;
+      if (
+        typeFilter !== "all" &&
+        typeFilter !== "unassigned" &&
+        acctType !== typeFilter
+      )
+        return false;
       return true;
     });
   }, [accountRows, search, hideInactive, typeFilter, accountTypes]);
@@ -403,12 +468,12 @@ export function AccountSummaryView({
     onDrillDown({
       title: account,
       subtitle: drillLabel,
-      year: slot ? slot.year : 'all',
+      year: slot ? slot.year : "all",
       month: slot ? slot.monthIdx : null,
       startYm: slot ? undefined : slots[0]?.ym,
       endYm: slot ? undefined : slots[slots.length - 1]?.ym,
       account,
-      flowType: 'all',
+      flowType: "all",
       includeExcluded: true,
     });
   };
@@ -417,65 +482,102 @@ export function AccountSummaryView({
     const slot = monthIdx !== null ? slots[monthIdx] : null;
     const drillLabel = slot ? slot.fullLabel : effectiveLabel;
     onDrillDown({
-      title: 'All Accounts',
+      title: "All Accounts",
       subtitle: drillLabel,
-      year: slot ? slot.year : 'all',
+      year: slot ? slot.year : "all",
       month: slot ? slot.monthIdx : null,
       startYm: slot ? undefined : slots[0]?.ym,
       endYm: slot ? undefined : slots[slots.length - 1]?.ym,
-      flowType: 'all',
+      flowType: "all",
       includeExcluded: true,
     });
   };
 
   const openAllAccountsCreditsDrillDown = () => {
     onDrillDown({
-      title: 'All Accounts',
+      title: "All Accounts",
       subtitle: `${effectiveLabel} Credits / Inflows`,
-      year: 'all',
+      year: "all",
       month: null,
       startYm: slots[0]?.ym,
       endYm: slots[slots.length - 1]?.ym,
-      flowType: 'all',
-      amountSign: 'positive',
+      flowType: "all",
+      amountSign: "positive",
       includeExcluded: false,
     });
   };
 
   const openAllAccountsDebitsDrillDown = () => {
     onDrillDown({
-      title: 'All Accounts',
+      title: "All Accounts",
       subtitle: `${effectiveLabel} Debits / Outflows`,
-      year: 'all',
+      year: "all",
       month: null,
       startYm: slots[0]?.ym,
       endYm: slots[slots.length - 1]?.ym,
-      flowType: 'all',
-      amountSign: 'negative',
+      flowType: "all",
+      amountSign: "negative",
       includeExcluded: false,
     });
   };
 
   const buildExportRows = (): Array<Array<string | number>> => {
-    const rows: Array<Array<string | number>> = [['Account', 'Metric', ...slots.map((s) => s.shortLabel), 'Period Total']];
+    const rows: Array<Array<string | number>> = [
+      ["Account", "Metric", ...slots.map((s) => s.shortLabel), "Period Total"],
+    ];
 
     for (const r of visibleRows) {
-      rows.push([r.account, 'Credits', ...r.monthCredits.map((v) => v.toFixed(2)), r.inflows.toFixed(2)]);
-      rows.push([r.account, 'Debits', ...r.monthDebits.map((v) => v.toFixed(2)), r.outflows.toFixed(2)]);
-      rows.push([r.account, 'Net', ...r.months.map((v) => v.toFixed(2)), r.yearTotal.toFixed(2)]);
-      rows.push([r.account, 'Transactions', ...r.monthCounts, r.txCount]);
+      rows.push([
+        r.account,
+        "Credits",
+        ...r.monthCredits.map((v) => v.toFixed(2)),
+        r.inflows.toFixed(2),
+      ]);
+      rows.push([
+        r.account,
+        "Debits",
+        ...r.monthDebits.map((v) => v.toFixed(2)),
+        r.outflows.toFixed(2),
+      ]);
+      rows.push([
+        r.account,
+        "Net",
+        ...r.months.map((v) => v.toFixed(2)),
+        r.yearTotal.toFixed(2),
+      ]);
+      rows.push([r.account, "Transactions", ...r.monthCounts, r.txCount]);
     }
 
-    rows.push(['All Accounts', 'Credits', ...monthCredits.map((v) => v.toFixed(2)), totalInflows.toFixed(2)]);
-    rows.push(['All Accounts', 'Debits', ...monthDebits.map((v) => v.toFixed(2)), totalOutflows.toFixed(2)]);
-    rows.push(['All Accounts', 'Net', ...monthTotals.map((v) => v.toFixed(2)), grandTotal.toFixed(2)]);
-    rows.push(['All Accounts', 'Transactions', ...monthCounts, yearTransactions.length]);
+    rows.push([
+      "All Accounts",
+      "Credits",
+      ...monthCredits.map((v) => v.toFixed(2)),
+      totalInflows.toFixed(2),
+    ]);
+    rows.push([
+      "All Accounts",
+      "Debits",
+      ...monthDebits.map((v) => v.toFixed(2)),
+      totalOutflows.toFixed(2),
+    ]);
+    rows.push([
+      "All Accounts",
+      "Net",
+      ...monthTotals.map((v) => v.toFixed(2)),
+      grandTotal.toFixed(2),
+    ]);
+    rows.push([
+      "All Accounts",
+      "Transactions",
+      ...monthCounts,
+      yearTransactions.length,
+    ]);
 
     return rows;
   };
 
   const handleCopyTsv = () => {
-    void copyText(serializeDelimitedRows(buildExportRows(), '\t'));
+    void copyText(serializeDelimitedRows(buildExportRows(), "\t"));
   };
 
   const handleDownloadCsv = () => {
@@ -532,8 +634,9 @@ export function AccountSummaryView({
         onGoToUncategorized={onGoToUncategorized}
         summary={
           <span>
-            {effectiveLabel} · {activeAccountCount}/{accountRows.length} active account
-            {accountRows.length === 1 ? '' : 's'}
+            {effectiveLabel} · {activeAccountCount}/{accountRows.length} active
+            account
+            {accountRows.length === 1 ? "" : "s"}
           </span>
         }
         copiedTsv={copiedTsv}
@@ -559,8 +662,8 @@ export function AccountSummaryView({
             </span>
             <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               {effectiveLabel}
-              {typeFilter !== 'all' ? ` · ${typeFilter}` : ''}
-              {hideInactive ? ' · Active only' : ' · All accounts'}
+              {typeFilter !== "all" ? ` · ${typeFilter}` : ""}
+              {hideInactive ? " · Active only" : " · All accounts"}
             </span>
             <span className="text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
               {isFilterExpanded ? (
@@ -573,7 +676,7 @@ export function AccountSummaryView({
 
           <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
             {yearTransactions.length.toLocaleString()} transaction
-            {yearTransactions.length === 1 ? '' : 's'}
+            {yearTransactions.length === 1 ? "" : "s"}
           </span>
         </div>
 
@@ -628,7 +731,8 @@ export function AccountSummaryView({
             {formatCurrency(totalInflows, currency, { wholeDollars: true })}
           </p>
           <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate">
-            {creditTxCount.toLocaleString()} transaction{creditTxCount === 1 ? '' : 's'}
+            {creditTxCount.toLocaleString()} transaction
+            {creditTxCount === 1 ? "" : "s"}
           </p>
         </button>
 
@@ -644,7 +748,8 @@ export function AccountSummaryView({
             {formatCurrency(totalOutflows, currency, { wholeDollars: true })}
           </p>
           <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate">
-            {debitTxCount.toLocaleString()} transaction{debitTxCount === 1 ? '' : 's'}
+            {debitTxCount.toLocaleString()} transaction
+            {debitTxCount === 1 ? "" : "s"}
           </p>
         </button>
 
@@ -659,14 +764,18 @@ export function AccountSummaryView({
           <p
             className={`mt-0.5 font-mono tabular-nums text-[13px] sm:text-xl font-bold truncate ${
               grandTotal >= 0
-                ? 'text-blue-600 dark:text-blue-400'
-                : 'text-red-600 dark:text-red-400'
+                ? "text-blue-600 dark:text-blue-400"
+                : "text-red-600 dark:text-red-400"
             }`}
           >
-            {formatCurrency(grandTotal, currency, { wholeDollars: true, showPlus: true })}
+            {formatCurrency(grandTotal, currency, {
+              wholeDollars: true,
+              showPlus: true,
+            })}
           </p>
           <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-400 font-mono tabular-nums truncate">
-            {yearTransactions.length.toLocaleString()} transaction{yearTransactions.length === 1 ? '' : 's'}
+            {yearTransactions.length.toLocaleString()} transaction
+            {yearTransactions.length === 1 ? "" : "s"}
           </p>
         </button>
       </div>
@@ -691,8 +800,8 @@ export function AccountSummaryView({
               {effectiveLabel} Account Cashflow
             </h2>
             <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              Credits (Cr), Debits (Dr), Net &amp; Transactions (Tx) · Excluded categories omitted
-              from sums · Click any cell to inspect
+              Credits (Cr), Debits (Dr), Net &amp; Transactions (Tx) · Excluded
+              categories omitted from sums · Click any cell to inspect
             </span>
           </div>
 
@@ -701,7 +810,9 @@ export function AccountSummaryView({
               aria-label="Filter by account type"
               value={typeFilter}
               onChange={(e) =>
-                setTypeFilter(e.target.value as 'all' | 'unassigned' | AccountType)
+                setTypeFilter(
+                  e.target.value as "all" | "unassigned" | AccountType,
+                )
               }
               className="min-h-[32px] px-2.5 py-1 bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
             >
@@ -781,14 +892,16 @@ export function AccountSummaryView({
                   <Fragment key={row.account}>
                     <tr
                       className={`bg-slate-50/85 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-800 ${
-                        row.txCount === 0 ? 'opacity-60' : ''
+                        row.txCount === 0 ? "opacity-60" : ""
                       }`}
                     >
                       <td colSpan={slotCount + 2} className="py-1.5 px-3.5">
                         <div className="sticky left-3.5 inline-flex flex-wrap items-center gap-2 max-w-full">
                           <button
                             type="button"
-                            onClick={() => openAccountDrillDown(row.account, null)}
+                            onClick={() =>
+                              openAccountDrillDown(row.account, null)
+                            }
                             className="inline-flex items-center gap-1.5 text-left group min-w-0 cursor-pointer"
                           >
                             <AccountTypeIcon
@@ -822,16 +935,18 @@ export function AccountSummaryView({
                       <tr className="border-t border-slate-100 dark:border-slate-800/60 hover:bg-slate-50/80 dark:hover:bg-slate-800/30 transition-colors">
                         <MetricLabelCell variant="account" />
 
-                        {row.months.map((val, mIdx) => (
+                        {slots.map((slot, mIdx) => (
                           <AccountCashflowMetricsCell
-                            key={mIdx}
+                            key={slot.ym}
                             variant="account-month"
                             credits={row.monthCredits[mIdx]}
                             debits={row.monthDebits[mIdx]}
-                            net={val}
+                            net={row.months[mIdx]}
                             txCount={row.monthCounts[mIdx]}
                             currency={currency}
-                            onClick={() => openAccountDrillDown(row.account, mIdx)}
+                            onClick={() =>
+                              openAccountDrillDown(row.account, mIdx)
+                            }
                           />
                         ))}
 
@@ -842,7 +957,9 @@ export function AccountSummaryView({
                           net={row.yearTotal}
                           txCount={row.txCount}
                           currency={currency}
-                          onClick={() => openAccountDrillDown(row.account, null)}
+                          onClick={() =>
+                            openAccountDrillDown(row.account, null)
+                          }
                         />
                       </tr>
                     )}
@@ -861,13 +978,13 @@ export function AccountSummaryView({
               <tr className="bg-blue-50/70 dark:bg-blue-950/30 border-t border-blue-200/60 dark:border-blue-900/40">
                 <MetricLabelCell variant="summary" />
 
-                {monthTotals.map((val, mIdx) => (
+                {slots.map((slot, mIdx) => (
                   <AccountCashflowMetricsCell
-                    key={mIdx}
+                    key={slot.ym}
                     variant="summary-month"
                     credits={monthCredits[mIdx]}
                     debits={monthDebits[mIdx]}
-                    net={val}
+                    net={monthTotals[mIdx]}
                     txCount={monthCounts[mIdx]}
                     currency={currency}
                     onClick={() => openAllAccountsMonthDrillDown(mIdx)}

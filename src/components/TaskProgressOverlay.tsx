@@ -1,5 +1,5 @@
-import React from 'react';
-import { Loader2 } from 'lucide-react';
+import { Loader2 } from "lucide-react";
+import type React from "react";
 
 export interface TaskProgressUpdate {
   phase: string;
@@ -24,12 +24,14 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
   percent,
   processed,
   total,
-  className = '',
+  className = "",
 }) => {
-  const isIndeterminate = typeof percent !== 'number' || Number.isNaN(percent);
-  const clampedPercent = isIndeterminate ? 0 : Math.min(100, Math.max(0, Math.round(percent)));
+  const isIndeterminate = typeof percent !== "number" || Number.isNaN(percent);
+  const clampedPercent = isIndeterminate
+    ? 0
+    : Math.min(100, Math.max(0, Math.round(percent)));
   const hasCounts =
-    typeof processed === 'number' && typeof total === 'number' && total > 0;
+    typeof processed === "number" && typeof total === "number" && total > 0;
 
   return (
     <div className={`space-y-2 ${className}`}>
@@ -71,7 +73,9 @@ interface TaskProgressOverlayProps {
   progress: TaskProgressState | null;
 }
 
-export const TaskProgressOverlay: React.FC<TaskProgressOverlayProps> = ({ progress }) => {
+export const TaskProgressOverlay: React.FC<TaskProgressOverlayProps> = ({
+  progress,
+}) => {
   if (!progress) return null;
 
   return (

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function useCopyToClipboard(resetDelayMs = 2200) {
   const [copied, setCopied] = useState(false);
@@ -25,7 +25,7 @@ export function useCopyToClipboard(resetDelayMs = 2200) {
         // Clipboard permission denied or unavailable
       }
     },
-    [clearTimer, resetDelayMs]
+    [clearTimer, resetDelayMs],
   );
 
   useEffect(() => clearTimer, [clearTimer]);

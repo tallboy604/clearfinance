@@ -1,22 +1,22 @@
-import {
+import type {
   CategorizationRule,
   Category,
   FlowType,
   ParsedImportRow,
   Transaction,
-} from '../types/finance';
+} from "../types/finance";
 import {
   matchTransactionAgainstPreparedRules,
   prepareRules,
-} from './categorizer';
-import { generateId } from './defaults';
+} from "./categorizer";
+import { generateId } from "./defaults";
 import {
   createImportHash,
-  ImportProgressCallback,
+  type ImportProgressCallback,
   SLICE_BUDGET_MS,
   throwIfAborted,
   yieldToMain,
-} from './importers';
+} from "./importers";
 
 interface RawHomeBankCat {
   key: string;
@@ -34,11 +34,11 @@ interface RawHomeBankAsg {
 }
 
 function decodeXmlEntities(value: string): string {
-  if (!value.includes('&')) return value;
+  if (!value.includes("&")) return value;
   return value
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'");
 }
@@ -53,12 +53,12 @@ function parseAttributesFromString(attrBody: string): Record<string, string> {
 
 function extractXmlTagAttributes(
   xmlText: string,
-  tagName: string
+  tagName: string,
 ): Record<string, string>[] {
   const results: Record<string, string>[] = [];
   const tagRe = new RegExp(
     `<${tagName}\\s+((?:[^>\\"']|"[^"]*"|'[^']*')*?)\\s*/?>`,
-    'g'
+    "g",
   );
 
   for (const match of xmlText.matchAll(tagRe)) {
@@ -103,9 +103,9 @@ export function gDateToIsoDate(gdateStr: string | number): string {
  * and auto-assignment keyword rules (<asg>).
  */
 export function parseHomeBankXhbCategoriesAndRules(
-  xmlText: string
+  xmlText: string,
 ): HomeBankImportResult {
-  const rawCats: RawHomeBankCat[] = extractXmlTagAttributes(xmlText, 'cat')
+  const rawCats: RawHomeBankCat[] = extractXmlTagAttributes(xmlText, "cat")
     .filter((c) => Boolean(c.key && c.name))
     .map((c) => ({
       key: c.key,
@@ -113,8 +113,10 @@ export function parseHomeBankXhbCategoriesAndRules(
       parent: c.parent,
       flags: c.flags,
     }));
-  const rawAsgs: RawHomeBankAsg[] = extractXmlTagAttributes(xmlText, 'asg')
-    .filter((a) => Boolean(a.key && a.name && a.name.trim().length > 0 && a.category))
+  const rawAsgs: RawHomeBankAsg[] = extractXmlTagAttributes(xmlText, "asg")
+    .filter((a) =>
+      Boolean(a.key && a.name && a.name.trim().length > 0 && a.category),
+    )
     .map((a) => ({
       key: a.key,
       flags: a.flags,
@@ -125,7 +127,7 @@ export function parseHomeBankXhbCategoriesAndRules(
 
   if (rawCats.length === 0 && rawAsgs.length === 0) {
     throw new Error(
-      'No HomeBank categories (<cat>) or auto-assign rules (<asg>) were found in this file.'
+      "No HomeBank categories (<cat>) or auto-assign rules (<asg>) were found in this file.",
     );
   }
 
@@ -134,27 +136,27 @@ export function parseHomeBankXhbCategoriesAndRules(
   const inferFlowType = (cat: RawHomeBankCat): FlowType => {
     const flags = Number(cat.flags || 0);
     // HomeBank GF_INCOME = 2
-    if ((flags & 2) !== 0) return 'income';
+    if ((flags & 2) !== 0) return "income";
 
     // HomeBank "Cash" group (transfers / credit card payments) excluded from cashflow totals
-    if (cat.key === '156' || cat.name.trim().toLowerCase() === 'cash') {
-      return 'excluded';
+    if (cat.key === "156" || cat.name.trim().toLowerCase() === "cash") {
+      return "excluded";
     }
     if (cat.parent) {
       const parent = rawCatMap.get(cat.parent);
       if (
         parent &&
-        (parent.key === '156' || parent.name.trim().toLowerCase() === 'cash')
+        (parent.key === "156" || parent.name.trim().toLowerCase() === "cash")
       ) {
-        return 'excluded';
+        return "excluded";
       }
     }
 
-    return 'expense';
+    return "expense";
   };
 
   const incomeParent = rawCats.find(
-    (c) => !c.parent && inferFlowType(c) === 'income'
+    (c) => !c.parent && inferFlowType(c) === "income",
   );
 
   const categories: Category[] = rawCats.map((cat, index) => {
@@ -166,7 +168,7 @@ export function parseHomeBankXhbCategoriesAndRules(
       const parent = rawCatMap.get(cat.parent);
       if (!parent || inferFlowType(parent) !== type) {
         parentId =
-          type === 'income' && incomeParent && incomeParent.key !== cat.key
+          type === "income" && incomeParent && incomeParent.key !== cat.key
             ? `hb_cat_${incomeParent.key}`
             : null;
       }
@@ -184,7 +186,7 @@ export function parseHomeBankXhbCategoriesAndRules(
   const validCategoryIds = new Set(categories.map((c) => c.id));
 
   const sortedAsgs = [...rawAsgs].sort(
-    (a, b) => Number(a.pos || 0) - Number(b.pos || 0)
+    (a, b) => Number(a.pos || 0) - Number(b.pos || 0),
   );
 
   const rules: CategorizationRule[] = sortedAsgs
@@ -195,8 +197,8 @@ export function parseHomeBankXhbCategoriesAndRules(
       return {
         id: `hb_rule_${asg.key}`,
         keyword: asg.name.trim(),
-        matchType: isRegex ? ('regex' as const) : ('contains' as const),
-        appliesTo: 'all' as const,
+        matchType: isRegex ? ("regex" as const) : ("contains" as const),
+        appliesTo: "all" as const,
         categoryId: targetCategoryId,
         priority: Number(asg.pos) || index + 1,
         enabled: true,
@@ -207,6 +209,36 @@ export function parseHomeBankXhbCategoriesAndRules(
   return { categories, rules };
 }
 
+function resolveHomeBankAmount(
+  rawAmount: number,
+  matchedCategory: Category | null | undefined,
+  accType: string,
+): number {
+  if (matchedCategory?.type === "income") return Math.abs(rawAmount);
+  if (matchedCategory?.type === "expense") return -Math.abs(rawAmount);
+  return accType === "4" ? -rawAmount : rawAmount;
+}
+
+function resolveOpeCategorySuggestion(
+  description: string,
+  amount: number,
+  sourceCategoryId: string | null,
+  preserveExistingCategories: boolean,
+  preparedRules: ReturnType<typeof prepareRules>,
+): { suggestedCategoryId: string | null; matchedRuleId: string | undefined } {
+  if (sourceCategoryId && preserveExistingCategories) {
+    return { suggestedCategoryId: sourceCategoryId, matchedRuleId: undefined };
+  }
+  const match = matchTransactionAgainstPreparedRules(
+    description,
+    amount,
+    preparedRules,
+  );
+  return match
+    ? { suggestedCategoryId: match.categoryId, matchedRuleId: match.id }
+    : { suggestedCategoryId: sourceCategoryId, matchedRuleId: undefined };
+}
+
 function buildRowFromOpe(
   ope: Record<string, string>,
   accountMap: Map<string, { key: string; name: string; type: string }>,
@@ -215,65 +247,58 @@ function buildRowFromOpe(
   preparedRules: ReturnType<typeof prepareRules>,
   existingHashes: Set<string>,
   accountUsage: Map<string, number>,
-  preserveExistingCategories: boolean
+  preserveExistingCategories: boolean,
 ): ParsedImportRow | null {
   const rawAmount = Number(ope.amount || 0);
   if (Number.isNaN(rawAmount)) return null;
 
   const acc = ope.account ? accountMap.get(ope.account) : undefined;
-  const accountName = acc ? acc.name : 'HomeBank Account';
-  const accType = acc?.type || '1';
-
   if (acc) {
     accountUsage.set(acc.key, (accountUsage.get(acc.key) || 0) + 1);
   }
 
-  const date = gDateToIsoDate(ope.date || '');
+  const date = gDateToIsoDate(ope.date || "");
   const wording = ope.wording?.trim();
   const payeeName = ope.payee ? payeeMap.get(ope.payee) : undefined;
   const info = ope.info?.trim();
-  const description = wording || payeeName || info || 'HomeBank Transaction';
+  const description = wording || payeeName || info || "HomeBank Transaction";
 
-  const catId = ope.category ? `hb_cat_${ope.category}` : null;
-  const matchedCategory = catId ? catMap.get(catId) : null;
-
-  let amount = rawAmount;
-  if (matchedCategory?.type === 'income') {
-    amount = Math.abs(rawAmount);
-  } else if (matchedCategory?.type === 'expense') {
-    amount = -Math.abs(rawAmount);
-  } else if (accType === '4') {
-    amount = -rawAmount;
-  }
-
-  const sourceCategoryId: string | null = matchedCategory ? matchedCategory.id : null;
-  let suggestedCategoryId: string | null = sourceCategoryId;
-  let matchedRuleId: string | undefined;
-
-  if (!sourceCategoryId || !preserveExistingCategories) {
-    const match = matchTransactionAgainstPreparedRules(description, amount, preparedRules);
-    if (match) {
-      suggestedCategoryId = match.categoryId;
-      matchedRuleId = match.id;
-    }
-  }
+  const matchedCategory = ope.category
+    ? catMap.get(`hb_cat_${ope.category}`)
+    : null;
+  const amount = resolveHomeBankAmount(
+    rawAmount,
+    matchedCategory,
+    acc?.type || "1",
+  );
+  const sourceCategoryId = matchedCategory ? matchedCategory.id : null;
+  const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
+    description,
+    amount,
+    sourceCategoryId,
+    preserveExistingCategories,
+    preparedRules,
+  );
 
   const importHash = createImportHash(date, amount, description);
   const isDuplicate = existingHashes.has(importHash);
+  const originalDescription = wording
+    ? `${wording}${payeeName ? ` (${payeeName})` : ""}`
+    : description;
 
   return {
-    tempId: generateId('imp'),
+    tempId: generateId("imp"),
     date,
     description,
-    originalDescription: wording ? `${wording}${payeeName ? ` (${payeeName})` : ''}` : description,
+    originalDescription,
     amount,
-    account: accountName,
+    account: acc ? acc.name : "HomeBank Account",
     suggestedCategoryId,
     sourceCategoryId,
     matchedRuleId,
     isDuplicate,
     selected: !isDuplicate,
-    source: 'xhb',
+    source: "xhb",
     importHash,
   };
 }
@@ -281,7 +306,7 @@ function buildRowFromOpe(
 function prepareXhbMetadata(
   xmlText: string,
   appRules: CategorizationRule[],
-  appCategories: Category[]
+  appCategories: Category[],
 ) {
   let categories: Category[] = [];
   let rules: CategorizationRule[] = [];
@@ -302,19 +327,22 @@ function prepareXhbMetadata(
   const effectiveRules = rules.length > 0 ? rules : appRules;
   const preparedRules = prepareRules(effectiveRules, allCategories);
 
-  const rawAccounts = extractXmlTagAttributes(xmlText, 'account');
-  const accountMap = new Map<string, { key: string; name: string; type: string }>();
+  const rawAccounts = extractXmlTagAttributes(xmlText, "account");
+  const accountMap = new Map<
+    string,
+    { key: string; name: string; type: string }
+  >();
   for (const a of rawAccounts) {
     if (a.key) {
       accountMap.set(a.key, {
         key: a.key,
         name: a.name?.trim() || `Account ${a.key}`,
-        type: a.type || '1',
+        type: a.type || "1",
       });
     }
   }
 
-  const rawPayees = extractXmlTagAttributes(xmlText, 'pay');
+  const rawPayees = extractXmlTagAttributes(xmlText, "pay");
   const payeeMap = new Map<string, string>();
   for (const p of rawPayees) {
     if (p.key && p.name) {
@@ -333,7 +361,7 @@ function prepareXhbMetadata(
 }
 
 function createOpeTagRegex(): RegExp {
-  return /<ope\s+((?:[^>\"']|"[^"]*"|'[^']*')*?)\s*\/?>/g;
+  return /<ope\s+((?:[^>"']|"[^"]*"|'[^']*')*?)\s*\/?>/g;
 }
 
 function finalizeXhbParsedFile(
@@ -341,7 +369,7 @@ function finalizeXhbParsedFile(
   rules: CategorizationRule[],
   accountMap: Map<string, { key: string; name: string; type: string }>,
   accountUsage: Map<string, number>,
-  rows: ParsedImportRow[]
+  rows: ParsedImportRow[],
 ): HomeBankParsedFile {
   rows.sort((a, b) => b.date.localeCompare(a.date));
 
@@ -368,17 +396,11 @@ export function parseHomeBankXhbFile(
   existingTransactions: Transaction[] = [],
   appRules: CategorizationRule[] = [],
   appCategories: Category[] = [],
-  options: HomeBankParseOptions = {}
+  options: HomeBankParseOptions = {},
 ): HomeBankParsedFile {
   const preserveExistingCategories = options.preserveExistingCategories ?? true;
-  const {
-    categories,
-    rules,
-    catMap,
-    preparedRules,
-    accountMap,
-    payeeMap,
-  } = prepareXhbMetadata(xmlText, appRules, appCategories);
+  const { categories, rules, catMap, preparedRules, accountMap, payeeMap } =
+    prepareXhbMetadata(xmlText, appRules, appCategories);
 
   const existingHashes = new Set(existingTransactions.map((t) => t.importHash));
   const accountUsage = new Map<string, number>();
@@ -394,16 +416,24 @@ export function parseHomeBankXhbFile(
       preparedRules,
       existingHashes,
       accountUsage,
-      preserveExistingCategories
+      preserveExistingCategories,
     );
     if (row) rows.push(row);
   }
 
   if (rows.length === 0 && categories.length === 0) {
-    throw new Error('The selected file does not appear to be a valid HomeBank (.xhb) file.');
+    throw new Error(
+      "The selected file does not appear to be a valid HomeBank (.xhb) file.",
+    );
   }
 
-  return finalizeXhbParsedFile(categories, rules, accountMap, accountUsage, rows);
+  return finalizeXhbParsedFile(
+    categories,
+    rules,
+    accountMap,
+    accountUsage,
+    rows,
+  );
 }
 
 /**
@@ -416,11 +446,11 @@ export async function parseHomeBankXhbFileAsync(
   appCategories: Category[] = [],
   onProgress?: ImportProgressCallback,
   signal?: AbortSignal,
-  options: HomeBankParseOptions = {}
+  options: HomeBankParseOptions = {},
 ): Promise<HomeBankParsedFile> {
   const preserveExistingCategories = options.preserveExistingCategories ?? true;
   onProgress?.({
-    phase: 'Reading accounts, categories & rules…',
+    phase: "Reading accounts, categories & rules…",
     processed: 0,
     total: 100,
     percent: 4,
@@ -429,14 +459,8 @@ export async function parseHomeBankXhbFileAsync(
   await yieldToMain();
   throwIfAborted(signal);
 
-  const {
-    categories,
-    rules,
-    catMap,
-    preparedRules,
-    accountMap,
-    payeeMap,
-  } = prepareXhbMetadata(xmlText, appRules, appCategories);
+  const { categories, rules, catMap, preparedRules, accountMap, payeeMap } =
+    prepareXhbMetadata(xmlText, appRules, appCategories);
 
   const existingHashes = new Set(existingTransactions.map((t) => t.importHash));
   const accountUsage = new Map<string, number>();
@@ -447,7 +471,7 @@ export async function parseHomeBankXhbFileAsync(
   let count = 0;
 
   onProgress?.({
-    phase: 'Parsing HomeBank transactions…',
+    phase: "Parsing HomeBank transactions…",
     processed: 0,
     total: 0,
     percent: 10,
@@ -463,7 +487,7 @@ export async function parseHomeBankXhbFileAsync(
       preparedRules,
       existingHashes,
       accountUsage,
-      preserveExistingCategories
+      preserveExistingCategories,
     );
     if (row) rows.push(row);
     count += 1;
@@ -487,7 +511,9 @@ export async function parseHomeBankXhbFileAsync(
   }
 
   if (rows.length === 0 && categories.length === 0) {
-    throw new Error('The selected file does not appear to be a valid HomeBank (.xhb) file.');
+    throw new Error(
+      "The selected file does not appear to be a valid HomeBank (.xhb) file.",
+    );
   }
 
   onProgress?.({
@@ -499,16 +525,46 @@ export async function parseHomeBankXhbFileAsync(
   await yieldToMain();
   throwIfAborted(signal);
 
-  const result = finalizeXhbParsedFile(categories, rules, accountMap, accountUsage, rows);
+  const result = finalizeXhbParsedFile(
+    categories,
+    rules,
+    accountMap,
+    accountUsage,
+    rows,
+  );
 
   onProgress?.({
-    phase: 'Ready to review',
+    phase: "Ready to review",
     processed: rows.length,
     total: rows.length,
     percent: 100,
   });
 
   return result;
+}
+
+function recategorizeXhbRow(
+  row: ParsedImportRow,
+  validCatIds: Set<string>,
+  preserveExistingCategories: boolean,
+  preparedRules: ReturnType<typeof prepareRules>,
+): ParsedImportRow {
+  const sourceCatId =
+    row.sourceCategoryId && validCatIds.has(row.sourceCategoryId)
+      ? row.sourceCategoryId
+      : null;
+  const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
+    row.description,
+    row.amount,
+    sourceCatId,
+    preserveExistingCategories,
+    preparedRules,
+  );
+  return {
+    ...row,
+    suggestedCategoryId,
+    matchedRuleId,
+  };
 }
 
 /**
@@ -522,75 +578,46 @@ export async function reapplyXhbCategorizationAsync(
   categories: Category[],
   preserveExistingCategories: boolean,
   onProgress?: ImportProgressCallback,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<ParsedImportRow[]> {
   const total = rows.length;
   const preparedRules = prepareRules(rules, categories);
   const validCatIds = new Set(categories.map((c) => c.id));
   const updated: ParsedImportRow[] = new Array(total);
+  const phaseLabel = preserveExistingCategories
+    ? "Restoring .xhb categories…"
+    : "Running auto-categorizer…";
   let sliceStart = performance.now();
 
-  onProgress?.({
-    phase: preserveExistingCategories
-      ? 'Restoring .xhb categories…'
-      : 'Running auto-categorizer…',
-    processed: 0,
-    total,
-    percent: 5,
-  });
+  onProgress?.({ phase: phaseLabel, processed: 0, total, percent: 5 });
 
   for (let i = 0; i < total; i += 1) {
-    const row = rows[i];
-    const sourceCatId =
-      row.sourceCategoryId && validCatIds.has(row.sourceCategoryId)
-        ? row.sourceCategoryId
-        : null;
-
-    let suggestedCategoryId: string | null = sourceCatId;
-    let matchedRuleId: string | undefined;
-
-    if (!sourceCatId || !preserveExistingCategories) {
-      const match = matchTransactionAgainstPreparedRules(
-        row.description,
-        row.amount,
-        preparedRules
-      );
-      if (match) {
-        suggestedCategoryId = match.categoryId;
-        matchedRuleId = match.id;
-      }
-    }
-
-    updated[i] = {
-      ...row,
-      suggestedCategoryId,
-      matchedRuleId,
-    };
+    updated[i] = recategorizeXhbRow(
+      rows[i],
+      validCatIds,
+      preserveExistingCategories,
+      preparedRules,
+    );
 
     if ((i & 127) === 127) {
-      throwIfAborted(signal, 'Operation cancelled');
+      throwIfAborted(signal, "Operation cancelled");
       if (performance.now() - sliceStart >= SLICE_BUDGET_MS) {
         onProgress?.({
-          phase: preserveExistingCategories
-            ? 'Restoring .xhb categories…'
-            : 'Running auto-categorizer…',
+          phase: phaseLabel,
           processed: i + 1,
           total,
-          percent: Math.min(98, Math.round(((i + 1) / Math.max(1, total)) * 98)),
+          percent: Math.min(
+            98,
+            Math.round(((i + 1) / Math.max(1, total)) * 98),
+          ),
         });
         await yieldToMain();
-        throwIfAborted(signal, 'Operation cancelled');
+        throwIfAborted(signal, "Operation cancelled");
         sliceStart = performance.now();
       }
     }
   }
 
-  onProgress?.({
-    phase: 'Done',
-    processed: total,
-    total,
-    percent: 100,
-  });
-
+  onProgress?.({ phase: "Done", processed: total, total, percent: 100 });
   return updated;
 }

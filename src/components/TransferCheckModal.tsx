@@ -1,4 +1,3 @@
-import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeftRight,
@@ -6,18 +5,18 @@ import {
   Check,
   CheckCircle2,
   X,
-} from 'lucide-react';
-import { AccountType, Category, Transaction } from '../types/finance';
-import { compareCategoriesByName, groupCategoriesByFlow } from '../utils/categories';
-import { formatCurrency } from '../utils/defaults';
-import { TransferPair } from '../utils/transfers';
-import { AccountTypeIcon } from './AccountTypeIcon';
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
+import type { AccountType, Category, Transaction } from "../types/finance";
 import {
-  MODAL_BACKDROP,
-  MODAL_HEADER,
-  MODAL_PANEL_BASE,
-} from './modalStyles';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+  compareCategoriesByName,
+  groupCategoriesByFlow,
+} from "../utils/categories";
+import { formatCurrency } from "../utils/defaults";
+import type { TransferPair } from "../utils/transfers";
+import { AccountTypeIcon } from "./AccountTypeIcon";
+import { MODAL_BACKDROP, MODAL_HEADER, MODAL_PANEL_BASE } from "./modalStyles";
 
 interface TransferCheckModalProps {
   open: boolean;
@@ -36,13 +35,19 @@ interface ExcludedCategoryOption {
   sortKey: string;
 }
 
-function buildExcludedOptions(categories: Category[]): ExcludedCategoryOption[] {
-  const grouped = groupCategoriesByFlow(categories, 'excluded');
+function buildExcludedOptions(
+  categories: Category[],
+): ExcludedCategoryOption[] {
+  const grouped = groupCategoriesByFlow(categories, "excluded");
   const options: ExcludedCategoryOption[] = [];
   const includedIds = new Set<string>();
 
   for (const parent of grouped.parents) {
-    options.push({ id: parent.id, label: parent.name, sortKey: parent.name.toLowerCase() });
+    options.push({
+      id: parent.id,
+      label: parent.name,
+      sortKey: parent.name.toLowerCase(),
+    });
     includedIds.add(parent.id);
     const children = grouped.childrenByParent.get(parent.id) ?? [];
     for (const child of children) {
@@ -53,25 +58,31 @@ function buildExcludedOptions(categories: Category[]): ExcludedCategoryOption[] 
   }
 
   const orphans = categories
-    .filter((c) => c.type === 'excluded' && !includedIds.has(c.id))
+    .filter((c) => c.type === "excluded" && !includedIds.has(c.id))
     .sort(compareCategoriesByName);
 
   for (const orphan of orphans) {
-    options.push({ id: orphan.id, label: orphan.name, sortKey: orphan.name.toLowerCase() });
+    options.push({
+      id: orphan.id,
+      label: orphan.name,
+      sortKey: orphan.name.toLowerCase(),
+    });
   }
 
   return options;
 }
 
-function pickDefaultExcludedCategoryId(options: ExcludedCategoryOption[]): string {
-  if (options.length === 0) return '';
-  const transferMatch = options.find((opt) => opt.sortKey.includes('transfer'));
+function pickDefaultExcludedCategoryId(
+  options: ExcludedCategoryOption[],
+): string {
+  if (options.length === 0) return "";
+  const transferMatch = options.find((opt) => opt.sortKey.includes("transfer"));
   return (transferMatch ?? options[0]).id;
 }
 
 interface TransferTxRowProps {
   tx: Transaction;
-  directionLabel: 'Outflow' | 'Inflow';
+  directionLabel: "Outflow" | "Inflow";
   categoryLabel: string;
   accountType?: AccountType;
   currency: string;
@@ -93,8 +104,8 @@ function TransferTxRow({
           <span
             className={`text-[10px] font-semibold uppercase tracking-wide shrink-0 px-1.5 py-0.5 rounded ${
               isCredit
-                ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400'
-                : 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400'
+                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400"
+                : "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-400"
             }`}
           >
             {directionLabel}
@@ -102,7 +113,8 @@ function TransferTxRow({
           <p
             className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate"
             title={
-              tx.originalDescription && tx.originalDescription !== tx.description
+              tx.originalDescription &&
+              tx.originalDescription !== tx.description
                 ? `${tx.description} (Original: ${tx.originalDescription})`
                 : tx.description
             }
@@ -135,8 +147,8 @@ function TransferTxRow({
       <span
         className={`font-mono tabular-nums text-xs font-bold shrink-0 ${
           isCredit
-            ? 'text-emerald-700 dark:text-emerald-400'
-            : 'text-rose-600 dark:text-rose-400'
+            ? "text-emerald-700 dark:text-emerald-400"
+            : "text-rose-600 dark:text-rose-400"
         }`}
       >
         {formatCurrency(tx.amount, currency, { showPlus: tx.amount > 0 })}
@@ -155,18 +167,24 @@ export function TransferCheckModal({
   currency,
   onCategorizeTransactions,
 }: TransferCheckModalProps) {
-  const excludedOptions = useMemo(() => buildExcludedOptions(categories), [categories]);
+  const excludedOptions = useMemo(
+    () => buildExcludedOptions(categories),
+    [categories],
+  );
   const excludedIdSet = useMemo(
     () => new Set(excludedOptions.map((o) => o.id)),
-    [excludedOptions]
+    [excludedOptions],
   );
   const fallbackCategoryId = useMemo(
     () => pickDefaultExcludedCategoryId(excludedOptions),
-    [excludedOptions]
+    [excludedOptions],
   );
 
-  const [selectedDefaultCategoryId, setSelectedDefaultCategoryId] = useState('');
-  const [pairCategoryOverrides, setPairCategoryOverrides] = useState<Record<string, string>>({});
+  const [selectedDefaultCategoryId, setSelectedDefaultCategoryId] =
+    useState("");
+  const [pairCategoryOverrides, setPairCategoryOverrides] = useState<
+    Record<string, string>
+  >({});
   const [confirmMarkAll, setConfirmMarkAll] = useState(false);
 
   useEffect(() => {
@@ -186,7 +204,8 @@ export function TransferCheckModal({
       : fallbackCategoryId;
 
   const effectiveDefaultLabel =
-    excludedOptions.find((o) => o.id === effectiveDefaultCategoryId)?.label ?? '';
+    excludedOptions.find((o) => o.id === effectiveDefaultCategoryId)?.label ??
+    "";
 
   const hasExcludedCategories = excludedOptions.length > 0;
   const totalTxCount = pairs.length * 2;
@@ -216,15 +235,17 @@ export function TransferCheckModal({
   return (
     <div
       className={MODAL_BACKDROP}
-      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transfer-check-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="transfer-check-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className={`${MODAL_PANEL_BASE} max-w-2xl`}
-      >
+      <div className={`${MODAL_PANEL_BASE} max-w-2xl`}>
         {/* Header */}
         <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -240,8 +261,8 @@ export function TransferCheckModal({
               </h2>
               <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {pairs.length === 0
-                  ? 'No unexcluded transfers detected'
-                  : `${pairs.length} transfer pair${pairs.length === 1 ? '' : 's'} · ${totalTxCount} transactions across accounts`}
+                  ? "No unexcluded transfers detected"
+                  : `${pairs.length} transfer pair${pairs.length === 1 ? "" : "s"} · ${totalTxCount} transactions across accounts`}
               </p>
             </div>
           </div>
@@ -325,8 +346,11 @@ export function TransferCheckModal({
               <div className="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
                 <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>
-                  No Excluded categories exist yet. Create one under{' '}
-                  <strong className="font-semibold">Settings → Categories</strong> to mark transfers.
+                  No Excluded categories exist yet. Create one under{" "}
+                  <strong className="font-semibold">
+                    Settings → Categories
+                  </strong>{" "}
+                  to mark transfers.
                 </span>
               </div>
             )}
@@ -342,7 +366,9 @@ export function TransferCheckModal({
                 All clear — no unexcluded transfers found
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                No matching debit and credit transactions share the same date and amount across two different accounts. Transactions already categorized as Excluded are hidden.
+                No matching debit and credit transactions share the same date
+                and amount across two different accounts. Transactions already
+                categorized as Excluded are hidden.
               </p>
             </div>
           ) : (
@@ -367,9 +393,13 @@ export function TransferCheckModal({
                         {formatCurrency(pair.amount, currency)}
                       </span>
                       <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 min-w-0">
-                        <span className="truncate max-w-[130px]">{pair.debit.account}</span>
+                        <span className="truncate max-w-[130px]">
+                          {pair.debit.account}
+                        </span>
                         <ArrowRight className="w-3 h-3 shrink-0 text-slate-400" />
-                        <span className="truncate max-w-[130px]">{pair.credit.account}</span>
+                        <span className="truncate max-w-[130px]">
+                          {pair.credit.account}
+                        </span>
                       </span>
                     </div>
 
@@ -394,7 +424,9 @@ export function TransferCheckModal({
                         </select>
                         <button
                           type="button"
-                          onClick={() => handleMarkPairExcluded(pair, pairCategoryId)}
+                          onClick={() =>
+                            handleMarkPairExcluded(pair, pairCategoryId)
+                          }
                           className="min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-sky-700 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/40 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Check className="w-3.5 h-3.5 shrink-0" />
@@ -410,8 +442,10 @@ export function TransferCheckModal({
                       directionLabel="Outflow"
                       categoryLabel={
                         pair.debit.categoryId
-                          ? categoryDisplayNameMap.get(pair.debit.categoryId) ?? 'Uncategorized'
-                          : 'Uncategorized'
+                          ? (categoryDisplayNameMap.get(
+                              pair.debit.categoryId,
+                            ) ?? "Uncategorized")
+                          : "Uncategorized"
                       }
                       accountType={accountTypes?.[pair.debit.account]}
                       currency={currency}
@@ -421,8 +455,10 @@ export function TransferCheckModal({
                       directionLabel="Inflow"
                       categoryLabel={
                         pair.credit.categoryId
-                          ? categoryDisplayNameMap.get(pair.credit.categoryId) ?? 'Uncategorized'
-                          : 'Uncategorized'
+                          ? (categoryDisplayNameMap.get(
+                              pair.credit.categoryId,
+                            ) ?? "Uncategorized")
+                          : "Uncategorized"
                       }
                       accountType={accountTypes?.[pair.credit.account]}
                       currency={currency}
@@ -437,7 +473,8 @@ export function TransferCheckModal({
         {/* Footer */}
         <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Matches same-day debits and credits of equal amount in different accounts. Already-excluded transactions are skipped.
+            Matches same-day debits and credits of equal amount in different
+            accounts. Already-excluded transactions are skipped.
           </p>
           <button
             type="button"

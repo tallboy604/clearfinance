@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   ArrowRight,
   ChevronDown,
@@ -9,9 +8,10 @@ import {
   Moon,
   ShieldCheck,
   Sun,
-} from 'lucide-react';
-import { getAssetUrl } from '../utils/urlRouting';
-import { ClearFireLogo, SUITE_APP_SUBTITLES } from './SuiteAppSwitcher';
+} from "lucide-react";
+import { useState } from "react";
+import { getAssetUrl } from "../utils/urlRouting";
+import { ClearFireLogo, SUITE_APP_SUBTITLES } from "./SuiteAppSwitcher";
 
 interface SuiteSplashViewProps {
   isHydrating: boolean;
@@ -29,8 +29,8 @@ export function SuiteSplashView({
   isHydrating,
   isDark,
   onSetDarkMode,
-  hasCashflowStarted,
-  hasFireStarted,
+  hasCashflowStarted: _hasCashflowStarted,
+  hasFireStarted: _hasFireStarted,
   onOpenCashflow,
   onOpenFire,
   onLoadCashflowFile,
@@ -67,7 +67,7 @@ export function SuiteSplashView({
               className="group w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <img
-                src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                src={getAssetUrl("assets/clear-cashflow-logo.png")}
                 alt=""
                 aria-hidden="true"
                 referrerPolicy="no-referrer"
@@ -82,7 +82,7 @@ export function SuiteSplashView({
               className="group w-8 h-8 rounded-lg inline-flex items-center justify-center shrink-0 cursor-pointer"
             >
               <img
-                src={getAssetUrl('assets/clear-fire-logo.png')}
+                src={getAssetUrl("assets/clear-fire-logo.png")}
                 alt=""
                 aria-hidden="true"
                 referrerPolicy="no-referrer"
@@ -92,11 +92,17 @@ export function SuiteSplashView({
             <button
               type="button"
               onClick={() => onSetDarkMode(!isDark)}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={
+                isDark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
               className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
             </button>
           </div>
         </div>
@@ -109,7 +115,7 @@ export function SuiteSplashView({
             Take control of your finances.
           </p>
           <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-            Inspect the past. Plan the future.{' '}
+            Inspect the past. Plan the future.{" "}
             <span className="inline-block whitespace-nowrap pb-1 -mb-1 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 dark:from-emerald-400 dark:via-emerald-300 dark:to-teal-300 bg-clip-text text-transparent">
               Retire early.
             </span>
@@ -130,7 +136,8 @@ export function SuiteSplashView({
                   All your finances in one place
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Past spending, portfolio assets, and retirement forecasts connected in one suite.
+                  Past spending, portfolio assets, and retirement forecasts
+                  connected in one suite.
                 </p>
               </div>
             </div>
@@ -146,7 +153,8 @@ export function SuiteSplashView({
                   Private by design
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Your data stays on your device—no accounts, no tracking, and nothing in the cloud.
+                  Your data stays on your device—no accounts, no tracking, and
+                  nothing in the cloud.
                 </p>
               </div>
             </div>
@@ -162,7 +170,8 @@ export function SuiteSplashView({
                   Works on any device
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Use any desktop, tablet, or mobile browser and move plans with portable backup files.
+                  Use any desktop, tablet, or mobile browser and move plans with
+                  portable backup files.
                 </p>
               </div>
             </div>
@@ -178,7 +187,7 @@ export function SuiteSplashView({
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5 min-w-0">
                     <img
-                      src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                      src={getAssetUrl("assets/clear-cashflow-logo.png")}
                       alt="ClearCashflow logo"
                       referrerPolicy="no-referrer"
                       className="w-11 h-11 object-contain shrink-0"
@@ -195,7 +204,9 @@ export function SuiteSplashView({
                 </div>
 
                 <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Take control of your personal cash flow. Import bank and credit card statements, auto-categorize transactions, and visualize your income and spending.
+                  Take control of your personal cash flow. Import bank and
+                  credit card statements, auto-categorize transactions, and
+                  visualize your income and spending.
                 </p>
               </div>
 
@@ -238,7 +249,9 @@ export function SuiteSplashView({
 
                 <div className="space-y-2">
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Track and organize portfolio assets, plan income and expense streams, then forecast your future finances using de facto standard simulation models.{' '}
+                    Track and organize portfolio assets, plan income and expense
+                    streams, then forecast your future finances using de facto
+                    standard simulation models.{" "}
                     <button
                       type="button"
                       onClick={() => setShowModels((prev) => !prev)}
@@ -255,7 +268,9 @@ export function SuiteSplashView({
                   </p>
                   {showModels && (
                     <div className="rounded-xl bg-slate-50 dark:bg-[#13191D] border border-slate-200/80 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                      Includes deterministic steady-return projections, Monte Carlo simulation, historical backtesting (since 1928), and the Trinity study (4% rule).
+                      Includes deterministic steady-return projections, Monte
+                      Carlo simulation, historical backtesting (since 1928), and
+                      the Trinity study (4% rule).
                     </div>
                   )}
                 </div>

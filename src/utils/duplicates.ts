@@ -1,4 +1,4 @@
-import { Category, FlowType, Transaction } from '../types/finance';
+import type { Category, FlowType, Transaction } from "../types/finance";
 
 export interface DuplicateGroup {
   key: string;
@@ -23,11 +23,11 @@ export function getGroupPairKeys(transactions: Transaction[]): string[] {
 
 function getTransactionFlowType(
   tx: Transaction,
-  categoryMap: Map<string, Category>
+  categoryMap: Map<string, Category>,
 ): FlowType {
   const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
   if (cat) return cat.type;
-  return tx.amount >= 0 ? 'income' : 'expense';
+  return tx.amount >= 0 ? "income" : "expense";
 }
 
 /**
@@ -37,85 +37,116 @@ function getTransactionFlowType(
  * Connected components ensure that if A and B were dismissed, a newly added C
  * with the same criteria still surfaces against A and B.
  */
-export function findDuplicateGroups(
+function buildDuplicateBuckets(
   transactions: Transaction[],
-  ignoredPairs: ReadonlySet<string>,
-  categories: Category[] = []
-): DuplicateGroup[] {
-  const categoryMap = new Map<string, Category>();
-  for (let i = 0; i < categories.length; i += 1) {
-    categoryMap.set(categories[i].id, categories[i]);
-  }
-
+  categoryMap: Map<string, Category>,
+): Map<string, Transaction[]> {
   const buckets = new Map<string, Transaction[]>();
-  for (let i = 0; i < transactions.length; i += 1) {
-    const tx = transactions[i];
+  for (const tx of transactions) {
     const normalizedAccount = tx.account.trim().toLowerCase();
     const txType = getTransactionFlowType(tx, categoryMap);
     const bucketKey = `${tx.date}|${tx.amount.toFixed(2)}|${normalizedAccount}|${txType}`;
-    let list = buckets.get(bucketKey);
-    if (!list) {
-      list = [];
-      buckets.set(bucketKey, list);
+    const list = buckets.get(bucketKey);
+    if (list) {
+      list.push(tx);
+    } else {
+      buckets.set(bucketKey, [tx]);
     }
-    list.push(tx);
+  }
+  return buckets;
+}
+
+function collectConnectedComponent(
+  list: Transaction[],
+  startIdx: number,
+  visited: boolean[],
+  ignoredPairs: ReadonlySet<string>,
+): Transaction[] {
+  const component: Transaction[] = [];
+  const stack = [startIdx];
+  visited[startIdx] = true;
+
+  while (stack.length > 0) {
+    const idx = stack.pop();
+    if (idx === undefined) continue;
+    const current = list[idx];
+    component.push(current);
+
+    for (let next = 0; next < list.length; next += 1) {
+      if (visited[next]) continue;
+      const pairKey = makeDuplicatePairKey(current.id, list[next].id);
+      if (!ignoredPairs.has(pairKey)) {
+        visited[next] = true;
+        stack.push(next);
+      }
+    }
   }
 
+  return component;
+}
+
+function extractBucketDuplicateGroups(
+  bucketKey: string,
+  list: Transaction[],
+  ignoredPairs: ReadonlySet<string>,
+): DuplicateGroup[] {
+  if (list.length < 2) return [];
+
+  const groups: DuplicateGroup[] = [];
+  const visited = new Array<boolean>(list.length).fill(false);
+
+  for (let start = 0; start < list.length; start += 1) {
+    if (visited[start]) continue;
+    const component = collectConnectedComponent(
+      list,
+      start,
+      visited,
+      ignoredPairs,
+    );
+    if (component.length < 2) continue;
+
+    component.sort(
+      (a, b) =>
+        a.description.localeCompare(b.description) || a.id.localeCompare(b.id),
+    );
+    const first = component[0];
+    groups.push({
+      key: `${bucketKey}::${first.id}`,
+      date: first.date,
+      amount: first.amount,
+      transactions: component,
+    });
+  }
+
+  return groups;
+}
+
+export function findDuplicateGroups(
+  transactions: Transaction[],
+  ignoredPairs: ReadonlySet<string>,
+  categories: Category[] = [],
+): DuplicateGroup[] {
+  const categoryMap = new Map(categories.map((cat) => [cat.id, cat]));
+  const buckets = buildDuplicateBuckets(transactions, categoryMap);
   const groups: DuplicateGroup[] = [];
 
   for (const [bucketKey, list] of buckets.entries()) {
-    if (list.length < 2) continue;
-
-    const visited = new Array<boolean>(list.length).fill(false);
-
-    for (let start = 0; start < list.length; start += 1) {
-      if (visited[start]) continue;
-      const component: Transaction[] = [];
-      const stack = [start];
-      visited[start] = true;
-
-      while (stack.length > 0) {
-        const idx = stack.pop()!;
-        const current = list[idx];
-        component.push(current);
-
-        for (let next = 0; next < list.length; next += 1) {
-          if (visited[next]) continue;
-          const pairKey = makeDuplicatePairKey(current.id, list[next].id);
-          if (!ignoredPairs.has(pairKey)) {
-            visited[next] = true;
-            stack.push(next);
-          }
-        }
-      }
-
-      if (component.length >= 2) {
-        component.sort(
-          (a, b) =>
-            a.description.localeCompare(b.description) || a.id.localeCompare(b.id)
-        );
-        const first = component[0];
-        groups.push({
-          key: `${bucketKey}::${first.id}`,
-          date: first.date,
-          amount: first.amount,
-          transactions: component,
-        });
-      }
-    }
+    groups.push(...extractBucketDuplicateGroups(bucketKey, list, ignoredPairs));
   }
 
   groups.sort(
     (a, b) =>
       b.date.localeCompare(a.date) ||
       Math.abs(b.amount) - Math.abs(a.amount) ||
-      a.key.localeCompare(b.key)
+      a.key.localeCompare(b.key),
   );
 
   return groups;
 }
 
-export function getDuplicateTransactionIds(groups: DuplicateGroup[]): Set<string> {
+export function getDuplicateTransactionIds(
+  groups: DuplicateGroup[],
+): Set<string> {
   const ids = new Set<string>();
   for (let i = 0; i < groups.length; i += 1) {
     const txs = groups[i].transactions;

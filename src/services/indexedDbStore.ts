@@ -27,8 +27,8 @@ export function createIndexedDbKeyValueStore<T>({
 }: IndexedDbStoreConfig<T>): KeyValueStore<T> {
   function openDatabase(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      if (typeof window === 'undefined' || !('indexedDB' in window)) {
-        reject(new Error('IndexedDB is unavailable'));
+      if (typeof window === "undefined" || !("indexedDB" in window)) {
+        reject(new Error("IndexedDB is unavailable"));
         return;
       }
       const req = window.indexedDB.open(dbName, dbVersion);
@@ -39,7 +39,8 @@ export function createIndexedDbKeyValueStore<T>({
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error('Failed to open IndexedDB'));
+      req.onerror = () =>
+        reject(req.error ?? new Error("Failed to open IndexedDB"));
     });
   }
 
@@ -47,11 +48,12 @@ export function createIndexedDbKeyValueStore<T>({
     const db = await openDatabase();
     try {
       return await new Promise<T | null>((resolve, reject) => {
-        const tx = db.transaction(storeName, 'readonly');
+        const tx = db.transaction(storeName, "readonly");
         const store = tx.objectStore(storeName);
         const req = store.get(key);
         req.onsuccess = () => resolve(parse(req.result));
-        req.onerror = () => reject(req.error ?? new Error('Failed to read from IndexedDB'));
+        req.onerror = () =>
+          reject(req.error ?? new Error("Failed to read from IndexedDB"));
       });
     } finally {
       db.close();
@@ -62,12 +64,14 @@ export function createIndexedDbKeyValueStore<T>({
     const db = await openDatabase();
     try {
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(storeName, 'readwrite');
+        const tx = db.transaction(storeName, "readwrite");
         const store = tx.objectStore(storeName);
         store.put(payload, key);
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('Failed to write to IndexedDB'));
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB write aborted'));
+        tx.onerror = () =>
+          reject(tx.error ?? new Error("Failed to write to IndexedDB"));
+        tx.onabort = () =>
+          reject(tx.error ?? new Error("IndexedDB write aborted"));
       });
     } finally {
       db.close();
@@ -75,17 +79,19 @@ export function createIndexedDbKeyValueStore<T>({
   }
 
   async function clearIndexedDb(): Promise<void> {
-    if (typeof window === 'undefined' || !('indexedDB' in window)) return;
+    if (typeof window === "undefined" || !("indexedDB" in window)) return;
     try {
       const db = await openDatabase();
       try {
         await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(storeName, 'readwrite');
+          const tx = db.transaction(storeName, "readwrite");
           const store = tx.objectStore(storeName);
           store.clear();
           tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error ?? new Error('Failed to clear IndexedDB'));
-          tx.onabort = () => reject(tx.error ?? new Error('IndexedDB clear aborted'));
+          tx.onerror = () =>
+            reject(tx.error ?? new Error("Failed to clear IndexedDB"));
+          tx.onabort = () =>
+            reject(tx.error ?? new Error("IndexedDB clear aborted"));
         });
       } finally {
         db.close();
@@ -100,7 +106,7 @@ export function createIndexedDbKeyValueStore<T>({
   }
 
   function readFromLocalStorage(): T | null {
-    if (typeof window === 'undefined') return null;
+    if (typeof window === "undefined") return null;
     try {
       const rawText = window.localStorage.getItem(localStorageKey);
       if (!rawText) return null;
@@ -111,7 +117,7 @@ export function createIndexedDbKeyValueStore<T>({
   }
 
   function writeToLocalStorage(payload: T): void {
-    if (typeof window === 'undefined') return;
+    if (typeof window === "undefined") return;
     try {
       window.localStorage.setItem(localStorageKey, JSON.stringify(payload));
     } catch {
@@ -147,7 +153,7 @@ export function createIndexedDbKeyValueStore<T>({
 
     async clear(): Promise<void> {
       await clearIndexedDb();
-      if (typeof window !== 'undefined') {
+      if (typeof window !== "undefined") {
         try {
           window.localStorage.removeItem(localStorageKey);
         } catch {

@@ -1,49 +1,53 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertCircle, FileUp, X } from "lucide-react";
+import type React from "react";
 import {
-  AlertCircle,
-  CheckCircle2,
-  FileUp,
-  FileSpreadsheet,
-  Loader2,
-  X,
-} from 'lucide-react';
-import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type {
   CategorizationRule,
   Category,
   ParsedImportRow,
   Transaction,
-} from '../types/finance';
+} from "../types/finance";
 import {
-  buildRowsFromCsvAsync,
-  createImportHash,
-  CsvColumnMapping,
-  CsvParseResult,
-  detectCsvStructureAsync,
-  detectXlsxStructureAsync,
-  ImportProgress,
-  parseQfxFileAsync,
-} from '../utils/importers';
-import {
-  HomeBankParsedFile,
+  type HomeBankParsedFile,
   parseHomeBankXhbFileAsync,
   reapplyXhbCategorizationAsync,
-} from '../utils/homebank';
-import { formatCurrency } from '../utils/defaults';
-import { CategorySelect } from './CategorySelect';
-import { ProgressBar } from './TaskProgressOverlay';
+} from "../utils/homebank";
+import {
+  buildRowsFromCsvAsync,
+  type CsvColumnMapping,
+  type CsvParseResult,
+  createImportHash,
+  detectCsvStructureAsync,
+  detectXlsxStructureAsync,
+  type ImportProgress,
+  parseQfxFileAsync,
+} from "../utils/importers";
+import {
+  AccountImportControls,
+  ImportDropZone,
+  ImportModalFooter,
+  ImportPreviewList,
+  ImportSummaryStrip,
+  XhbImportControls,
+} from "./ImportModalSections";
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
   MODAL_CLOSE_BTN,
-  MODAL_FOOTER,
   MODAL_HEADER,
   MODAL_ICON_BLUE,
   MODAL_PANEL_BASE,
-  MODAL_PRIMARY_BTN,
-  MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
+import { ProgressBar } from "./TaskProgressOverlay";
 
 interface ImportModalProps {
   open: boolean;
@@ -55,8 +59,336 @@ interface ImportModalProps {
   onImport: (
     rows: ParsedImportRow[],
     xhbConfig?: { categories: Category[]; rules: CategorizationRule[] },
-    onProgress?: (progress: ImportProgress) => void
+    onProgress?: (progress: ImportProgress) => void,
   ) => Promise<void> | void;
+}
+
+type ImportFileKind = "csv" | "xlsx" | "ofx" | "qfx" | "xhb";
+
+interface LoadedImportFile {
+  file: File;
+  text?: string;
+  buffer?: ArrayBuffer;
+  kind: ImportFileKind;
+}
+
+interface ImportStats {
+  total: number;
+  selectedCount: number;
+  duplicates: number;
+  autoMatched: number;
+  ruleMatched: number;
+  fromSource: number;
+}
+
+function isExcelFile(file: File): boolean {
+  const nameLower = file.name.toLowerCase();
+  return nameLower.endsWith(".xlsx") || nameLower.endsWith(".xls");
+}
+
+function classifyFileType(file: File, text?: string): ImportFileKind {
+  const nameLower = file.name.toLowerCase();
+  if (nameLower.endsWith(".xlsx") || nameLower.endsWith(".xls")) return "xlsx";
+  if (nameLower.endsWith(".xhb") || text?.includes("<homebank")) return "xhb";
+  if (nameLower.endsWith(".ofx")) return "ofx";
+  if (nameLower.endsWith(".qfx") || text?.includes("<OFX>")) return "qfx";
+  if (nameLower.endsWith(".csv") || nameLower.endsWith(".txt")) return "csv";
+  throw new Error(
+    `Unsupported file "${file.name}". Please upload .csv, .xlsx, .ofx, .qfx, or .xhb files.`,
+  );
+}
+
+function areCsvHeadersCompatible(
+  a: CsvParseResult,
+  b: CsvParseResult,
+): boolean {
+  if (a.format !== b.format || a.headers.length !== b.headers.length) {
+    return false;
+  }
+  return a.headers.every(
+    (header, idx) =>
+      header.trim().toLowerCase() === b.headers[idx].trim().toLowerCase(),
+  );
+}
+
+async function loadImportFiles(
+  files: File[],
+  signal: AbortSignal,
+): Promise<LoadedImportFile[] | null> {
+  const loaded: LoadedImportFile[] = [];
+  for (const file of files) {
+    if (signal.aborted) return null;
+    if (isExcelFile(file)) {
+      const buffer = await file.arrayBuffer();
+      if (signal.aborted) return null;
+      loaded.push({ file, buffer, kind: "xlsx" });
+    } else {
+      const text = await file.text();
+      if (signal.aborted) return null;
+      loaded.push({ file, text, kind: classifyFileType(file, text) });
+    }
+  }
+  return loaded;
+}
+
+function assertCompatibleLoadedFiles(
+  loaded: LoadedImportFile[],
+): ImportFileKind {
+  const primaryKind = loaded[0].kind;
+  const isBankGroup = (k: ImportFileKind) => k === "ofx" || k === "qfx";
+  const compatible = loaded.every((item) =>
+    isBankGroup(primaryKind)
+      ? isBankGroup(item.kind)
+      : item.kind === primaryKind,
+  );
+  if (!compatible) {
+    throw new Error(
+      "All selected files must be the same format (all CSV, all Excel, or all OFX/QFX) to import together.",
+    );
+  }
+  if (primaryKind === "xhb" && loaded.length > 1) {
+    throw new Error(
+      "Multiple files are only supported for CSV, Excel (.xlsx), or OFX/QFX statements. Please select one HomeBank (.xhb) file at a time.",
+    );
+  }
+  return primaryKind;
+}
+
+function scaleFileProgress(
+  p: ImportProgress,
+  fileName: string,
+  idx: number,
+  total: number,
+  capPercent: number,
+): ImportProgress {
+  return {
+    ...p,
+    phase: total > 1 ? `Reading ${fileName} (${idx + 1}/${total})…` : p.phase,
+    percent: Math.min(
+      capPercent,
+      Math.round(((idx + p.percent / capPercent) / total) * capPercent),
+    ),
+  };
+}
+
+function mergeBatchRows(
+  target: ParsedImportRow[],
+  rows: ParsedImportRow[],
+  seenBatchHashes: Set<string>,
+): void {
+  for (const row of rows) {
+    const isBatchDup = seenBatchHashes.has(row.importHash);
+    if (!isBatchDup) seenBatchHashes.add(row.importHash);
+    target.push(
+      isBatchDup && !row.isDuplicate
+        ? { ...row, isDuplicate: true, selected: false }
+        : row,
+    );
+  }
+}
+
+async function parseBankStatementsBatch(
+  loaded: LoadedImportFile[],
+  existingTransactions: Transaction[],
+  rules: CategorizationRule[],
+  categories: Category[],
+  onProgress: (p: ImportProgress) => void,
+  signal: AbortSignal,
+): Promise<{ rows: ParsedImportRow[]; suggestedAccount: string } | null> {
+  const allRows: ParsedImportRow[] = [];
+  const seenBatchHashes = new Set<string>();
+  let firstSuggestedAccount = "";
+
+  for (let idx = 0; idx < loaded.length; idx += 1) {
+    if (signal.aborted) return null;
+    const { file, text = "", kind } = loaded[idx];
+    const parsedBank = await parseQfxFileAsync(
+      text,
+      undefined,
+      existingTransactions,
+      rules,
+      categories,
+      (p) =>
+        onProgress({
+          ...p,
+          phase:
+            loaded.length > 1
+              ? `Parsing ${file.name} (${idx + 1}/${loaded.length})…`
+              : p.phase,
+          percent: Math.min(
+            99,
+            Math.round(((idx + p.percent / 100) / loaded.length) * 100),
+          ),
+        }),
+      signal,
+      kind === "ofx" ? "ofx" : "qfx",
+    );
+    if (signal.aborted) return null;
+    if (!firstSuggestedAccount) {
+      firstSuggestedAccount = parsedBank.suggestedAccount;
+    }
+    for (const row of parsedBank.rows) {
+      const fallbackHash = createImportHash(
+        row.date,
+        row.amount,
+        row.description,
+      );
+      const isBatchDup =
+        seenBatchHashes.has(row.importHash) ||
+        seenBatchHashes.has(fallbackHash);
+      seenBatchHashes.add(row.importHash);
+      seenBatchHashes.add(fallbackHash);
+      allRows.push({
+        ...row,
+        account: "",
+        isDuplicate: row.isDuplicate || isBatchDup,
+        selected: row.selected && !isBatchDup,
+      });
+    }
+  }
+  return { rows: allRows, suggestedAccount: firstSuggestedAccount };
+}
+
+async function parseTabularBatch(
+  loaded: LoadedImportFile[],
+  kind: "csv" | "xlsx",
+  onProgress: (p: ImportProgress) => void,
+  signal: AbortSignal,
+): Promise<CsvParseResult[] | null> {
+  const parsedList: CsvParseResult[] = [];
+  const mismatchLabel = kind === "xlsx" ? "columns of" : "CSV columns of";
+  const formatHint =
+    kind === "xlsx"
+      ? "Excel files with the same format."
+      : "CSV files with the same format.";
+
+  for (let idx = 0; idx < loaded.length; idx += 1) {
+    if (signal.aborted) return null;
+    const item = loaded[idx];
+    const progressCb = (p: ImportProgress) =>
+      onProgress(scaleFileProgress(p, item.file.name, idx, loaded.length, 45));
+    let parsed: CsvParseResult | null = null;
+    if (kind === "xlsx") {
+      if (!item.buffer) continue;
+      parsed = await detectXlsxStructureAsync(item.buffer, progressCb, signal);
+    } else {
+      parsed = await detectCsvStructureAsync(
+        item.text ?? "",
+        progressCb,
+        signal,
+      );
+    }
+    if (signal.aborted) return null;
+    if (
+      parsedList.length > 0 &&
+      !areCsvHeadersCompatible(parsedList[0], parsed)
+    ) {
+      throw new Error(
+        `File "${item.file.name}" does not match the ${mismatchLabel} "${loaded[0].file.name}". Please select ${formatHint}`,
+      );
+    }
+    parsedList.push(parsed);
+  }
+  return parsedList;
+}
+
+function getSuggestedTabularAccount(
+  fileName: string,
+  primary: CsvParseResult,
+  kind: "csv" | "xlsx",
+): string {
+  if (kind === "csv" && primary.format === "wealthsimple") {
+    return "Wealthsimple Cash";
+  }
+  return fileName.replace(/\.[^.]+$/, "").slice(0, 32) || "Bank Account";
+}
+
+function computeImportStats(previewRows: ParsedImportRow[]): ImportStats {
+  let selectedCount = 0;
+  let duplicates = 0;
+  let autoMatched = 0;
+  let ruleMatched = 0;
+  let fromSource = 0;
+  for (const r of previewRows) {
+    if (r.isDuplicate) duplicates += 1;
+    if (!r.selected) continue;
+    selectedCount += 1;
+    if (r.suggestedCategoryId === null) continue;
+    autoMatched += 1;
+    if (r.matchedRuleId) ruleMatched += 1;
+    else if (r.sourceCategoryId) fromSource += 1;
+  }
+  return {
+    total: previewRows.length,
+    selectedCount,
+    duplicates,
+    autoMatched,
+    ruleMatched,
+    fromSource,
+  };
+}
+
+function getImportSummaryHeadline(
+  fileType: ImportFileKind | null,
+  fileNames: string[],
+  xhbParsed: HomeBankParsedFile | null,
+  csvResults: CsvParseResult[],
+): string {
+  const isMulti = fileNames.length > 1;
+  if (fileType === "xhb") {
+    return `HomeBank file parsed (${xhbParsed?.accounts.length || 0} accounts)`;
+  }
+  if (fileType === "xlsx") {
+    return isMulti
+      ? `${fileNames.length} Excel files parsed`
+      : "Excel (.xlsx) parsed";
+  }
+  if (fileType === "csv" && csvResults[0]?.format === "wealthsimple") {
+    return isMulti
+      ? `${fileNames.length} WealthSimple CSV files detected`
+      : "WealthSimple CSV detected";
+  }
+  if (fileType === "ofx" || fileType === "qfx") {
+    return isMulti
+      ? `${fileNames.length} OFX / QFX statements parsed`
+      : `${fileType.toUpperCase()} statement parsed`;
+  }
+  return isMulti ? `${fileNames.length} CSV files parsed` : "CSV parsed";
+}
+
+function getDropZoneLabel(fileNames: string[]): string {
+  if (fileNames.length === 0) {
+    return "Choose CSV, Excel (.xlsx), OFX / QFX, or HomeBank (.xhb) file(s)";
+  }
+  if (fileNames.length === 1) return fileNames[0];
+  return `${fileNames.length} files selected (${fileNames.join(", ")})`;
+}
+
+function resolveXhbSources(
+  xhbParsed: HomeBankParsedFile,
+  nextImportConfig: boolean,
+  fallbackRules: CategorizationRule[],
+  fallbackCategories: Category[],
+) {
+  const activeRules =
+    nextImportConfig && xhbParsed.rules.length > 0
+      ? xhbParsed.rules
+      : fallbackRules;
+  const activeCategories =
+    nextImportConfig && xhbParsed.categories.length > 0
+      ? xhbParsed.categories
+      : fallbackCategories;
+  return { activeRules, activeCategories };
+}
+
+function getNonAbortErrorMessage(
+  err: unknown,
+  fallback: string,
+): string | null {
+  if (err instanceof DOMException && err.name === "AbortError") {
+    return null;
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 export function ImportModal({
@@ -68,11 +400,18 @@ export function ImportModal({
   onClose,
   onImport,
 }: ImportModalProps) {
+  const xhbAccountFilterId = useId();
+  const dateColId = useId();
+  const descColId = useId();
+  const amountColId = useId();
+  const typeColId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const [fileNames, setFileNames] = useState<string[]>([]);
-  const [fileType, setFileType] = useState<'csv' | 'xlsx' | 'ofx' | 'qfx' | 'xhb' | null>(null);
+  const [fileType, setFileType] = useState<
+    "csv" | "xlsx" | "ofx" | "qfx" | "xhb" | null
+  >(null);
   const [error, setError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
 
@@ -87,15 +426,18 @@ export function ImportModal({
 
   // XHB state
   const [xhbParsed, setXhbParsed] = useState<HomeBankParsedFile | null>(null);
-  const [importXhbCategoriesAndRules, setImportXhbCategoriesAndRules] = useState(true);
-  const [preserveExistingXhbCategories, setPreserveExistingXhbCategories] = useState(true);
-  const [selectedXhbAccount, setSelectedXhbAccount] = useState<string>('all');
+  const [importXhbCategoriesAndRules, setImportXhbCategoriesAndRules] =
+    useState(true);
+  const [preserveExistingXhbCategories, setPreserveExistingXhbCategories] =
+    useState(true);
+  const [selectedXhbAccount, setSelectedXhbAccount] = useState<string>("all");
   const [displayLimit, setDisplayLimit] = useState(100);
 
   // Parsed rows preview
-  const [selectedAccountOption, setSelectedAccountOption] = useState<string>('');
-  const [newAccountName, setNewAccountName] = useState<string>('');
-  const [suggestedAccountHint, setSuggestedAccountHint] = useState<string>('');
+  const [selectedAccountOption, setSelectedAccountOption] =
+    useState<string>("");
+  const [newAccountName, setNewAccountName] = useState<string>("");
+  const [suggestedAccountHint, setSuggestedAccountHint] = useState<string>("");
   const [previewRows, setPreviewRows] = useState<ParsedImportRow[]>([]);
   const [showColumnMapper, setShowColumnMapper] = useState(false);
 
@@ -108,19 +450,19 @@ export function ImportModal({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [existingTransactions]);
 
-  const isCreatingNewAccount = selectedAccountOption === '__new__';
+  const isCreatingNewAccount = selectedAccountOption === "__new__";
   const resolvedAccount = isCreatingNewAccount
     ? newAccountName.trim()
     : selectedAccountOption.trim();
 
-  const abortOngoingParse = () => {
+  const abortOngoingParse = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-  };
+  }, []);
 
-  useEffect(() => abortOngoingParse, []);
+  useEffect(() => abortOngoingParse, [abortOngoingParse]);
 
   const resetState = () => {
     abortOngoingParse();
@@ -135,11 +477,11 @@ export function ImportModal({
     setXhbParsed(null);
     setImportXhbCategoriesAndRules(true);
     setPreserveExistingXhbCategories(true);
-    setSelectedXhbAccount('all');
+    setSelectedXhbAccount("all");
     setDisplayLimit(100);
-    setSelectedAccountOption('');
-    setNewAccountName('');
-    setSuggestedAccountHint('');
+    setSelectedAccountOption("");
+    setNewAccountName("");
+    setSuggestedAccountHint("");
     setPreviewRows([]);
     setShowColumnMapper(false);
   };
@@ -150,57 +492,21 @@ export function ImportModal({
     onClose();
   };
 
-  const isExcelFile = (file: File): boolean => {
-    const nameLower = file.name.toLowerCase();
-    return nameLower.endsWith('.xlsx') || nameLower.endsWith('.xls');
-  };
-
-  const classifyFileType = (
-    file: File,
-    text?: string
-  ): 'csv' | 'xlsx' | 'ofx' | 'qfx' | 'xhb' => {
-    const nameLower = file.name.toLowerCase();
-    if (nameLower.endsWith('.xlsx') || nameLower.endsWith('.xls')) {
-      return 'xlsx';
-    }
-    if (nameLower.endsWith('.xhb') || (text && text.includes('<homebank'))) {
-      return 'xhb';
-    }
-    if (nameLower.endsWith('.ofx')) {
-      return 'ofx';
-    }
-    if (nameLower.endsWith('.qfx') || (text && text.includes('<OFX>'))) {
-      return 'qfx';
-    }
-    if (nameLower.endsWith('.csv') || nameLower.endsWith('.txt')) {
-      return 'csv';
-    }
-    throw new Error(
-      `Unsupported file "${file.name}". Please upload .csv, .xlsx, .ofx, .qfx, or .xhb files.`
-    );
-  };
-
-  const areCsvHeadersCompatible = (a: CsvParseResult, b: CsvParseResult): boolean => {
-    if (a.format !== b.format || a.headers.length !== b.headers.length) return false;
-    return a.headers.every(
-      (header, idx) => header.trim().toLowerCase() === b.headers[idx].trim().toLowerCase()
-    );
-  };
-
   const rebuildCsvPreview = async (
     parsedList: CsvParseResult[],
     mapping: CsvColumnMapping,
     acct: string,
     signal?: AbortSignal,
     basePercent = 45,
-    source: 'csv' | 'xlsx' = 'csv'
+    source: "csv" | "xlsx" = "csv",
   ) => {
     const allRows: ParsedImportRow[] = [];
     const seenBatchHashes = new Set<string>();
     const totalFiles = Math.max(1, parsedList.length);
 
     for (let fileIdx = 0; fileIdx < parsedList.length; fileIdx += 1) {
-      if (signal?.aborted) throw new DOMException('Import cancelled', 'AbortError');
+      if (signal?.aborted)
+        throw new DOMException("Import cancelled", "AbortError");
       const sliceSpan = (100 - basePercent) / totalFiles;
       const sliceStart = Math.round(basePercent + fileIdx * sliceSpan);
 
@@ -214,7 +520,11 @@ export function ImportModal({
         (p) => {
           const scaled = Math.min(
             99,
-            Math.round(sliceStart + ((p.percent - basePercent) / Math.max(1, 100 - basePercent)) * sliceSpan)
+            Math.round(
+              sliceStart +
+                ((p.percent - basePercent) / Math.max(1, 100 - basePercent)) *
+                  sliceSpan,
+            ),
           );
           setProgress({
             ...p,
@@ -227,24 +537,79 @@ export function ImportModal({
         },
         signal,
         basePercent,
-        source
+        source,
       );
 
-      for (let i = 0; i < rows.length; i += 1) {
-        const row = rows[i];
-        const isBatchDup = seenBatchHashes.has(row.importHash);
-        if (!isBatchDup) {
-          seenBatchHashes.add(row.importHash);
-        }
-        if (isBatchDup && !row.isDuplicate) {
-          allRows.push({ ...row, isDuplicate: true, selected: false });
-        } else {
-          allRows.push(row);
-        }
-      }
+      mergeBatchRows(allRows, rows, seenBatchHashes);
     }
 
     setPreviewRows(allRows);
+  };
+
+  const processLoadedImport = async (
+    loaded: LoadedImportFile[],
+    primaryKind: ImportFileKind,
+    signal: AbortSignal,
+  ) => {
+    if (primaryKind === "xhb") {
+      setFileType("xhb");
+      setImportXhbCategoriesAndRules(true);
+      setPreserveExistingXhbCategories(true);
+      const parsed = await parseHomeBankXhbFileAsync(
+        loaded[0].text ?? "",
+        existingTransactions,
+        rules,
+        categories,
+        (p) => setProgress(p),
+        signal,
+        { preserveExistingCategories: true },
+      );
+      if (signal.aborted) return;
+      setXhbParsed(parsed);
+      setSelectedXhbAccount("all");
+      setDisplayLimit(100);
+      setPreviewRows(parsed.rows);
+      return;
+    }
+
+    if (primaryKind === "ofx" || primaryKind === "qfx") {
+      setFileType(primaryKind);
+      const result = await parseBankStatementsBatch(
+        loaded,
+        existingTransactions,
+        rules,
+        categories,
+        (p) => setProgress(p),
+        signal,
+      );
+      if (!result || signal.aborted) return;
+      setSuggestedAccountHint(result.suggestedAccount);
+      setPreviewRows(result.rows);
+      return;
+    }
+
+    setFileType(primaryKind);
+    const parsedList = await parseTabularBatch(
+      loaded,
+      primaryKind,
+      (p) => setProgress(p),
+      signal,
+    );
+    if (!parsedList || signal.aborted) return;
+    const primary = parsedList[0];
+    setCsvResults(parsedList);
+    setCsvMapping(primary.detectedMapping);
+    setSuggestedAccountHint(
+      getSuggestedTabularAccount(loaded[0].file.name, primary, primaryKind),
+    );
+    await rebuildCsvPreview(
+      parsedList,
+      primary.detectedMapping,
+      "",
+      signal,
+      45,
+      primaryKind,
+    );
   };
 
   const processFiles = async (files: File[]) => {
@@ -260,221 +625,32 @@ export function ImportModal({
     setCsvResults([]);
     setCsvMapping(null);
     setXhbParsed(null);
-    setSelectedAccountOption('');
-    setNewAccountName('');
-    setSuggestedAccountHint('');
+    setSelectedAccountOption("");
+    setNewAccountName("");
+    setSuggestedAccountHint("");
     setFileNames(files.map((f) => f.name));
     setProgress({
-      phase: files.length > 1 ? `Reading ${files.length} files…` : `Reading ${files[0].name}…`,
+      phase:
+        files.length > 1
+          ? `Reading ${files.length} files…`
+          : `Reading ${files[0].name}…`,
       processed: 0,
       total: 100,
       percent: 2,
     });
 
     try {
-      const loaded: {
-        file: File;
-        text?: string;
-        buffer?: ArrayBuffer;
-        kind: 'csv' | 'xlsx' | 'ofx' | 'qfx' | 'xhb';
-      }[] = [];
-
-      for (let i = 0; i < files.length; i += 1) {
-        if (controller.signal.aborted) return;
-        const file = files[i];
-        if (isExcelFile(file)) {
-          const buffer = await file.arrayBuffer();
-          if (controller.signal.aborted) return;
-          loaded.push({ file, buffer, kind: 'xlsx' });
-        } else {
-          const text = await file.text();
-          if (controller.signal.aborted) return;
-          const kind = classifyFileType(file, text);
-          loaded.push({ file, text, kind });
-        }
-      }
-
-      const primaryKind = loaded[0].kind;
-      const isBankGroup = (k: typeof primaryKind) => k === 'ofx' || k === 'qfx';
-      const compatible = loaded.every((item) =>
-        isBankGroup(primaryKind) ? isBankGroup(item.kind) : item.kind === primaryKind
-      );
-      if (!compatible) {
-        throw new Error(
-          'All selected files must be the same format (all CSV, all Excel, or all OFX/QFX) to import together.'
-        );
-      }
-
-      if (primaryKind === 'xhb' && loaded.length > 1) {
-        throw new Error(
-          'Multiple files are only supported for CSV, Excel (.xlsx), or OFX/QFX statements. Please select one HomeBank (.xhb) file at a time.'
-        );
-      }
-
-      if (primaryKind === 'xhb') {
-        const text = loaded[0].text ?? '';
-        setFileType('xhb');
-        setImportXhbCategoriesAndRules(true);
-        setPreserveExistingXhbCategories(true);
-        const parsed = await parseHomeBankXhbFileAsync(
-          text,
-          existingTransactions,
-          rules,
-          categories,
-          (p) => setProgress(p),
-          controller.signal,
-          { preserveExistingCategories: true }
-        );
-        if (controller.signal.aborted) return;
-        setXhbParsed(parsed);
-        setSelectedXhbAccount('all');
-        setDisplayLimit(100);
-        setPreviewRows(parsed.rows);
-      } else if (primaryKind === 'ofx' || primaryKind === 'qfx') {
-        setFileType(primaryKind);
-        const allRows: ParsedImportRow[] = [];
-        const seenBatchHashes = new Set<string>();
-        let firstSuggestedAccount = '';
-
-        for (let idx = 0; idx < loaded.length; idx += 1) {
-          if (controller.signal.aborted) return;
-          const { file, text = '', kind } = loaded[idx];
-          const parsedBank = await parseQfxFileAsync(
-            text,
-            undefined,
-            existingTransactions,
-            rules,
-            categories,
-            (p) =>
-              setProgress({
-                ...p,
-                phase:
-                  loaded.length > 1
-                    ? `Parsing ${file.name} (${idx + 1}/${loaded.length})…`
-                    : p.phase,
-                percent: Math.min(
-                  99,
-                  Math.round(((idx + p.percent / 100) / loaded.length) * 100)
-                ),
-              }),
-            controller.signal,
-            kind === 'ofx' ? 'ofx' : 'qfx'
-          );
-          if (controller.signal.aborted) return;
-          if (!firstSuggestedAccount) {
-            firstSuggestedAccount = parsedBank.suggestedAccount;
-          }
-          for (let i = 0; i < parsedBank.rows.length; i += 1) {
-            const row = parsedBank.rows[i];
-            const fallbackHash = createImportHash(row.date, row.amount, row.description);
-            const isBatchDup =
-              seenBatchHashes.has(row.importHash) || seenBatchHashes.has(fallbackHash);
-            seenBatchHashes.add(row.importHash);
-            seenBatchHashes.add(fallbackHash);
-            allRows.push({
-              ...row,
-              account: '',
-              isDuplicate: row.isDuplicate || isBatchDup,
-              selected: row.selected && !isBatchDup,
-            });
-          }
-        }
-
-        setSuggestedAccountHint(firstSuggestedAccount);
-        setPreviewRows(allRows);
-      } else if (primaryKind === 'xlsx') {
-        setFileType('xlsx');
-        const parsedList: CsvParseResult[] = [];
-        for (let idx = 0; idx < loaded.length; idx += 1) {
-          if (controller.signal.aborted) return;
-          const { file, buffer } = loaded[idx];
-          if (!buffer) continue;
-          const parsed = await detectXlsxStructureAsync(
-            buffer,
-            (p) =>
-              setProgress({
-                ...p,
-                phase:
-                  loaded.length > 1
-                    ? `Reading ${file.name} (${idx + 1}/${loaded.length})…`
-                    : p.phase,
-                percent: Math.min(45, Math.round(((idx + p.percent / 45) / loaded.length) * 45)),
-              }),
-            controller.signal
-          );
-          if (controller.signal.aborted) return;
-          if (parsedList.length > 0 && !areCsvHeadersCompatible(parsedList[0], parsed)) {
-            throw new Error(
-              `File "${file.name}" does not match the columns of "${loaded[0].file.name}". Please select Excel files with the same format.`
-            );
-          }
-          parsedList.push(parsed);
-        }
-
-        const primary = parsedList[0];
-        setCsvResults(parsedList);
-        setCsvMapping(primary.detectedMapping);
-        setSuggestedAccountHint(
-          loaded[0].file.name.replace(/\.[^.]+$/, '').slice(0, 32) || 'Bank Account'
-        );
-        await rebuildCsvPreview(
-          parsedList,
-          primary.detectedMapping,
-          '',
-          controller.signal,
-          45,
-          'xlsx'
-        );
-      } else {
-        setFileType('csv');
-        const parsedList: CsvParseResult[] = [];
-        for (let idx = 0; idx < loaded.length; idx += 1) {
-          if (controller.signal.aborted) return;
-          const { file, text = '' } = loaded[idx];
-          const parsed = await detectCsvStructureAsync(
-            text,
-            (p) =>
-              setProgress({
-                ...p,
-                phase:
-                  loaded.length > 1
-                    ? `Reading ${file.name} (${idx + 1}/${loaded.length})…`
-                    : p.phase,
-                percent: Math.min(45, Math.round(((idx + p.percent / 45) / loaded.length) * 45)),
-              }),
-            controller.signal
-          );
-          if (controller.signal.aborted) return;
-          if (parsedList.length > 0 && !areCsvHeadersCompatible(parsedList[0], parsed)) {
-            throw new Error(
-              `File "${file.name}" does not match the CSV columns of "${loaded[0].file.name}". Please select CSV files with the same format.`
-            );
-          }
-          parsedList.push(parsed);
-        }
-
-        const primary = parsedList[0];
-        setCsvResults(parsedList);
-        setCsvMapping(primary.detectedMapping);
-        setSuggestedAccountHint(
-          primary.format === 'wealthsimple'
-            ? 'Wealthsimple Cash'
-            : loaded[0].file.name.replace(/\.[^.]+$/, '').slice(0, 32) || 'Bank Account'
-        );
-        await rebuildCsvPreview(
-          parsedList,
-          primary.detectedMapping,
-          '',
-          controller.signal,
-          45,
-          'csv'
-        );
-      }
+      const loaded = await loadImportFiles(files, controller.signal);
+      if (!loaded || controller.signal.aborted) return;
+      const primaryKind = assertCompatibleLoadedFiles(loaded);
+      await processLoadedImport(loaded, primaryKind, controller.signal);
     } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        return;
-      }
-      setError(err instanceof Error ? err.message : 'Unable to parse the selected file(s).');
+      if (err instanceof DOMException && err.name === "AbortError") return;
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to parse the selected file(s).",
+      );
       setFileType(null);
       setCsvResults([]);
       setCsvMapping(null);
@@ -492,7 +668,7 @@ export function ImportModal({
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     if (files.length > 0) processFiles(files);
-    e.target.value = '';
+    e.target.value = "";
   };
 
   const applyAccountToPreviewRows = (acct: string) => {
@@ -502,7 +678,7 @@ export function ImportModal({
 
   const handleAccountSelectChange = (option: string) => {
     setSelectedAccountOption(option);
-    if (option === '__new__') {
+    if (option === "__new__") {
       applyAccountToPreviewRows(newAccountName);
     } else {
       applyAccountToPreviewRows(option);
@@ -524,11 +700,20 @@ export function ImportModal({
     setCsvMapping(next);
     setIsParsing(true);
     try {
-      const source = fileType === 'xlsx' ? 'xlsx' : 'csv';
-      await rebuildCsvPreview(csvResults, next, resolvedAccount, controller.signal, 0, source);
+      const source = fileType === "xlsx" ? "xlsx" : "csv";
+      await rebuildCsvPreview(
+        csvResults,
+        next,
+        resolvedAccount,
+        controller.signal,
+        0,
+        source,
+      );
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setError(err instanceof Error ? err.message : 'Unable to re-map columns.');
+      if (!(err instanceof DOMException && err.name === "AbortError")) {
+        setError(
+          err instanceof Error ? err.message : "Unable to re-map columns.",
+        );
       }
     } finally {
       if (abortControllerRef.current === controller) {
@@ -540,7 +725,11 @@ export function ImportModal({
   };
 
   const toggleFlipSigns = () => {
-    if ((fileType === 'csv' || fileType === 'xlsx') && csvResults.length > 0 && csvMapping) {
+    if (
+      (fileType === "csv" || fileType === "xlsx") &&
+      csvResults.length > 0 &&
+      csvMapping
+    ) {
       handleMappingChange({ invertSign: !csvMapping.invertSign });
     } else {
       setPreviewRows((prev) => prev.map((r) => ({ ...r, amount: -r.amount })));
@@ -554,7 +743,7 @@ export function ImportModal({
 
   // Filter preview rows by selected account for XHB files
   const filteredRows = useMemo(() => {
-    if (fileType !== 'xhb' || selectedXhbAccount === 'all' || !xhbParsed) {
+    if (fileType !== "xhb" || selectedXhbAccount === "all" || !xhbParsed) {
       return previewRows;
     }
     const acc = xhbParsed.accounts.find((a) => a.key === selectedXhbAccount);
@@ -567,7 +756,11 @@ export function ImportModal({
   }, [filteredRows, displayLimit]);
 
   const effectivePreviewCategories = useMemo(() => {
-    if (fileType === 'xhb' && importXhbCategoriesAndRules && xhbParsed?.categories.length) {
+    if (
+      fileType === "xhb" &&
+      importXhbCategoriesAndRules &&
+      xhbParsed?.categories.length
+    ) {
       return xhbParsed.categories;
     }
     return categories;
@@ -575,39 +768,34 @@ export function ImportModal({
 
   const reapplyXhbOptions = async (
     nextPreserve: boolean,
-    nextImportConfig: boolean
+    nextImportConfig: boolean,
   ) => {
-    if (!xhbParsed || previewRows.length === 0) return;
+    if (!xhbParsed) return;
+    if (previewRows.length === 0) return;
     abortOngoingParse();
     const controller = new AbortController();
     abortControllerRef.current = controller;
-
     setIsParsing(true);
     setError(null);
+    const { activeRules, activeCategories } = resolveXhbSources(
+      xhbParsed,
+      nextImportConfig,
+      rules,
+      categories,
+    );
     try {
-      const targetCategories =
-        nextImportConfig && xhbParsed.categories.length > 0
-          ? xhbParsed.categories
-          : categories;
-      const targetRules =
-        nextImportConfig && xhbParsed.rules.length > 0
-          ? xhbParsed.rules
-          : rules;
-
       const updated = await reapplyXhbCategorizationAsync(
         previewRows,
-        targetRules,
-        targetCategories,
+        activeRules,
+        activeCategories,
         nextPreserve,
-        (p) => setProgress(p),
-        controller.signal
+        setProgress,
+        controller.signal,
       );
-      if (controller.signal.aborted) return;
-      setPreviewRows(updated);
+      if (!controller.signal.aborted) setPreviewRows(updated);
     } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError')) {
-        setError(err instanceof Error ? err.message : 'Unable to update categories.');
-      }
+      const msg = getNonAbortErrorMessage(err, "Unable to update categories.");
+      if (msg) setError(msg);
     } finally {
       if (abortControllerRef.current === controller) {
         abortControllerRef.current = null;
@@ -617,39 +805,19 @@ export function ImportModal({
     }
   };
 
-  const stats = useMemo(() => {
-    let selectedCount = 0;
-    let duplicates = 0;
-    let autoMatched = 0;
-    let ruleMatched = 0;
-    let fromSource = 0;
-    for (let i = 0; i < previewRows.length; i += 1) {
-      const r = previewRows[i];
-      if (r.isDuplicate) duplicates += 1;
-      if (r.selected) {
-        selectedCount += 1;
-        if (r.suggestedCategoryId !== null) {
-          autoMatched += 1;
-          if (r.matchedRuleId) ruleMatched += 1;
-          else if (r.sourceCategoryId) fromSource += 1;
-        }
-      }
-    }
-    return {
-      total: previewRows.length,
-      selectedCount,
-      duplicates,
-      autoMatched,
-      ruleMatched,
-      fromSource,
-    };
-  }, [previewRows]);
+  const stats = useMemo(() => computeImportStats(previewRows), [previewRows]);
 
-  const requiresAccountSelection = previewRows.length > 0 && fileType !== 'xhb';
+  const requiresAccountSelection = previewRows.length > 0 && fileType !== "xhb";
   const missingRequiredAccount = requiresAccountSelection && !resolvedAccount;
 
   const handleConfirmImport = async () => {
-    if (stats.selectedCount === 0 || missingRequiredAccount || isCommitting || isParsing) return;
+    if (
+      stats.selectedCount === 0 ||
+      missingRequiredAccount ||
+      isCommitting ||
+      isParsing
+    )
+      return;
     setIsCommitting(true);
     setProgress({
       phase: `Preparing ${stats.selectedCount.toLocaleString()} transactions…`,
@@ -660,23 +828,28 @@ export function ImportModal({
 
     try {
       const selected = previewRows.filter((r) => r.selected);
-      if (fileType === 'xhb' && importXhbCategoriesAndRules && xhbParsed) {
+      if (fileType === "xhb" && importXhbCategoriesAndRules && xhbParsed) {
         await onImport(
           selected,
           {
             categories: xhbParsed.categories,
             rules: xhbParsed.rules,
           },
-          (p) => setProgress(p)
+          (p) => setProgress(p),
         );
       } else {
-        const stamped = selected.map((r) => ({ ...r, account: resolvedAccount }));
+        const stamped = selected.map((r) => ({
+          ...r,
+          account: resolvedAccount,
+        }));
         await onImport(stamped, undefined, (p) => setProgress(p));
       }
       resetState();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to complete import.');
+      setError(
+        err instanceof Error ? err.message : "Unable to complete import.",
+      );
       setIsCommitting(false);
       setProgress(null);
     }
@@ -685,6 +858,21 @@ export function ImportModal({
   if (!open) return null;
 
   const isBusy = isParsing || isCommitting;
+  const isCompactDropZone = previewRows.length > 0 || isBusy;
+  const summaryHeadline = getImportSummaryHeadline(
+    fileType,
+    fileNames,
+    xhbParsed,
+    csvResults,
+  );
+  const progressProcessed =
+    progress && progress.total > 0 && progress.total !== 100
+      ? progress.processed
+      : undefined;
+  const progressTotal =
+    progress && progress.total > 0 && progress.total !== 100
+      ? progress.total
+      : undefined;
 
   return (
     <div
@@ -695,9 +883,11 @@ export function ImportModal({
       onClick={(e) => {
         if (e.target === e.currentTarget && !isCommitting) handleClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !isCommitting) handleClose();
+      }}
     >
       <div className={`${MODAL_PANEL_BASE} max-w-4xl`}>
-        {/* Header */}
         <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
             <span className={MODAL_ICON_BLUE}>
@@ -708,7 +898,9 @@ export function ImportModal({
                 Import Data
               </h2>
               <p className={MODAL_SUBTITLE}>
-                Supports CSV, Excel (.xlsx), bank OFX / QFX, and HomeBank (.xhb) files (multiple CSV, Excel, or OFX/QFX files allowed for one account)
+                Supports CSV, Excel (.xlsx), bank OFX / QFX, and HomeBank (.xhb)
+                files (multiple CSV, Excel, or OFX/QFX files allowed for one
+                account)
               </p>
             </div>
           </div>
@@ -723,96 +915,27 @@ export function ImportModal({
           </button>
         </div>
 
-        {/* Body */}
         <div className={`${MODAL_BODY} space-y-3`}>
-          {/* Drop zone */}
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (!isBusy) setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsDragging(false);
-              if (isBusy) return;
-              const files = Array.from(e.dataTransfer.files ?? []);
-              if (files.length > 0) processFiles(files);
-            }}
-            className={`border-2 border-dashed rounded-xl ${
-              previewRows.length > 0 || isBusy
-                ? 'p-3 flex flex-wrap items-center justify-between gap-2 text-left'
-                : 'p-5 text-center'
-            } transition-colors ${
-              isDragging
-                ? 'border-blue-600 bg-blue-50/50 dark:bg-blue-950/30'
-                : 'border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30'
-            }`}
-          >
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              accept=".csv,.xlsx,.xls,.ofx,.qfx,.xhb,.txt"
-              onChange={handleFileChange}
-              className="hidden"
-            />
-            <div className={previewRows.length > 0 || isBusy ? 'flex items-center gap-2.5 min-w-0 flex-1' : ''}>
-              <div
-                className={`w-9 h-9 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-300 flex items-center justify-center shrink-0 ${
-                  previewRows.length > 0 || isBusy ? '' : 'mx-auto'
-                }`}
-              >
-                {fileNames.length > 0 ? <FileSpreadsheet className="w-4 h-4" /> : <FileUp className="w-4 h-4" />}
-              </div>
-              <div className="min-w-0">
-                <p
-                  title={fileNames.join(', ')}
-                  className={`${
-                    previewRows.length > 0 || isBusy ? 'text-xs' : 'mt-2 text-sm'
-                  } font-medium text-slate-900 dark:text-slate-100 truncate`}
-                >
-                  {fileNames.length === 0
-                    ? 'Choose CSV, Excel (.xlsx), OFX / QFX, or HomeBank (.xhb) file(s)'
-                    : fileNames.length === 1
-                    ? fileNames[0]
-                    : `${fileNames.length} files selected (${fileNames.join(', ')})`}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Drag and drop here, or browse — select multiple CSV, Excel, or OFX/QFX files of the same format for one account
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              disabled={isCommitting}
-              onClick={() => fileInputRef.current?.click()}
-              className={`${
-                previewRows.length > 0 || isBusy
-                  ? 'min-h-[34px] px-3 py-1.5 text-xs'
-                  : 'mt-3 min-h-[38px] px-4 py-1.5 text-xs'
-              } rounded-xl font-medium bg-white dark:bg-[#1B2329] border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap`}
-            >
-              {fileNames.length > 0 ? 'Choose Different File(s)' : 'Browse Files'}
-            </button>
-          </div>
+          <ImportDropZone
+            fileInputRef={fileInputRef}
+            fileNames={fileNames}
+            isBusy={isBusy}
+            isCommitting={isCommitting}
+            isDragging={isDragging}
+            isCompact={isCompactDropZone}
+            label={getDropZoneLabel(fileNames)}
+            onDragChange={setIsDragging}
+            onFilesDropped={processFiles}
+            onFileInputChange={handleFileChange}
+          />
 
-          {/* Non-blocking Progress Bar */}
           {isBusy && progress && (
             <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-800/60 rounded-xl p-3.5">
               <ProgressBar
                 phase={progress.phase}
                 percent={progress.percent}
-                processed={
-                  progress.total > 0 && progress.total !== 100
-                    ? progress.processed
-                    : undefined
-                }
-                total={
-                  progress.total > 0 && progress.total !== 100
-                    ? progress.total
-                    : undefined
-                }
+                processed={progressProcessed}
+                total={progressTotal}
               />
             </div>
           )}
@@ -826,452 +949,110 @@ export function ImportModal({
 
           {!isParsing && previewRows.length > 0 && (
             <>
-              {/* Controls */}
-              {fileType === 'xhb' && xhbParsed ? (
-                <div className="bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
-                        Filter by Account:
-                      </label>
-                      <select
-                        value={selectedXhbAccount}
-                        disabled={isCommitting}
-                        onChange={(e) => handleXhbAccountFilter(e.target.value)}
-                        className="min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-slate-100"
-                      >
-                        <option value="all">All Accounts ({xhbParsed.rows.length.toLocaleString()} transactions)</option>
-                        {xhbParsed.accounts
-                          .filter((a) => a.count > 0)
-                          .map((acc) => (
-                            <option key={acc.key} value={acc.key}>
-                              {acc.name} ({acc.count.toLocaleString()})
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={isCommitting}
-                        onClick={toggleFlipSigns}
-                        className="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap"
-                      >
-                        Invert Signs (±)
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Category & Rule sync and overwrite options */}
-                  <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
-                    <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        disabled={isCommitting || isParsing}
-                        checked={preserveExistingXhbCategories}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setPreserveExistingXhbCategories(checked);
-                          reapplyXhbOptions(checked, importXhbCategoriesAndRules);
-                        }}
-                        className="w-4 h-4 rounded accent-blue-600 cursor-pointer shrink-0"
-                      />
-                      <span>
-                        Keep categories already set in this .xhb file (only auto-categorize uncategorized transactions)
-                      </span>
-                    </label>
-
-                    {xhbParsed.categories.length > 0 && (
-                      <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          disabled={isCommitting || isParsing}
-                          checked={importXhbCategoriesAndRules}
-                          onChange={(e) => {
-                            const checked = e.target.checked;
-                            setImportXhbCategoriesAndRules(checked);
-                            reapplyXhbOptions(preserveExistingXhbCategories, checked);
-                          }}
-                          className="w-4 h-4 rounded accent-blue-600 cursor-pointer shrink-0"
-                        />
-                        <span>
-                          Also import categories ({xhbParsed.categories.length}) and auto-assign automation rules ({xhbParsed.rules.length}) from this HomeBank file
-                        </span>
-                      </label>
-                    )}
-                  </div>
-                </div>
+              {fileType === "xhb" && xhbParsed ? (
+                <XhbImportControls
+                  xhbAccountFilterId={xhbAccountFilterId}
+                  xhbParsed={xhbParsed}
+                  selectedXhbAccount={selectedXhbAccount}
+                  isCommitting={isCommitting}
+                  isParsing={isParsing}
+                  preserveExisting={preserveExistingXhbCategories}
+                  importCategoriesAndRules={importXhbCategoriesAndRules}
+                  onAccountFilterChange={handleXhbAccountFilter}
+                  onFlipSigns={toggleFlipSigns}
+                  onTogglePreserve={(checked) => {
+                    setPreserveExistingXhbCategories(checked);
+                    reapplyXhbOptions(checked, importXhbCategoriesAndRules);
+                  }}
+                  onToggleImportConfig={(checked) => {
+                    setImportXhbCategoriesAndRules(checked);
+                    reapplyXhbOptions(preserveExistingXhbCategories, checked);
+                  }}
+                />
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-slate-50 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl p-3">
-                  <div className={isCreatingNewAccount ? 'sm:col-span-4' : 'sm:col-span-6'}>
-                    <label
-                      htmlFor="import-account-select"
-                      className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
-                    >
-                      Account
-                    </label>
-                    <select
-                      id="import-account-select"
-                      disabled={isCommitting}
-                      value={selectedAccountOption}
-                      onChange={(e) => handleAccountSelectChange(e.target.value)}
-                      className={`w-full min-h-[42px] bg-white dark:bg-[#1B2329] border rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${
-                        missingRequiredAccount && !isCreatingNewAccount
-                          ? 'border-amber-400 dark:border-amber-600'
-                          : 'border-slate-200 dark:border-slate-700'
-                      }`}
-                    >
-                      <option value="">Select an account...</option>
-                      {existingAccounts.map((acc) => (
-                        <option key={acc} value={acc}>
-                          {acc}
-                        </option>
-                      ))}
-                      <option value="__new__">+ Create new account...</option>
-                    </select>
-                  </div>
-
-                  {isCreatingNewAccount && (
-                    <div className="sm:col-span-4">
-                      <label
-                        htmlFor="import-new-account-input"
-                        className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5"
-                      >
-                        New Account Name
-                      </label>
-                      <input
-                        id="import-new-account-input"
-                        type="text"
-                        autoFocus
-                        disabled={isCommitting}
-                        value={newAccountName}
-                        onChange={(e) => handleNewAccountNameChange(e.target.value)}
-                        placeholder={
-                          suggestedAccountHint
-                            ? `e.g., ${suggestedAccountHint}`
-                            : 'e.g., Wealthsimple Cash, Visa'
-                        }
-                        className={`w-full min-h-[42px] bg-white dark:bg-[#1B2329] border rounded-xl px-3 py-2 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 ${
-                          missingRequiredAccount
-                            ? 'border-amber-400 dark:border-amber-600'
-                            : 'border-slate-200 dark:border-slate-700'
-                        }`}
-                      />
-                    </div>
-                  )}
-
-                  <div
-                    className={`${
-                      isCreatingNewAccount ? 'sm:col-span-4' : 'sm:col-span-6'
-                    } flex flex-wrap items-center justify-start sm:justify-end gap-2`}
-                  >
-                    <button
-                      type="button"
-                      disabled={isCommitting}
-                      onClick={toggleFlipSigns}
-                      className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap"
-                    >
-                      Invert Signs (±)
-                    </button>
-
-                    {(fileType === 'csv' || fileType === 'xlsx') && csvResults.length > 0 && csvMapping && (
-                      <button
-                        type="button"
-                        disabled={isCommitting}
-                        onClick={() => setShowColumnMapper((v) => !v)}
-                        className="min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors whitespace-nowrap"
-                      >
-                        {showColumnMapper ? 'Hide Column Map' : 'Map Columns'}
-                      </button>
-                    )}
-                  </div>
-
-                  {showColumnMapper && (fileType === 'csv' || fileType === 'xlsx') && csvResults.length > 0 && csvMapping && (
-                    <div className="sm:col-span-12 pt-3 mt-1 border-t border-slate-200 dark:border-slate-800 grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Date Column
-                        </label>
-                        <select
-                          value={csvMapping.dateCol}
-                          onChange={(e) => handleMappingChange({ dateCol: Number(e.target.value) })}
-                          className="w-full bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        >
-                          {csvResults[0].headers.map((h, i) => (
-                            <option key={i} value={i}>{h || `Column ${i + 1}`}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Description Column
-                        </label>
-                        <select
-                          value={csvMapping.descriptionCol}
-                          onChange={(e) => handleMappingChange({ descriptionCol: Number(e.target.value) })}
-                          className="w-full bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        >
-                          {csvResults[0].headers.map((h, i) => (
-                            <option key={i} value={i}>{h || `Column ${i + 1}`}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Amount Column
-                        </label>
-                        <select
-                          value={csvMapping.amountCol}
-                          onChange={(e) => handleMappingChange({ amountCol: Number(e.target.value) })}
-                          className="w-full bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        >
-                          <option value={-1}>Split Debit / Credit</option>
-                          {csvResults[0].headers.map((h, i) => (
-                            <option key={i} value={i}>{h}</option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                          Type / Meta (Optional)
-                        </label>
-                        <select
-                          value={csvMapping.typeCol}
-                          onChange={(e) => handleMappingChange({ typeCol: Number(e.target.value) })}
-                          className="w-full bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs"
-                        >
-                          <option value={-1}>None</option>
-                          {csvResults[0].headers.map((h, i) => (
-                            <option key={i} value={i}>{h}</option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <AccountImportControls
+                  dateColId={dateColId}
+                  descColId={descColId}
+                  amountColId={amountColId}
+                  typeColId={typeColId}
+                  isCommitting={isCommitting}
+                  isCreatingNewAccount={isCreatingNewAccount}
+                  missingRequiredAccount={missingRequiredAccount}
+                  selectedAccountOption={selectedAccountOption}
+                  newAccountName={newAccountName}
+                  suggestedAccountHint={suggestedAccountHint}
+                  existingAccounts={existingAccounts}
+                  canMapColumns={
+                    (fileType === "csv" || fileType === "xlsx") &&
+                    csvResults.length > 0 &&
+                    csvMapping !== null
+                  }
+                  showColumnMapper={showColumnMapper}
+                  csvResults={csvResults}
+                  csvMapping={csvMapping}
+                  onAccountSelectChange={handleAccountSelectChange}
+                  onNewAccountNameChange={handleNewAccountNameChange}
+                  onFlipSigns={toggleFlipSigns}
+                  onToggleColumnMapper={() => setShowColumnMapper((v) => !v)}
+                  onMappingChange={handleMappingChange}
+                />
               )}
 
-              {/* Summary strip */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
-                    {fileType === 'xhb'
-                      ? `HomeBank file parsed (${xhbParsed?.accounts.length || 0} accounts)`
-                      : fileType === 'xlsx'
-                      ? fileNames.length > 1
-                        ? `${fileNames.length} Excel files parsed`
-                        : 'Excel (.xlsx) parsed'
-                      : fileType === 'csv' && csvResults[0]?.format === 'wealthsimple'
-                      ? fileNames.length > 1
-                        ? `${fileNames.length} WealthSimple CSV files detected`
-                        : 'WealthSimple CSV detected'
-                      : fileType === 'ofx' || fileType === 'qfx'
-                      ? fileNames.length > 1
-                        ? `${fileNames.length} OFX / QFX statements parsed`
-                        : `${fileType.toUpperCase()} statement parsed`
-                      : fileNames.length > 1
-                      ? `${fileNames.length} CSV files parsed`
-                      : 'CSV parsed'}
-                  </span>
-                  <span>·</span>
-                  <span className="font-mono">{filteredRows.length.toLocaleString()} transactions</span>
-                  <span>·</span>
-                  <span className="text-blue-600 dark:text-blue-400 font-medium">
-                    {fileType === 'xhb'
-                      ? `${stats.fromSource.toLocaleString()} from .xhb · ${stats.ruleMatched.toLocaleString()} rule-matched`
-                      : `${stats.autoMatched.toLocaleString()} auto-categorized`}
-                  </span>
-                  {stats.duplicates > 0 && (
-                    <>
-                      <span>·</span>
-                      <span className="text-amber-700 dark:text-amber-400 font-medium">
-                        {stats.duplicates.toLocaleString()} duplicate(s) skipped by default
-                      </span>
-                    </>
-                  )}
-                </div>
+              <ImportSummaryStrip
+                summaryHeadline={summaryHeadline}
+                filteredCount={filteredRows.length}
+                isXhb={fileType === "xhb"}
+                stats={stats}
+                isCommitting={isCommitting}
+                onSelectAll={() =>
+                  setPreviewRows((prev) =>
+                    prev.map((r) => ({ ...r, selected: true })),
+                  )
+                }
+                onSkipDuplicates={() =>
+                  setPreviewRows((prev) =>
+                    prev.map((r) => ({ ...r, selected: !r.isDuplicate })),
+                  )
+                }
+              />
 
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    disabled={isCommitting}
-                    onClick={() =>
-                      setPreviewRows((prev) => prev.map((r) => ({ ...r, selected: true })))
-                    }
-                    className="text-blue-600 dark:text-blue-400 hover:underline font-medium disabled:opacity-40"
-                  >
-                    Select all
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isCommitting}
-                    onClick={() =>
-                      setPreviewRows((prev) =>
-                        prev.map((r) => ({ ...r, selected: !r.isDuplicate }))
-                      )
-                    }
-                    className="text-slate-600 dark:text-slate-400 hover:underline disabled:opacity-40"
-                  >
-                    Skip duplicates
-                  </button>
-                </div>
-              </div>
-
-              {/* Preview list */}
-              <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-                <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80 thin-scrollbar">
-                  {displayedSlice.map((row) => (
-                    <div
-                      key={row.tempId}
-                      className={`px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 transition-colors ${
-                        row.selected
-                          ? 'bg-white dark:bg-[#161D22]'
-                          : 'bg-slate-50/70 dark:bg-slate-900/40 opacity-60'
-                      }`}
-                    >
-                      <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
-                        <input
-                          type="checkbox"
-                          disabled={isCommitting}
-                          checked={row.selected}
-                          onChange={(e) =>
-                            setPreviewRows((prev) =>
-                              prev.map((r) =>
-                                r.tempId === row.tempId
-                                  ? { ...r, selected: e.target.checked }
-                                  : r
-                              )
-                            )
-                          }
-                          className="mt-1 sm:mt-0 w-3.5 h-3.5 rounded accent-blue-600 cursor-pointer shrink-0"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                            <span className="font-mono tabular-nums">{row.date}</span>
-                            <span>·</span>
-                            <span
-                              className={`truncate max-w-[140px] font-medium ${
-                                row.account
-                                  ? 'text-blue-700 dark:text-blue-300'
-                                  : 'text-amber-700 dark:text-amber-400'
-                              }`}
-                            >
-                              {row.account || 'No account selected'}
-                            </span>
-                            {row.isDuplicate && (
-                              <>
-                                <span>·</span>
-                                <span className="text-amber-700 dark:text-amber-400 font-medium">
-                                  Already in ledger
-                                </span>
-                              </>
-                            )}
-                          </div>
-                          <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
-                            {row.description}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between sm:justify-end gap-2.5 pl-6 sm:pl-0">
-                        <CategorySelect
-                          categories={effectivePreviewCategories}
-                          value={row.suggestedCategoryId}
-                          onChange={(catId) =>
-                            setPreviewRows((prev) =>
-                              prev.map((r) =>
-                                r.tempId === row.tempId
-                                  ? { ...r, suggestedCategoryId: catId }
-                                  : r
-                              )
-                            )
-                          }
-                          className="text-xs py-1 max-w-[180px]"
-                          ariaLabel={`Category for ${row.description}`}
-                        />
-                        <span
-                          className={`font-mono tabular-nums text-xs font-semibold text-right min-w-[78px] ${
-                            row.amount > 0
-                              ? 'text-emerald-700 dark:text-emerald-400'
-                              : 'text-slate-900 dark:text-slate-100'
-                          }`}
-                        >
-                          {formatCurrency(row.amount, currency, { showPlus: true })}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {filteredRows.length > displayedSlice.length && (
-                  <div className="px-3 py-2 bg-slate-50 dark:bg-slate-900/60 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-600 dark:text-slate-400">
-                    <span>
-                      Displaying {displayedSlice.length.toLocaleString()} of{' '}
-                      {filteredRows.length.toLocaleString()} transactions (all{' '}
-                      {stats.selectedCount.toLocaleString()} selected will be imported)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setDisplayLimit((cur) => cur + 200)}
-                      className="text-blue-600 dark:text-blue-400 font-medium hover:underline"
-                    >
-                      Show more
-                    </button>
-                  </div>
-                )}
-              </div>
+              <ImportPreviewList
+                rows={displayedSlice}
+                totalFilteredCount={filteredRows.length}
+                selectedCount={stats.selectedCount}
+                categories={effectivePreviewCategories}
+                currency={currency}
+                isCommitting={isCommitting}
+                onToggleRow={(tempId, selected) =>
+                  setPreviewRows((prev) =>
+                    prev.map((r) =>
+                      r.tempId === tempId ? { ...r, selected } : r,
+                    ),
+                  )
+                }
+                onChangeRowCategory={(tempId, catId) =>
+                  setPreviewRows((prev) =>
+                    prev.map((r) =>
+                      r.tempId === tempId
+                        ? { ...r, suggestedCategoryId: catId }
+                        : r,
+                    ),
+                  )
+                }
+                onShowMore={() => setDisplayLimit((cur) => cur + 200)}
+              />
             </>
           )}
         </div>
 
-        {/* Footer */}
-        <div className={MODAL_FOOTER}>
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 min-w-0">
-            {!isBusy && stats.selectedCount > 0 && (
-              missingRequiredAccount ? (
-                <>
-                  <AlertCircle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <span className="text-amber-700 dark:text-amber-400 font-medium">
-                    Select an existing account or create a new account above
-                  </span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-                  <span>
-                    Ready to import {stats.selectedCount.toLocaleString()} transaction(s)
-                  </span>
-                </>
-              )
-            )}
-          </div>
-          <div className="flex items-center justify-end gap-2 ml-auto">
-            <button
-              type="button"
-              disabled={isCommitting}
-              onClick={handleClose}
-              className={`${MODAL_SECONDARY_BTN} disabled:opacity-40`}
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={isBusy || stats.selectedCount === 0 || missingRequiredAccount}
-              onClick={handleConfirmImport}
-              className={`${MODAL_PRIMARY_BTN} whitespace-nowrap inline-flex items-center gap-1.5`}
-            >
-              {isCommitting ? (
-                <>
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  Importing…
-                </>
-              ) : (
-                `Import ${stats.selectedCount > 0 ? `${stats.selectedCount.toLocaleString()} Transactions` : ''}`
-              )}
-            </button>
-          </div>
-        </div>
+        <ImportModalFooter
+          isBusy={isBusy}
+          isCommitting={isCommitting}
+          selectedCount={stats.selectedCount}
+          missingRequiredAccount={missingRequiredAccount}
+          onClose={handleClose}
+          onConfirm={handleConfirmImport}
+        />
       </div>
     </div>
   );

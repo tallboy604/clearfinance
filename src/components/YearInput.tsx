@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from "react";
 
 export interface YearInputProps {
   id?: string;
@@ -25,23 +25,25 @@ export function YearInput({
   className,
   onChange,
 }: YearInputProps) {
-  const [draft, setDraft] = useState<string>(value !== null ? String(value) : '');
+  const [draft, setDraft] = useState<string>(
+    value !== null ? String(value) : "",
+  );
   const [isFocused, setIsFocused] = useState(false);
 
   useEffect(() => {
     if (!isFocused) {
-      setDraft(value !== null ? String(value) : '');
+      setDraft(value !== null ? String(value) : "");
     }
   }, [isFocused, value]);
 
   const commitDraft = (raw: string) => {
     const trimmed = raw.trim();
-    if (trimmed === '') {
+    if (trimmed === "") {
       if (allowEmpty) {
         onChange(null);
-        setDraft('');
+        setDraft("");
       } else {
-        setDraft(value !== null ? String(value) : '');
+        setDraft(value !== null ? String(value) : "");
       }
       return;
     }
@@ -52,7 +54,7 @@ export function YearInput({
       onChange(clamped);
       setDraft(String(clamped));
     } else {
-      setDraft(value !== null ? String(value) : '');
+      setDraft(value !== null ? String(value) : "");
     }
   };
 
@@ -72,7 +74,7 @@ export function YearInput({
         if (!/^\d{0,4}$/.test(nextRaw)) return;
         setDraft(nextRaw);
 
-        if (nextRaw === '') {
+        if (nextRaw === "") {
           if (allowEmpty) onChange(null);
           return;
         }
@@ -89,23 +91,23 @@ export function YearInput({
         commitDraft(e.target.value);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter') {
+        if (e.key === "Enter") {
           e.currentTarget.blur();
           return;
         }
-        if (e.key === 'Escape') {
-          setDraft(value !== null ? String(value) : '');
+        if (e.key === "Escape") {
+          setDraft(value !== null ? String(value) : "");
           setIsFocused(false);
           e.currentTarget.blur();
           return;
         }
-        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
           e.preventDefault();
-          const delta = e.key === 'ArrowUp' ? 1 : -1;
+          const delta = e.key === "ArrowUp" ? 1 : -1;
           const base =
             /^\d{1,4}$/.test(draft) && Number(draft) > 0
               ? Number(draft)
-              : value ?? defaultStepYear ?? new Date().getFullYear();
+              : (value ?? defaultStepYear ?? new Date().getFullYear());
           const next = Math.min(max, Math.max(min, Math.round(base + delta)));
           setDraft(String(next));
           onChange(next);

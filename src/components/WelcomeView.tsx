@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import {
   ArrowRight,
   ClipboardCheck,
@@ -7,15 +6,20 @@ import {
   HardDrive,
   Moon,
   Sun,
-} from 'lucide-react';
+} from "lucide-react";
+import { useState } from "react";
+import { getAssetUrl } from "../utils/urlRouting";
 import {
   AccountCashflowPreview,
   CategoryMonthPreview,
   OverviewPreview,
   YoyComparisonPreview,
-} from './SplashPreviews';
-import { getAssetUrl } from '../utils/urlRouting';
-import { SUITE_APP_SUBTITLES, SuiteApp, SuiteAppSwitcher } from './SuiteAppSwitcher';
+} from "./SplashPreviews";
+import {
+  SUITE_APP_SUBTITLES,
+  type SuiteApp,
+  SuiteAppSwitcher,
+} from "./SuiteAppSwitcher";
 
 interface WelcomeViewProps {
   isHydratingStorage: boolean;
@@ -29,58 +33,58 @@ interface WelcomeViewProps {
   onSwitchApp?: (app: SuiteApp) => void;
 }
 
-type PreviewTab = 'overview' | 'categories' | 'accounts' | 'yoy';
+type PreviewTab = "overview" | "categories" | "accounts" | "yoy";
 
 const PREVIEW_TABS: { id: PreviewTab; label: string }[] = [
-  { id: 'overview', label: 'Overview' },
-  { id: 'categories', label: 'Categories' },
-  { id: 'accounts', label: 'Accounts' },
-  { id: 'yoy', label: 'YoY' },
+  { id: "overview", label: "Overview" },
+  { id: "categories", label: "Categories" },
+  { id: "accounts", label: "Accounts" },
+  { id: "yoy", label: "YoY" },
 ];
 
 const KEY_BENEFITS = [
   {
-    num: '01.',
-    title: 'Fast & easy data import and categorization',
-    body: 'Import CSV, Excel (.xlsx), OFX, QFX, and HomeBank (.xhb) statements with automatic duplicate detection and automation rules that classify transactions in seconds.',
+    num: "01.",
+    title: "Fast & easy data import and categorization",
+    body: "Import CSV, Excel (.xlsx), OFX, QFX, and HomeBank (.xhb) statements with automatic duplicate detection and automation rules that classify transactions in seconds.",
   },
   {
-    num: '02.',
-    title: 'You own your data — it never leaves your device',
-    body: 'No accounts, no cloud servers, and no tracking. Your financial records stay strictly on your own device in browser storage and Ledger Backups (.ccf.json).',
+    num: "02.",
+    title: "You own your data — it never leaves your device",
+    body: "No accounts, no cloud servers, and no tracking. Your financial records stay strictly on your own device in browser storage and Ledger Backups (.ccf.json).",
   },
   {
-    num: '03.',
-    title: 'Any device — mobile, tablet, and desktop',
-    body: 'An optimized responsive layout adapts cleanly from compact phone views to full-width monthly cashflow matrices on tablet and desktop.',
+    num: "03.",
+    title: "Any device — mobile, tablet, and desktop",
+    body: "An optimized responsive layout adapts cleanly from compact phone views to full-width monthly cashflow matrices on tablet and desktop.",
   },
   {
-    num: '04.',
-    title: 'No app to install or download',
-    body: 'Runs directly in your modern web browser with nothing to download, configure, or keep updated.',
+    num: "04.",
+    title: "No app to install or download",
+    body: "Runs directly in your modern web browser with nothing to download, configure, or keep updated.",
   },
 ];
 
 const HOW_TO_USE_STEPS = [
   {
-    num: '01.',
-    title: 'Export transaction data from your bank or credit card provider',
-    body: 'Download your statement history directly from your bank or card portal—ideally as OFX or QFX, though CSV and Excel (.xlsx) work too.',
+    num: "01.",
+    title: "Export transaction data from your bank or credit card provider",
+    body: "Download your statement history directly from your bank or card portal—ideally as OFX or QFX, though CSV and Excel (.xlsx) work too.",
   },
   {
-    num: '02.',
-    title: 'Import data into ClearCashflow',
-    body: 'Load one or more files into your ledger. Overlapping date ranges and duplicate entries are flagged automatically.',
+    num: "02.",
+    title: "Import data into ClearCashflow",
+    body: "Load one or more files into your ledger. Overlapping date ranges and duplicate entries are flagged automatically.",
   },
   {
-    num: '03.',
-    title: 'Categorize your transactions',
-    body: 'Run automation rules or quickly assign parent categories and subcategories inline.',
+    num: "03.",
+    title: "Categorize your transactions",
+    body: "Run automation rules or quickly assign parent categories and subcategories inline.",
   },
   {
-    num: '04.',
-    title: 'Use reports to understand where your money is going',
-    body: 'Spot trends across Overview KPIs, Category Cashflow, Account Cashflow, and Year-over-Year comparisons.',
+    num: "04.",
+    title: "Use reports to understand where your money is going",
+    body: "Spot trends across Overview KPIs, Category Cashflow, Account Cashflow, and Year-over-Year comparisons.",
   },
 ];
 
@@ -106,7 +110,7 @@ export function WelcomeView({
   onStartWithChecklist,
   onSwitchApp,
 }: WelcomeViewProps) {
-  const [activePreview, setActivePreview] = useState<PreviewTab>('overview');
+  const [activePreview, setActivePreview] = useState<PreviewTab>("overview");
 
   if (isHydratingStorage) {
     return <StorageLoadingSpinner />;
@@ -114,11 +118,11 @@ export function WelcomeView({
 
   const renderHeroPreview = () => {
     switch (activePreview) {
-      case 'categories':
+      case "categories":
         return <CategoryMonthPreview />;
-      case 'accounts':
+      case "accounts":
         return <AccountCashflowPreview />;
-      case 'yoy':
+      case "yoy":
         return <YoyComparisonPreview />;
       default:
         return <OverviewPreview />;
@@ -131,11 +135,15 @@ export function WelcomeView({
       <header className="sticky top-0 z-30 bg-[#F6F8F9]/90 dark:bg-[#0D1114]/90 backdrop-blur-sm border-b border-slate-200/80 dark:border-slate-800/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 h-14 flex items-center justify-between gap-8">
           {onSwitchApp ? (
-            <SuiteAppSwitcher activeApp="cashflow" onSwitchApp={onSwitchApp} variant="header" />
+            <SuiteAppSwitcher
+              activeApp="cashflow"
+              onSwitchApp={onSwitchApp}
+              variant="header"
+            />
           ) : (
             <div className="flex items-center gap-2 shrink-0">
               <img
-                src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                src={getAssetUrl("assets/clear-cashflow-logo.png")}
                 alt="ClearCashflow logo"
                 referrerPolicy="no-referrer"
                 className="w-8 h-8 object-contain shrink-0"
@@ -177,11 +185,17 @@ export function WelcomeView({
             <button
               type="button"
               onClick={() => onSetDarkMode(!isDark)}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={
+                isDark ? "Switch to light mode" : "Switch to dark mode"
+              }
+              title={isDark ? "Switch to light mode" : "Switch to dark mode"}
               className="w-9 h-9 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              {isDark ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
             </button>
             <button
               type="button"
@@ -205,7 +219,8 @@ export function WelcomeView({
               See where your money goes across every account and year.
             </h1>
             <p className="text-[15px] text-slate-600 dark:text-slate-300 leading-relaxed max-w-lg">
-              Import statements, auto-categorize spending, and explore cashflow reports—all stored privately on your device.
+              Import statements, auto-categorize spending, and explore cashflow
+              reports—all stored privately on your device.
             </p>
 
             <div className="pt-1 space-y-2.5 max-w-sm">
@@ -236,7 +251,9 @@ export function WelcomeView({
                 className="w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-medium text-sm inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <FolderOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>{isLoadingFile ? 'Loading file…' : 'Load existing data file'}</span>
+                <span>
+                  {isLoadingFile ? "Loading file…" : "Load existing data file"}
+                </span>
               </button>
 
               {notice && (
@@ -249,7 +266,8 @@ export function WelcomeView({
               )}
 
               <p className="text-xs text-slate-500 dark:text-slate-400 pt-0.5 leading-relaxed">
-                No app to install or account required. Everything stays on your own device!
+                No app to install or account required. Everything stays on your
+                own device!
               </p>
             </div>
           </div>
@@ -273,8 +291,8 @@ export function WelcomeView({
                       onClick={() => setActivePreview(tab.id)}
                       className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                         isActive
-                          ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                          ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                          : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                       }`}
                     >
                       {tab.label}
@@ -301,7 +319,8 @@ export function WelcomeView({
               Key benefits
             </h2>
             <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400">
-              Private personal cashflow tracking without subscriptions, installs, or handing over bank credentials.
+              Private personal cashflow tracking without subscriptions,
+              installs, or handing over bank credentials.
             </p>
           </div>
 
@@ -335,7 +354,8 @@ export function WelcomeView({
               How to use
             </h2>
             <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 leading-relaxed">
-              Go from raw bank exports to a clear picture of your spending and savings rate in minutes.
+              Go from raw bank exports to a clear picture of your spending and
+              savings rate in minutes.
             </p>
           </div>
 
@@ -372,11 +392,15 @@ export function WelcomeView({
               <span className="font-display font-semibold text-slate-900 dark:text-slate-50">
                 Profit / FIRE
               </span>
-              <span className="text-slate-400 dark:text-slate-500 mx-1.5" aria-hidden="true">
+              <span
+                className="text-slate-400 dark:text-slate-500 mx-1.5"
+                aria-hidden="true"
+              >
                 ·
               </span>
               <span className="text-slate-600 dark:text-slate-400">
-                Spot what moves the needle, raise your savings rate, and stay on track toward financial independence.
+                Spot what moves the needle, raise your savings rate, and stay on
+                track toward financial independence.
               </span>
             </p>
           </div>
@@ -392,7 +416,9 @@ export function WelcomeView({
               Sample views from the ledger
             </h2>
             <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400">
-              Every figure below uses realistic mock data for a sample 2025 household so you can see how reports, filters, and drill-downs work before importing your own statements.
+              Every figure below uses realistic mock data for a sample 2025
+              household so you can see how reports, filters, and drill-downs
+              work before importing your own statements.
             </p>
           </div>
 
@@ -403,10 +429,14 @@ export function WelcomeView({
                 01. Category Cashflow
               </p>
               <h3 className="font-display font-semibold text-xl text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-                Compare categories month by month and drill straight into transactions
+                Compare categories month by month and drill straight into
+                transactions
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Unstacked horizontal bars grouped by month make seasonal spikes easy to spot. Filter independently across top-level categories and subcategories, then click any bar or matrix cell to inspect transactions, read notes, and recategorize inline.
+                Unstacked horizontal bars grouped by month make seasonal spikes
+                easy to spot. Filter independently across top-level categories
+                and subcategories, then click any bar or matrix cell to inspect
+                transactions, read notes, and recategorize inline.
               </p>
             </div>
             <div className="lg:col-span-8">
@@ -424,10 +454,14 @@ export function WelcomeView({
                 02. Account Cashflow
               </p>
               <h3 className="font-display font-semibold text-xl text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-                Separate Physical Cash, Chequing/Savings, Credit, and Investment accounts
+                Separate Physical Cash, Chequing/Savings, Credit, and Investment
+                accounts
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Assign an editable type to every account, mark older accounts as closed, and filter the account matrix by type. Below the table, each account gets its own monthly chart comparing Credit and Debit side by side.
+                Assign an editable type to every account, mark older accounts as
+                closed, and filter the account matrix by type. Below the table,
+                each account gets its own monthly chart comparing Credit and
+                Debit side by side.
               </p>
             </div>
           </div>
@@ -439,10 +473,13 @@ export function WelcomeView({
                 03. Year-over-Year &amp; PDF Export
               </p>
               <h3 className="font-display font-semibold text-xl text-slate-900 dark:text-slate-50 [text-wrap:balance]">
-                Benchmark monthly averages across multiple years and share clean PDFs
+                Benchmark monthly averages across multiple years and share clean
+                PDFs
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Compare your focus year against any prior years in your ledger, sort by biggest increases or savings, and export any filtered report view to PDF or CSV in one click.
+                Compare your focus year against any prior years in your ledger,
+                sort by biggest increases or savings, and export any filtered
+                report view to PDF or CSV in one click.
               </p>
             </div>
             <div className="lg:col-span-8">
@@ -465,7 +502,10 @@ export function WelcomeView({
                 Automatic Browser Storage
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Every edit, import, and categorization rule saves automatically inside your browser&apos;s local storage so refreshing or restarting picks up right where you left off—and you can clear browser storage completely whenever you want.
+                Every edit, import, and categorization rule saves automatically
+                inside your browser&apos;s local storage so refreshing or
+                restarting picks up right where you left off—and you can clear
+                browser storage completely whenever you want.
               </p>
             </div>
 
@@ -477,7 +517,12 @@ export function WelcomeView({
                 Portable Ledger Backup (.ccf.json)
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                Open and back up your readable Ledger Backup using your computer&apos;s standard file selector dialog—no login, no server database, and your categories, automation rules, export settings, closed accounts, and account types all travel together in one <span className="font-mono text-xs">.ccf.json</span> file.
+                Open and back up your readable Ledger Backup using your
+                computer&apos;s standard file selector dialog—no login, no
+                server database, and your categories, automation rules, export
+                settings, closed accounts, and account types all travel together
+                in one <span className="font-mono text-xs">.ccf.json</span>{" "}
+                file.
               </p>
             </div>
           </div>
@@ -494,7 +539,9 @@ export function WelcomeView({
                 className="min-h-[40px] px-4 py-2 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 font-medium text-sm inline-flex items-center gap-2 transition-colors disabled:opacity-50 cursor-pointer"
               >
                 <FolderOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span>{isLoadingFile ? 'Loading file…' : 'Load existing data file'}</span>
+                <span>
+                  {isLoadingFile ? "Loading file…" : "Load existing data file"}
+                </span>
               </button>
               <button
                 type="button"
@@ -511,7 +558,10 @@ export function WelcomeView({
 
       <footer className="border-t border-slate-200/80 dark:border-slate-800/80 py-6">
         <div className="max-w-6xl mx-auto px-4 sm:px-8 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <span>ClearCashflow · No server database · Stored privately on your device.</span>
+          <span>
+            ClearCashflow · No server database · Stored privately on your
+            device.
+          </span>
         </div>
       </footer>
     </div>

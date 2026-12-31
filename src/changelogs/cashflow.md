@@ -4,14 +4,14 @@
 
 ### Features
 
-- Updated suite branding, tagline (*"Take control of your finances. Inspect the past. Plan the future. Retire early."*), Splash card copy, and app switcher subtitles (*"Inspect the past."*).
+- Updated suite branding, tagline (_"Take control of your finances. Inspect the past. Plan the future. Retire early."_), Splash card copy, and app switcher subtitles (_"Inspect the past."_).
 - Streamlined copy across the Welcome page, Automation Rules (with a new **How rules run** toggle), and Excluded Categories.
 - Added an inline **add tags** link in the Tags Cashflow empty state to jump directly to Settings › Tags.
 - Standardized supported import formats across report empty states to include HomeBank (`.xhb`).
 
 ### Bug Fixes
 
-- Fixed the spelling of the default Travel sub-category from *Accomodation* to *Accommodation*.
+- Fixed the spelling of the default Travel sub-category from _Accomodation_ to _Accommodation_.
 
 ## 2026-12-28
 

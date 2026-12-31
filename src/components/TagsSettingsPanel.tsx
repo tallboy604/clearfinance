@@ -1,7 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, GitMerge, Pencil, Plus, Search, Tag as TagIcon, Trash2, X } from 'lucide-react';
-import { DrillDownContext, Tag, Transaction } from '../types/finance';
-import { generateId } from '../utils/defaults';
+import {
+  Check,
+  GitMerge,
+  Pencil,
+  Plus,
+  Search,
+  Tag as TagIcon,
+  Trash2,
+  X,
+} from "lucide-react";
+import type React from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { DrillDownContext, Tag, Transaction } from "../types/finance";
+import { generateId } from "../utils/defaults";
 import {
   compareTagsByName,
   findTagByName,
@@ -10,8 +20,8 @@ import {
   normalizeTagName,
   pickNextTagColor,
   TAG_COLOR_PALETTE,
-} from '../utils/tags';
-import { ConfirmDialog } from './ConfirmDialog';
+} from "../utils/tags";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 interface TagsSettingsPanelProps {
   tags: Tag[];
@@ -38,37 +48,46 @@ export function TagsSettingsPanel({
   onOpenAddModal,
   onCloseAddModal,
 }: TagsSettingsPanelProps) {
-  const [search, setSearch] = useState('');
-  const [newName, setNewName] = useState('');
-  const [newColor, setNewColor] = useState<string>(() => pickNextTagColor(tags));
+  const addTagNameId = useId();
+  const mergeTargetTagId = useId();
+  const [search, setSearch] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newColor, setNewColor] = useState<string>(() =>
+    pickNextTagColor(tags),
+  );
   const [addError, setAddError] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState('');
-  const [editingColor, setEditingColor] = useState('');
+  const [editingName, setEditingName] = useState("");
+  const [editingColor, setEditingColor] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
 
   const [mergingTag, setMergingTag] = useState<Tag | null>(null);
-  const [targetMergeTagId, setTargetMergeTagId] = useState<string>('');
-  const [pendingDelete, setPendingDelete] = useState<{ tag: Tag; txCount: number } | null>(null);
+  const [targetMergeTagId, setTargetMergeTagId] = useState<string>("");
+  const [pendingDelete, setPendingDelete] = useState<{
+    tag: Tag;
+    txCount: number;
+  } | null>(null);
+
+  const tagsRef = useRef(tags);
+  tagsRef.current = tags;
 
   useEffect(() => {
     if (!isAddModalOpen) return;
-    setNewName('');
-    setNewColor(pickNextTagColor(tags));
+    setNewName("");
+    setNewColor(pickNextTagColor(tagsRef.current));
     setAddError(null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAddModalOpen]);
 
   useEffect(() => {
     if (!isAddModalOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === "Escape") {
         onCloseAddModal?.();
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isAddModalOpen, onCloseAddModal]);
 
   const txCountByTag = useMemo(() => {
@@ -96,7 +115,7 @@ export function TagsSettingsPanel({
   }, [sortedTags, mergingTag]);
 
   const closeAddModal = () => {
-    setNewName('');
+    setNewName("");
     setAddError(null);
     onCloseAddModal?.();
   };
@@ -111,7 +130,7 @@ export function TagsSettingsPanel({
     }
     const maxOrder = tags.reduce((m, t) => Math.max(m, t.sortOrder), 0);
     onAddTag({
-      id: generateId('tag'),
+      id: generateId("tag"),
       name: cleanName,
       color: newColor,
       sortOrder: maxOrder + 1,
@@ -146,14 +165,14 @@ export function TagsSettingsPanel({
   const handleStartMerge = (tag: Tag) => {
     setMergingTag(tag);
     const firstOther = sortedTags.find((t) => t.id !== tag.id);
-    setTargetMergeTagId(firstOther?.id ?? '');
+    setTargetMergeTagId(firstOther?.id ?? "");
   };
 
   const handleConfirmMerge = () => {
     if (!mergingTag || !targetMergeTagId || !onMergeTag) return;
     onMergeTag(mergingTag.id, targetMergeTagId);
     setMergingTag(null);
-    setTargetMergeTagId('');
+    setTargetMergeTagId("");
   };
 
   const handleRequestDelete = (tag: Tag) => {
@@ -203,7 +222,10 @@ export function TagsSettingsPanel({
                 No tags created yet
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                Create tags to cross-cut spending across categories (for example, &quot;Vacation&quot;, &quot;Tax Deductible&quot;, or &quot;Reimbursable&quot;). You can also create tags directly while editing transactions.
+                Create tags to cross-cut spending across categories (for
+                example, &quot;Vacation&quot;, &quot;Tax Deductible&quot;, or
+                &quot;Reimbursable&quot;). You can also create tags directly
+                while editing transactions.
               </p>
             </div>
             {onOpenAddModal && (
@@ -245,10 +267,10 @@ export function TagsSettingsPanel({
                               if (editError) setEditError(null);
                             }}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
+                              if (e.key === "Enter") {
                                 e.preventDefault();
                                 handleSaveEdit(tag);
-                              } else if (e.key === 'Escape') {
+                              } else if (e.key === "Escape") {
                                 setEditingId(null);
                                 setEditError(null);
                               }
@@ -265,8 +287,8 @@ export function TagsSettingsPanel({
                                 aria-label={`Select tag color ${c}`}
                                 className={`w-4 h-4 rounded-full transition-transform cursor-pointer ${
                                   editingColor === c
-                                    ? 'ring-2 ring-offset-1 ring-slate-900 dark:ring-white scale-110'
-                                    : 'opacity-70 hover:opacity-100'
+                                    ? "ring-2 ring-offset-1 ring-slate-900 dark:ring-white scale-110"
+                                    : "opacity-70 hover:opacity-100"
                                 }`}
                                 style={{ backgroundColor: c }}
                               />
@@ -313,14 +335,14 @@ export function TagsSettingsPanel({
                             onClick={() =>
                               onDrillDown({
                                 title: `#${tag.name}`,
-                                subtitle: 'All Years',
-                                year: 'all',
+                                subtitle: "All Years",
+                                year: "all",
                                 month: null,
                                 tagId: tag.id,
                                 includeExcluded: true,
                               })
                             }
-                            title={`View ${count.toLocaleString()} transaction${count === 1 ? '' : 's'} tagged "${tag.name}"`}
+                            title={`View ${count.toLocaleString()} transaction${count === 1 ? "" : "s"} tagged "${tag.name}"`}
                             className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:underline font-mono tabular-nums cursor-pointer"
                           >
                             ({count.toLocaleString()})
@@ -383,6 +405,9 @@ export function TagsSettingsPanel({
           onClick={(e) => {
             if (e.target === e.currentTarget) closeAddModal();
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") closeAddModal();
+          }}
         >
           <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -407,51 +432,59 @@ export function TagsSettingsPanel({
               </button>
             </div>
 
-            <form onSubmit={handleAdd} className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <form
+              onSubmit={handleAdd}
+              className="flex-1 min-h-0 flex flex-col overflow-hidden"
+            >
               <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">
-                  Tag Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={newName}
-                  onChange={(e) => {
-                    setNewName(e.target.value);
-                    if (addError) setAddError(null);
-                  }}
-                  placeholder="e.g. Vacation, Tax Deductible, Reimbursable"
-                  className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-                />
-                {addError && (
-                  <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">{addError}</p>
-                )}
-              </div>
-
-              <div>
-                <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                  Color
-                </span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {TAG_COLOR_PALETTE.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setNewColor(c)}
-                      aria-label={`Select color ${c}`}
-                      className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
-                        newColor === c
-                          ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#161D22] scale-110'
-                          : 'opacity-80 hover:opacity-100'
-                      }`}
-                      style={{ backgroundColor: c }}
-                    />
-                  ))}
+                <div>
+                  <label
+                    htmlFor={addTagNameId}
+                    className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+                  >
+                    Tag Name
+                  </label>
+                  <input
+                    id={addTagNameId}
+                    type="text"
+                    required
+                    autoFocus
+                    value={newName}
+                    onChange={(e) => {
+                      setNewName(e.target.value);
+                      if (addError) setAddError(null);
+                    }}
+                    placeholder="e.g. Vacation, Tax Deductible, Reimbursable"
+                    className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                  />
+                  {addError && (
+                    <p className="mt-1 text-[11px] text-rose-600 dark:text-rose-400">
+                      {addError}
+                    </p>
+                  )}
                 </div>
-              </div>
 
+                <div>
+                  <span className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5">
+                    Color
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {TAG_COLOR_PALETTE.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setNewColor(c)}
+                        aria-label={`Select color ${c}`}
+                        className={`w-6 h-6 rounded-full transition-transform cursor-pointer ${
+                          newColor === c
+                            ? "ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-[#161D22] scale-110"
+                            : "opacity-80 hover:opacity-100"
+                        }`}
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                  </div>
+                </div>
               </div>
 
               <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-2 bg-white dark:bg-[#161D22] shrink-0">
@@ -484,6 +517,9 @@ export function TagsSettingsPanel({
           onClick={(e) => {
             if (e.target === e.currentTarget) setMergingTag(null);
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setMergingTag(null);
+          }}
         >
           <div className="w-full max-w-md max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden">
             <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
@@ -496,7 +532,8 @@ export function TagsSettingsPanel({
                     Merge Tag
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Move all transactions from &quot;{mergingTag.name}&quot; into another tag and delete &quot;{mergingTag.name}&quot;.
+                    Move all transactions from &quot;{mergingTag.name}&quot;
+                    into another tag and delete &quot;{mergingTag.name}&quot;.
                   </p>
                 </div>
               </div>
@@ -511,17 +548,22 @@ export function TagsSettingsPanel({
             </div>
 
             <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 bg-slate-50/50 dark:bg-[#11161A] space-y-2">
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              <label
+                htmlFor={mergeTargetTagId}
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+              >
                 Target Tag
               </label>
               <select
+                id={mergeTargetTagId}
                 value={targetMergeTagId}
                 onChange={(e) => setTargetMergeTagId(e.target.value)}
                 className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
               >
                 {mergeCandidates.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.name} ({(txCountByTag.get(t.id) ?? 0).toLocaleString()} tx)
+                    {t.name} ({(txCountByTag.get(t.id) ?? 0).toLocaleString()}{" "}
+                    tx)
                   </option>
                 ))}
               </select>
@@ -552,15 +594,19 @@ export function TagsSettingsPanel({
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         destructive
-        title={pendingDelete ? `Delete "${pendingDelete.tag.name}"?` : 'Delete Tag?'}
+        title={
+          pendingDelete ? `Delete "${pendingDelete.tag.name}"?` : "Delete Tag?"
+        }
         description={
           pendingDelete
             ? `${pendingDelete.txCount.toLocaleString()} transaction${
-                pendingDelete.txCount === 1 ? ' is' : 's are'
+                pendingDelete.txCount === 1 ? " is" : "s are"
               } currently tagged with "${pendingDelete.tag.name}". Deleting it will remove this tag from ${
-                pendingDelete.txCount === 1 ? 'that transaction' : 'those transactions'
+                pendingDelete.txCount === 1
+                  ? "that transaction"
+                  : "those transactions"
               }.`
-            : ''
+            : ""
         }
         confirmLabel="Delete Tag"
         onConfirm={() => {

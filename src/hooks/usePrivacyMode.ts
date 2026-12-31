@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from "react";
 
-const STORAGE_KEY = 'ccf_privacy_mode';
+const STORAGE_KEY = "ccf_privacy_mode";
 
 // Matches values containing currency symbols ($1,250,000, -$450, $50k, CA$120, etc.)
 const CURRENCY_TEXT_RE =
@@ -8,10 +8,20 @@ const CURRENCY_TEXT_RE =
 
 // Matches standalone comma-formatted financial numbers (e.g. 1,250,000 or -45,200.50)
 // without matching plain years like "2026" or ages like "42".
-const COMMA_NUMBER_ONLY_RE = /^[-+]?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:\s*\/\s*(?:yr|mo|wk|day|y))?$/;
+const COMMA_NUMBER_ONLY_RE =
+  /^[-+]?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?(?:\s*\/\s*(?:yr|mo|wk|day|y))?$/;
 
-const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TITLE', 'META', 'LINK', 'HEAD', 'OPTION']);
-const ATTR_NAME = 'data-privacy-blur';
+const SKIP_TAGS = new Set([
+  "SCRIPT",
+  "STYLE",
+  "NOSCRIPT",
+  "TITLE",
+  "META",
+  "LINK",
+  "HEAD",
+  "OPTION",
+]);
+const ATTR_NAME = "data-privacy-blur";
 
 function isSensitiveText(text: string): boolean {
   const trimmed = text.trim();
@@ -21,17 +31,22 @@ function isSensitiveText(text: string): boolean {
 
 function shouldSkipElement(el: Element): boolean {
   if (SKIP_TAGS.has(el.tagName)) return true;
-  if (el.hasAttribute('data-no-privacy')) return true;
+  if (el.hasAttribute("data-no-privacy")) return true;
   if (el.closest('[data-no-privacy="true"]')) return true;
-  if (el.closest('nav')) return true;
-  if (el.tagName === 'H1' || el.tagName === 'H2' || el.tagName === 'H3') return true;
+  if (el.closest("nav")) return true;
+  if (el.tagName === "H1" || el.tagName === "H2" || el.tagName === "H3")
+    return true;
   return false;
 }
 
 function hasDirectSensitiveTextNode(el: Element): boolean {
   for (let i = 0; i < el.childNodes.length; i += 1) {
     const node = el.childNodes[i];
-    if (node.nodeType === Node.TEXT_NODE && node.nodeValue && isSensitiveText(node.nodeValue)) {
+    if (
+      node.nodeType === Node.TEXT_NODE &&
+      node.nodeValue &&
+      isSensitiveText(node.nodeValue)
+    ) {
       return true;
     }
   }
@@ -58,8 +73,8 @@ function markPrivacyElements(root: ParentNode) {
 
   // Apply attribute without altering DOM tree structure (safe for React reconciliation)
   toMark.forEach((el) => {
-    if (el.getAttribute(ATTR_NAME) !== '1') {
-      el.setAttribute(ATTR_NAME, '1');
+    if (el.getAttribute(ATTR_NAME) !== "1") {
+      el.setAttribute(ATTR_NAME, "1");
     }
   });
 
@@ -76,13 +91,15 @@ function markPrivacyElements(root: ParentNode) {
 
 function clearPrivacyAttributes() {
   const els = document.querySelectorAll(`[${ATTR_NAME}]`);
-  els.forEach((el) => el.removeAttribute(ATTR_NAME));
+  els.forEach((el) => {
+    el.removeAttribute(ATTR_NAME);
+  });
 }
 
 export function usePrivacyMode() {
   const [privacyMode, setPrivacyMode] = useState<boolean>(() => {
     try {
-      return window.localStorage.getItem(STORAGE_KEY) === 'true';
+      return window.localStorage.getItem(STORAGE_KEY) === "true";
     } catch {
       return false;
     }
@@ -103,12 +120,12 @@ export function usePrivacyMode() {
   useEffect(() => {
     const html = document.documentElement;
     if (!privacyMode) {
-      html.classList.remove('privacy-mode');
+      html.classList.remove("privacy-mode");
       clearPrivacyAttributes();
       return;
     }
 
-    html.classList.add('privacy-mode');
+    html.classList.add("privacy-mode");
     markPrivacyElements(document.body);
 
     let rafId = 0;
@@ -116,7 +133,7 @@ export function usePrivacyMode() {
       if (rafId) return;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
-        if (document.documentElement.classList.contains('privacy-mode')) {
+        if (document.documentElement.classList.contains("privacy-mode")) {
           markPrivacyElements(document.body);
         }
       });

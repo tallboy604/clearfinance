@@ -1,19 +1,19 @@
-import { Category, FlowType } from '../types/finance';
+import type { Category, FlowType } from "../types/finance";
 
 const CATEGORY_EMOJI_REGEX =
-  /[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}\u200D\uFE0E\uFE0F\u20E3]/gu;
+  /[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}]|\uFE0E|\uFE0F|\u200D|\u20E3/gu;
 
 export function normalizeCategorySortKey(name: string): string {
-  return name.replace(CATEGORY_EMOJI_REGEX, '').replace(/\s+/g, ' ').trim();
+  return name.replace(CATEGORY_EMOJI_REGEX, "").replace(/\s+/g, " ").trim();
 }
 
 export function compareCategoryNames(a: string, b: string): number {
   const cleanA = normalizeCategorySortKey(a);
   const cleanB = normalizeCategorySortKey(b);
   return (
-    cleanA.localeCompare(cleanB, undefined, { sensitivity: 'base' }) ||
+    cleanA.localeCompare(cleanB, undefined, { sensitivity: "base" }) ||
     cleanA.localeCompare(cleanB) ||
-    a.localeCompare(b, undefined, { sensitivity: 'base' }) ||
+    a.localeCompare(b, undefined, { sensitivity: "base" }) ||
     a.localeCompare(b)
   );
 }
@@ -33,7 +33,7 @@ export interface GroupedFlowCategories {
 export function groupCategoriesByFlow(
   categories: Category[],
   flow: FlowType,
-  filterChild?: (child: Category) => boolean
+  filterChild?: (child: Category) => boolean,
 ): GroupedFlowCategories {
   const parents: Category[] = [];
   const childrenByParent = new Map<string, Category[]>();
@@ -69,7 +69,7 @@ export function groupCategoriesByFlow(
 export function expandCategoryIdsWithDescendants(
   selectedIds: Iterable<string>,
   categories: Category[],
-  ignoredIds?: ReadonlySet<string>
+  ignoredIds?: ReadonlySet<string>,
 ): Set<string> {
   const expanded = new Set<string>();
   for (const id of selectedIds) {
@@ -88,7 +88,9 @@ export function expandCategoryIdsWithDescendants(
   return expanded;
 }
 
-export function buildCategoryDisplayNameMap(categories: Category[]): Map<string, string> {
+export function buildCategoryDisplayNameMap(
+  categories: Category[],
+): Map<string, string> {
   const byId = new Map<string, Category>();
   for (const cat of categories) {
     byId.set(cat.id, cat);
@@ -107,11 +109,11 @@ export function buildCategoryDisplayNameMap(categories: Category[]): Map<string,
 
 export function getCategoryDisplayName(
   categoryId: string | null,
-  categories: Category[]
+  categories: Category[],
 ): string {
-  if (!categoryId) return 'Uncategorized';
+  if (!categoryId) return "Uncategorized";
   const cat = categories.find((c) => c.id === categoryId);
-  if (!cat) return 'Uncategorized';
+  if (!cat) return "Uncategorized";
   if (cat.parentId) {
     const parent = categories.find((p) => p.id === cat.parentId);
     if (parent) return `${parent.name} › ${cat.name}`;

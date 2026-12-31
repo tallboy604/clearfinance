@@ -1,5 +1,5 @@
-import { AlertTriangle, Info, X } from 'lucide-react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { AlertTriangle, Info, X } from "lucide-react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -12,7 +12,7 @@ import {
   MODAL_PRIMARY_BTN,
   MODAL_SECONDARY_BTN,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -34,7 +34,7 @@ export function ConfirmDialog({
   description,
   details,
   confirmLabel,
-  cancelLabel = 'Cancel',
+  cancelLabel = "Cancel",
   destructive = false,
   isBusy = false,
   progress = null,
@@ -53,6 +53,9 @@ export function ConfirmDialog({
       aria-labelledby="confirm-dialog-title"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isBusy) onCancel();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !isBusy) onCancel();
       }}
     >
       <div className={`${MODAL_PANEL_BASE} max-w-md`}>
@@ -89,12 +92,20 @@ export function ConfirmDialog({
 
           {details && details.length > 0 && (
             <ul className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-              {details.map((item, idx) => (
-                <li key={idx} className="flex items-center gap-2">
-                  <span className="text-slate-400">·</span>
-                  <span>{item}</span>
-                </li>
-              ))}
+              {(() => {
+                const seen = new Map<string, number>();
+                return details.map((item) => {
+                  const count = (seen.get(item) ?? 0) + 1;
+                  seen.set(item, count);
+                  const key = count === 1 ? item : `${item}#${count}`;
+                  return (
+                    <li key={key} className="flex items-center gap-2">
+                      <span className="text-slate-400">·</span>
+                      <span>{item}</span>
+                    </li>
+                  );
+                });
+              })()}
             </ul>
           )}
 
@@ -110,7 +121,9 @@ export function ConfirmDialog({
               </div>
               <div className="h-2 w-full bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
                 <div
-                  style={{ width: `${Math.min(100, Math.max(4, progress.percent))}%` }}
+                  style={{
+                    width: `${Math.min(100, Math.max(4, progress.percent))}%`,
+                  }}
                   className="h-full bg-blue-600 dark:bg-blue-500 rounded-full transition-all duration-200"
                 />
               </div>
@@ -134,11 +147,11 @@ export function ConfirmDialog({
             disabled={isBusy}
             className={`${
               destructive
-                ? 'min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white transition-colors cursor-pointer shrink-0'
+                ? "min-h-[34px] px-4 py-1.5 rounded-xl text-xs font-medium bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white transition-colors cursor-pointer shrink-0"
                 : MODAL_PRIMARY_BTN
             } whitespace-nowrap`}
           >
-            {isBusy ? 'Working…' : confirmLabel}
+            {isBusy ? "Working…" : confirmLabel}
           </button>
         </div>
       </div>

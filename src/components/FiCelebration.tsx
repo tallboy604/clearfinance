@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef } from "react";
 
 interface FiCelebrationProps {
   active: boolean;
@@ -20,33 +20,38 @@ interface ConfettiParticle {
   wobbleSpeed: number;
   gravity: number;
   drag: number;
-  shape: 'rect' | 'circle';
+  shape: "rect" | "circle";
 }
 
 const COLORS = [
-  '#059669', // emerald
-  '#10b981', // bright emerald
-  '#f59e0b', // gold/amber
-  '#f97316', // flame orange
-  '#2563eb', // blue
-  '#0ea5e9', // sky
-  '#e11d48', // rose
-  '#8b5cf6', // violet
+  "#059669", // emerald
+  "#10b981", // bright emerald
+  "#f59e0b", // gold/amber
+  "#f97316", // flame orange
+  "#2563eb", // blue
+  "#0ea5e9", // sky
+  "#e11d48", // rose
+  "#8b5cf6", // violet
 ];
 
 const DURATION_MS = 3200;
 
-export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrationProps) {
+export function FiCelebration({
+  active,
+  triggerKey = 0,
+  onComplete,
+}: FiCelebrationProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
   useEffect(() => {
+    void triggerKey;
     if (!active) return;
     if (
-      typeof window !== 'undefined' &&
+      typeof window !== "undefined" &&
       window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
       onCompleteRef.current?.();
       return;
@@ -54,7 +59,7 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
 
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     let rafId = 0;
@@ -65,13 +70,18 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener("resize", resize);
 
     const w = window.innerWidth;
     const h = window.innerHeight;
     const particles: ConfettiParticle[] = [];
 
-    const spawnBurst = (originX: number, originY: number, baseAngle: number, count: number) => {
+    const spawnBurst = (
+      originX: number,
+      originY: number,
+      baseAngle: number,
+      count: number,
+    ) => {
       for (let i = 0; i < count; i += 1) {
         const spread = (Math.random() - 0.5) * 0.9;
         const angle = baseAngle + spread;
@@ -90,7 +100,7 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
           wobbleSpeed: 0.08 + Math.random() * 0.1,
           gravity: 0.22 + Math.random() * 0.08,
           drag: 0.985,
-          shape: Math.random() > 0.2 ? 'rect' : 'circle',
+          shape: Math.random() > 0.2 ? "rect" : "circle",
         });
       }
     };
@@ -105,7 +115,8 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
     const tick = (now: number) => {
       const elapsed = now - startTime;
       const progress = Math.min(1, elapsed / DURATION_MS);
-      const fadeAlpha = progress < 0.72 ? 1 : Math.max(0, 1 - (progress - 0.72) / 0.28);
+      const fadeAlpha =
+        progress < 0.72 ? 1 : Math.max(0, 1 - (progress - 0.72) / 0.28);
 
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       ctx.globalAlpha = fadeAlpha;
@@ -124,7 +135,7 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
         ctx.rotate(p.rotation);
         ctx.fillStyle = p.color;
 
-        if (p.shape === 'circle') {
+        if (p.shape === "circle") {
           ctx.beginPath();
           ctx.arc(0, 0, p.size * 0.45, 0, Math.PI * 2);
           ctx.fill();
@@ -134,7 +145,7 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
             -p.size * 0.5,
             -p.size * p.aspect * 0.5 * flutter,
             p.size,
-            p.size * p.aspect * flutter
+            p.size * p.aspect * flutter,
           );
         }
         ctx.restore();
@@ -152,7 +163,7 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
 
     return () => {
       cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
+      window.removeEventListener("resize", resize);
     };
   }, [active, triggerKey]);
 
@@ -161,7 +172,6 @@ export function FiCelebration({ active, triggerKey = 0, onComplete }: FiCelebrat
   return (
     <canvas
       ref={canvasRef}
-      aria-hidden="true"
       className="fixed inset-0 pointer-events-none z-50 w-full h-full"
     />
   );

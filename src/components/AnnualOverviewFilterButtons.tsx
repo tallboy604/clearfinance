@@ -1,18 +1,23 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, RotateCcw, SlidersHorizontal } from 'lucide-react';
-import { Category, Tag } from '../types/finance';
-import { MonthSlot, ReportPeriod } from '../utils/dateRange';
-import { compareTagsByName, getTagColor } from '../utils/tags';
+import {
+  ChevronDown,
+  ChevronRight,
+  RotateCcw,
+  SlidersHorizontal,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import type { Category, Tag } from "../types/finance";
+import type { MonthSlot, ReportPeriod } from "../utils/dateRange";
+import { compareTagsByName, getTagColor } from "../utils/tags";
 import {
   CategoryFilterTree,
   filterButtonClass,
   getFilterCategoryIds,
   UNCATEGORIZED_FILTER_ID,
-} from './CategoryFilterTree';
-import { ReportPeriodSelector } from './ReportPeriodSelector';
+} from "./CategoryFilterTree";
+import { ReportPeriodSelector } from "./ReportPeriodSelector";
 
 export { UNCATEGORIZED_FILTER_ID };
-export const UNTAGGED_TAG_FILTER_ID = '__UNTAGGED_TAG__';
+export const UNTAGGED_TAG_FILTER_ID = "__UNTAGGED_TAG__";
 
 interface AnnualOverviewFilterButtonsProps {
   monthSlots?: MonthSlot[];
@@ -30,6 +35,117 @@ interface AnnualOverviewFilterButtonsProps {
   onChangeMonths: (next: Set<number>) => void;
   transactionCount: number;
   hasExcludedInFilter: boolean;
+}
+
+function buildOverviewFilterSummary(params: {
+  periodLabel?: string;
+  isAllCategoriesSelected: boolean;
+  isAllTagsSelected: boolean;
+  hasTagFilter: boolean;
+  selectedCategoryCount: number;
+  totalCategoryCount: number;
+  selectedTagCount: number;
+  totalTagCount: number;
+}): string {
+  const parts: string[] = [];
+  if (params.periodLabel) parts.push(params.periodLabel);
+  if (params.isAllCategoriesSelected && params.isAllTagsSelected) {
+    parts.push(
+      params.hasTagFilter ? "All categories · All tags" : "All categories",
+    );
+  } else {
+    parts.push(
+      `${params.selectedCategoryCount}/${params.totalCategoryCount} categories`,
+    );
+    if (params.hasTagFilter) {
+      parts.push(`${params.selectedTagCount}/${params.totalTagCount} tags`);
+    }
+  }
+  return parts.join(" · ");
+}
+
+interface TagFilterSectionProps {
+  sortedTags: Tag[];
+  selectedTagIds: Set<string>;
+  selectedTagCount: number;
+  totalTagCount: number;
+  allTagKeys: Set<string>;
+  onChangeTagIds: (next: Set<string>) => void;
+  onToggleTagKey: (key: string) => void;
+}
+
+function TagFilterSection({
+  sortedTags,
+  selectedTagIds,
+  selectedTagCount,
+  totalTagCount,
+  allTagKeys,
+  onChangeTagIds,
+  onToggleTagKey,
+}: TagFilterSectionProps) {
+  const untaggedSelected = selectedTagIds.has(UNTAGGED_TAG_FILTER_ID);
+  return (
+    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            Tags
+          </span>
+          <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+            ({selectedTagCount}/{totalTagCount} selected)
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5 text-xs">
+          <button
+            type="button"
+            onClick={() => onChangeTagIds(new Set(allTagKeys))}
+            className="px-2 py-0.5 rounded text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline transition-colors cursor-pointer"
+          >
+            All
+          </button>
+          <span className="text-slate-300 dark:text-slate-700">·</span>
+          <button
+            type="button"
+            onClick={() => onChangeTagIds(new Set())}
+            className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:underline transition-colors cursor-pointer"
+          >
+            None
+          </button>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {sortedTags.map((tag, idx) => {
+          const isSelected = selectedTagIds.has(tag.id);
+          return (
+            <button
+              key={tag.id}
+              type="button"
+              onClick={() => onToggleTagKey(tag.id)}
+              className={`${filterButtonClass(isSelected ? "selected" : "unselected", true)} inline-flex items-center gap-1.5`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? "" : "opacity-45"}`}
+                style={{ backgroundColor: getTagColor(tag, idx) }}
+              />
+              <span className="truncate max-w-[160px]">{tag.name}</span>
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => onToggleTagKey(UNTAGGED_TAG_FILTER_ID)}
+          className={`${filterButtonClass(untaggedSelected ? "selected" : "unselected", true)} inline-flex items-center gap-1.5`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full shrink-0 bg-slate-500 ${untaggedSelected ? "" : "opacity-45"}`}
+          />
+          <span>Untagged</span>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function AnnualOverviewFilterButtons({
@@ -54,14 +170,15 @@ export function AnnualOverviewFilterButtons({
 
   const slots = useMemo<MonthSlot[]>(() => monthSlots ?? [], [monthSlots]);
 
-  const allMonthIndices = useMemo(
-    () => slots.map((_, idx) => idx),
-    [slots]
-  );
+  const allMonthIndices = useMemo(() => slots.map((_, idx) => idx), [slots]);
 
   const allCategoryIds = useMemo(
-    () => getFilterCategoryIds(categories, { includeExcluded: true, includeUncategorized: true }),
-    [categories]
+    () =>
+      getFilterCategoryIds(categories, {
+        includeExcluded: true,
+        includeUncategorized: true,
+      }),
+    [categories],
   );
 
   const sortedTags = useMemo(() => [...tags].sort(compareTagsByName), [tags]);
@@ -72,7 +189,8 @@ export function AnnualOverviewFilterButtons({
     return keys;
   }, [sortedTags]);
 
-  const hasTagFilter = sortedTags.length > 0 && Boolean(selectedTagIds) && Boolean(onChangeTagIds);
+  const hasTagFilter =
+    sortedTags.length > 0 && Boolean(selectedTagIds) && Boolean(onChangeTagIds);
 
   const totalCategoryCount = allCategoryIds.size;
   const selectedCategoryCount = useMemo(() => {
@@ -109,7 +227,10 @@ export function AnnualOverviewFilterButtons({
   };
 
   const resetAllFilters = () => {
-    if (allMonthIndices.length > 0 && selectedMonths.size < allMonthIndices.length) {
+    if (
+      allMonthIndices.length > 0 &&
+      selectedMonths.size < allMonthIndices.length
+    ) {
       onChangeMonths(new Set(allMonthIndices));
     }
     onChangeCategoryIds(new Set(allCategoryIds));
@@ -118,18 +239,16 @@ export function AnnualOverviewFilterButtons({
     }
   };
 
-  const summaryParts: string[] = [];
-  if (periodLabel) {
-    summaryParts.push(periodLabel);
-  }
-  if (isAllCategoriesSelected && isAllTagsSelected) {
-    summaryParts.push(hasTagFilter ? 'All categories · All tags' : 'All categories');
-  } else {
-    summaryParts.push(`${selectedCategoryCount}/${totalCategoryCount} categories`);
-    if (hasTagFilter) {
-      summaryParts.push(`${selectedTagCount}/${totalTagCount} tags`);
-    }
-  }
+  const summaryText = buildOverviewFilterSummary({
+    periodLabel,
+    isAllCategoriesSelected,
+    isAllTagsSelected,
+    hasTagFilter,
+    selectedCategoryCount,
+    totalCategoryCount,
+    selectedTagCount,
+    totalTagCount,
+  });
 
   return (
     <div className="bg-slate-50/60 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
@@ -148,7 +267,7 @@ export function AnnualOverviewFilterButtons({
             Filters
           </span>
           <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-            {summaryParts.join(' · ')}
+            {summaryText}
           </span>
           <span className="text-slate-400 group-hover:text-slate-700 dark:group-hover:text-slate-200 transition-colors">
             {isExpanded ? (
@@ -178,7 +297,8 @@ export function AnnualOverviewFilterButtons({
           )}
 
           <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400">
-            {transactionCount.toLocaleString()} transaction{transactionCount === 1 ? '' : 's'}
+            {transactionCount.toLocaleString()} transaction
+            {transactionCount === 1 ? "" : "s"}
           </span>
         </div>
       </div>
@@ -201,7 +321,7 @@ export function AnnualOverviewFilterButtons({
           )}
 
           {/* Category Tree Filter Section */}
-          <div className={reportPeriod && onChangeReportPeriod ? '' : ''}>
+          <div>
             <CategoryFilterTree
               categories={categories}
               selectedCategoryIds={selectedCategoryIds}
@@ -213,71 +333,15 @@ export function AnnualOverviewFilterButtons({
 
           {/* Tag Filter Section */}
           {hasTagFilter && selectedTagIds && onChangeTagIds && (
-            <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    Tags
-                  </span>
-                  <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    ({selectedTagCount}/{totalTagCount} selected)
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => onChangeTagIds(new Set(allTagKeys))}
-                    className="px-2 py-0.5 rounded text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline transition-colors cursor-pointer"
-                  >
-                    All
-                  </button>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <button
-                    type="button"
-                    onClick={() => onChangeTagIds(new Set())}
-                    className="px-2 py-0.5 rounded text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:underline transition-colors cursor-pointer"
-                  >
-                    None
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {sortedTags.map((tag, idx) => {
-                  const isSelected = selectedTagIds.has(tag.id);
-                  return (
-                    <button
-                      key={tag.id}
-                      type="button"
-                      onClick={() => toggleTagKey(tag.id)}
-                      className={`${filterButtonClass(isSelected ? 'selected' : 'unselected', true)} inline-flex items-center gap-1.5`}
-                    >
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? '' : 'opacity-45'}`}
-                        style={{ backgroundColor: getTagColor(tag, idx) }}
-                      />
-                      <span className="truncate max-w-[160px]">{tag.name}</span>
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() => toggleTagKey(UNTAGGED_TAG_FILTER_ID)}
-                  className={`${filterButtonClass(
-                    selectedTagIds.has(UNTAGGED_TAG_FILTER_ID) ? 'selected' : 'unselected',
-                    true
-                  )} inline-flex items-center gap-1.5`}
-                >
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 bg-slate-500 ${
-                      selectedTagIds.has(UNTAGGED_TAG_FILTER_ID) ? '' : 'opacity-45'
-                    }`}
-                  />
-                  <span>Untagged</span>
-                </button>
-              </div>
-            </div>
+            <TagFilterSection
+              sortedTags={sortedTags}
+              selectedTagIds={selectedTagIds}
+              selectedTagCount={selectedTagCount}
+              totalTagCount={totalTagCount}
+              allTagKeys={allTagKeys}
+              onChangeTagIds={onChangeTagIds}
+              onToggleTagKey={toggleTagKey}
+            />
           )}
         </div>
       )}

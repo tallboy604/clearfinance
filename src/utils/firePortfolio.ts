@@ -1,4 +1,4 @@
-import {
+import type {
   FireAccount,
   FireActiveDateRange,
   FireAssetClass,
@@ -9,8 +9,8 @@ import {
   FirePortfolioAssetType,
   FirePortfolioValuation,
   FireStandardAssetClassId,
-} from '../types/fire';
-import { generateId } from './defaults';
+} from "../types/fire";
+import { generateId } from "./defaults";
 import {
   FIRE_PORTFOLIO_ASSET_TYPE_OPTIONS,
   getPortfolioAssetTypeLabel,
@@ -20,10 +20,10 @@ import {
   STANDARD_GEOGRAPHIES,
   UNALLOCATED_ASSET_CLASS_COLOR,
   UNSPECIFIED_GEOGRAPHY_COLOR,
-} from './fireDefaults';
+} from "./fireDefaults";
 
-export const UNALLOCATED_ASSET_CLASS_ID = '__unallocated__';
-export const UNSPECIFIED_GEOGRAPHY_ID = '__unspecified_geo__';
+export const UNALLOCATED_ASSET_CLASS_ID = "__unallocated__";
+export const UNSPECIFIED_GEOGRAPHY_ID = "__unspecified_geo__";
 
 export interface PortfolioGroupTotal {
   key: string;
@@ -98,11 +98,11 @@ export interface PortfolioValuationPoint {
 export function collectInstitutions(
   explicitInstitutions: string[] = [],
   accounts: FireAccount[] = [],
-  assets: FirePortfolioAsset[] = []
+  assets: FirePortfolioAsset[] = [],
 ): string[] {
   const seen = new Map<string, string>();
   const add = (raw: string | undefined | null) => {
-    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
     if (!trimmed) return;
     const key = trimmed.toLowerCase();
     if (!seen.has(key)) {
@@ -115,18 +115,18 @@ export function collectInstitutions(
   return Array.from(seen.values()).sort((a, b) => a.localeCompare(b));
 }
 
-export type ActiveDateStatus = 'active' | 'upcoming' | 'inactive';
+export type ActiveDateStatus = "active" | "upcoming" | "inactive";
 
 export interface EffectiveActiveStatus {
   isActive: boolean;
   status: ActiveDateStatus;
-  source: 'account' | 'institution' | null;
+  source: "account" | "institution" | null;
   activeFrom: string | null;
   activeTo: string | null;
 }
 
 export function normalizeIsoDateOrNull(raw: unknown): string | null {
-  if (typeof raw !== 'string') return null;
+  if (typeof raw !== "string") return null;
   const trimmed = raw.trim().slice(0, 10);
   return /^\d{4}-\d{2}-\d{2}$/.test(trimmed) ? trimmed : null;
 }
@@ -137,7 +137,7 @@ export function getInstitutionKey(name: string): string {
 
 export function getInstitutionActiveRange(
   institutionName: string,
-  ranges?: Record<string, FireActiveDateRange>
+  ranges?: Record<string, FireActiveDateRange>,
 ): FireActiveDateRange | null {
   if (!ranges) return null;
   const key = getInstitutionKey(institutionName);
@@ -159,81 +159,93 @@ export function getInstitutionActiveRange(
 export function getActiveRangeStatus(
   targetDate: string,
   activeFrom?: string | null,
-  activeTo?: string | null
+  activeTo?: string | null,
 ): ActiveDateStatus {
   const ref = normalizeIsoDateOrNull(targetDate);
-  if (!ref) return 'active';
+  if (!ref) return "active";
   const from = normalizeIsoDateOrNull(activeFrom);
   const to = normalizeIsoDateOrNull(activeTo);
-  if (from && ref < from) return 'upcoming';
-  if (to && ref > to) return 'inactive';
-  return 'active';
+  if (from && ref < from) return "upcoming";
+  if (to && ref > to) return "inactive";
+  return "active";
 }
 
 export function isInstitutionActiveOnDate(
   institutionName: string,
   targetDate: string,
-  ranges?: Record<string, FireActiveDateRange>
+  ranges?: Record<string, FireActiveDateRange>,
 ): boolean {
   const range = getInstitutionActiveRange(institutionName, ranges);
   if (!range) return true;
-  return getActiveRangeStatus(targetDate, range.activeFrom, range.activeTo) === 'active';
+  return (
+    getActiveRangeStatus(targetDate, range.activeFrom, range.activeTo) ===
+    "active"
+  );
 }
 
 export function getEffectiveAccountActiveStatus(
-  account: Pick<FireAccount, 'institution' | 'activeFrom' | 'activeTo'>,
+  account: Pick<FireAccount, "institution" | "activeFrom" | "activeTo">,
   targetDate: string,
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): EffectiveActiveStatus {
   const acctFrom = normalizeIsoDateOrNull(account.activeFrom);
   const acctTo = normalizeIsoDateOrNull(account.activeTo);
   const acctStatus = getActiveRangeStatus(targetDate, acctFrom, acctTo);
 
-  const instRange = getInstitutionActiveRange(account.institution, institutionRanges);
+  const instRange = getInstitutionActiveRange(
+    account.institution,
+    institutionRanges,
+  );
   const instFrom = normalizeIsoDateOrNull(instRange?.activeFrom);
   const instTo = normalizeIsoDateOrNull(instRange?.activeTo);
   const instStatus = getActiveRangeStatus(targetDate, instFrom, instTo);
 
-  if (acctStatus !== 'active') {
+  if (acctStatus !== "active") {
     return {
       isActive: false,
       status: acctStatus,
-      source: 'account',
+      source: "account",
       activeFrom: acctFrom,
       activeTo: acctTo,
     };
   }
-  if (instStatus !== 'active') {
+  if (instStatus !== "active") {
     return {
       isActive: false,
       status: instStatus,
-      source: 'institution',
+      source: "institution",
       activeFrom: instFrom,
       activeTo: instTo,
     };
   }
   return {
     isActive: true,
-    status: 'active',
-    source: acctFrom || acctTo ? 'account' : instFrom || instTo ? 'institution' : null,
+    status: "active",
+    source:
+      acctFrom || acctTo
+        ? "account"
+        : instFrom || instTo
+          ? "institution"
+          : null,
     activeFrom: acctFrom ?? instFrom,
     activeTo: acctTo ?? instTo,
   };
 }
 
 export function isAccountActiveOnDate(
-  account: Pick<FireAccount, 'institution' | 'activeFrom' | 'activeTo'>,
+  account: Pick<FireAccount, "institution" | "activeFrom" | "activeTo">,
   targetDate: string,
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): boolean {
-  return getEffectiveAccountActiveStatus(account, targetDate, institutionRanges).isActive;
+  return getEffectiveAccountActiveStatus(account, targetDate, institutionRanges)
+    .isActive;
 }
 
 export function isAssetActiveOnDate(
-  asset: Pick<FirePortfolioAsset, 'accountId' | 'institution'>,
+  asset: Pick<FirePortfolioAsset, "accountId" | "institution">,
   targetDate: string,
   accountById: Map<string, FireAccount>,
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): boolean {
   if (asset.accountId) {
     const acct = accountById.get(asset.accountId);
@@ -241,12 +253,16 @@ export function isAssetActiveOnDate(
       return isAccountActiveOnDate(acct, targetDate, institutionRanges);
     }
   }
-  return isInstitutionActiveOnDate(asset.institution, targetDate, institutionRanges);
+  return isInstitutionActiveOnDate(
+    asset.institution,
+    targetDate,
+    institutionRanges,
+  );
 }
 
 export function formatActiveDateRange(
   activeFrom?: string | null,
-  activeTo?: string | null
+  activeTo?: string | null,
 ): string | null {
   const from = normalizeIsoDateOrNull(activeFrom);
   const to = normalizeIsoDateOrNull(activeTo);
@@ -259,18 +275,18 @@ export function formatActiveDateRange(
 export function formatShortActiveStatusLabel(
   status: ActiveDateStatus,
   activeFrom?: string | null,
-  activeTo?: string | null
+  activeTo?: string | null,
 ): string | null {
   const from = normalizeIsoDateOrNull(activeFrom);
   const to = normalizeIsoDateOrNull(activeTo);
-  if (status === 'upcoming' && from) return `Starts ${from}`;
-  if (status === 'inactive' && to) return `Ended ${to}`;
+  if (status === "upcoming" && from) return `Starts ${from}`;
+  if (status === "inactive" && to) return `Ended ${to}`;
   return formatActiveDateRange(from, to);
 }
 
 export function normalizeJointOwnerIds(
   jointOwnerIds: ReadonlyArray<string> | undefined | null,
-  people: ReadonlyArray<FirePerson>
+  people: ReadonlyArray<FirePerson>,
 ): string[] {
   if (!jointOwnerIds || jointOwnerIds.length === 0) return [];
   const validSet = new Set(jointOwnerIds);
@@ -280,24 +296,25 @@ export function normalizeJointOwnerIds(
 export function getOwnerGroupKey(
   ownerId: string | null,
   jointOwnerIds?: ReadonlyArray<string>,
-  people: ReadonlyArray<FirePerson> = []
+  people: ReadonlyArray<FirePerson> = [],
 ): string {
   if (ownerId) return ownerId;
-  const resolved = people.length > 0 ? normalizeJointOwnerIds(jointOwnerIds, people) : [];
-  return resolved.length > 0 ? `__joint__:${resolved.join(',')}` : '__joint__';
+  const resolved =
+    people.length > 0 ? normalizeJointOwnerIds(jointOwnerIds, people) : [];
+  return resolved.length > 0 ? `__joint__:${resolved.join(",")}` : "__joint__";
 }
 
 function getPersonShortName(person: FirePerson): string {
   if (person.name.trim()) return person.name.trim();
-  if (person.role === 'primary') return 'Primary Planner';
-  if (person.role === 'spouse') return 'Spouse / Partner';
-  return 'Child';
+  if (person.role === "primary") return "Primary Planner";
+  if (person.role === "spouse") return "Spouse / Partner";
+  return "Child";
 }
 
 export function getOwnerDisplayName(
   ownerId: string | null,
   people: FirePerson[],
-  jointOwnerIds?: ReadonlyArray<string>
+  jointOwnerIds?: ReadonlyArray<string>,
 ): string {
   if (ownerId) {
     const person = people.find((p) => p.id === ownerId);
@@ -311,17 +328,17 @@ export function getOwnerDisplayName(
       .map(getPersonShortName);
     if (names.length === 1) return `Joint (${names[0]})`;
     if (names.length === 2) return `Joint (${names[0]} & ${names[1]})`;
-    return `Joint (${names.slice(0, -1).join(', ')} & ${names[names.length - 1]})`;
+    return `Joint (${names.slice(0, -1).join(", ")} & ${names[names.length - 1]})`;
   }
-  return 'Joint';
+  return "Joint";
 }
 
 export function sortValuationsAsc(
-  valuations: FirePortfolioValuation[] | undefined
+  valuations: FirePortfolioValuation[] | undefined,
 ): FirePortfolioValuation[] {
   if (!valuations || valuations.length === 0) return [];
   return [...valuations].sort(
-    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)
+    (a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id),
   );
 }
 
@@ -332,7 +349,7 @@ export function sortValuationsAsc(
 export function syncPortfolioWithValuations(
   portfolio: FirePortfolio,
   accounts: FireAccount[] = [],
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): FirePortfolio {
   const rawSorted = sortValuationsAsc(portfolio.valuations);
   if (rawSorted.length === 0) {
@@ -343,7 +360,8 @@ export function syncPortfolioWithValuations(
   }
 
   const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
+  const enforceActiveRanges =
+    accountById.size > 0 || Boolean(institutionRanges);
 
   // Clean up any spurious assetDates where an unchanged balance was mistakenly stamped with v.date
   const sorted = rawSorted.map((v, idx) => {
@@ -355,8 +373,8 @@ export function syncPortfolioWithValuations(
       if (
         d === v.date &&
         prev &&
-        Object.prototype.hasOwnProperty.call(prev.values, assetId) &&
-        Object.prototype.hasOwnProperty.call(v.values, assetId) &&
+        Object.hasOwn(prev.values, assetId) &&
+        Object.hasOwn(v.values, assetId) &&
         Math.abs(v.values[assetId] - prev.values[assetId]) < 0.5
       ) {
         if (prev.assetDates?.[assetId]) {
@@ -376,10 +394,13 @@ export function syncPortfolioWithValuations(
 
   const latest = sorted[sorted.length - 1];
   const nextAssets = portfolio.assets.map((asset) => {
-    if (enforceActiveRanges && !isAssetActiveOnDate(asset, latest.date, accountById, institutionRanges)) {
+    if (
+      enforceActiveRanges &&
+      !isAssetActiveOnDate(asset, latest.date, accountById, institutionRanges)
+    ) {
       return asset.value !== 0 ? { ...asset, value: 0 } : asset;
     }
-    if (Object.prototype.hasOwnProperty.call(latest.values, asset.id)) {
+    if (Object.hasOwn(latest.values, asset.id)) {
       const nextVal = Number.isFinite(latest.values[asset.id])
         ? Math.max(0, latest.values[asset.id])
         : 0;
@@ -395,13 +416,33 @@ export function syncPortfolioWithValuations(
   };
 }
 
+function clampNonNegativeFinite(val: number): number {
+  return Number.isFinite(val) ? Math.max(0, val) : 0;
+}
+
+function buildInitialValuationSnapshot(
+  asOfDate: string,
+  assets: FirePortfolioAsset[],
+): FirePortfolioValuation {
+  const values: Record<string, number> = {};
+  for (const asset of assets) {
+    values[asset.id] = clampNonNegativeFinite(asset.value);
+  }
+  return {
+    id: generateId("val"),
+    date: asOfDate,
+    values,
+    note: "Initial valuation",
+  };
+}
+
 /**
  * Updates the latest valuation snapshot (or creates one if none exist)
  * with values from the given portfolio.assets list.
  */
 export function upsertLatestValuationFromAssets(
   portfolio: FirePortfolio,
-  assetIdsToSync?: string[]
+  assetIdsToSync?: string[],
 ): FirePortfolio {
   const sorted = sortValuationsAsc(portfolio.valuations);
   const assets = portfolio.assets;
@@ -410,34 +451,24 @@ export function upsertLatestValuationFromAssets(
     if (assets.length === 0) {
       return { ...portfolio, valuations: [] };
     }
-    const values: Record<string, number> = {};
-    for (const asset of assets) {
-      values[asset.id] = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
-    }
     return {
       ...portfolio,
-      valuations: [
-        {
-          id: generateId('val'),
-          date: portfolio.asOfDate,
-          values,
-          note: 'Initial valuation',
-        },
-      ],
+      valuations: [buildInitialValuationSnapshot(portfolio.asOfDate, assets)],
     };
   }
 
   const latestIdx = sorted.length - 1;
   const latest = sorted[latestIdx];
   const nextValues: Record<string, number> = { ...latest.values };
-  const nextAssetDates: Record<string, string> = { ...(latest.assetDates ?? {}) };
+  const nextAssetDates: Record<string, string> = {
+    ...(latest.assetDates ?? {}),
+  };
   const targetIds = assetIdsToSync ? new Set(assetIdsToSync) : null;
 
   for (const asset of assets) {
-    if (!targetIds || targetIds.has(asset.id)) {
-      nextValues[asset.id] = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
-      nextAssetDates[asset.id] = latest.date;
-    }
+    if (targetIds && !targetIds.has(asset.id)) continue;
+    nextValues[asset.id] = clampNonNegativeFinite(asset.value);
+    nextAssetDates[asset.id] = latest.date;
   }
 
   const updatedValuations = sorted.map((v, idx) =>
@@ -445,9 +476,11 @@ export function upsertLatestValuationFromAssets(
       ? {
           ...v,
           values: nextValues,
-          ...(Object.keys(nextAssetDates).length > 0 ? { assetDates: nextAssetDates } : {}),
+          ...(Object.keys(nextAssetDates).length > 0
+            ? { assetDates: nextAssetDates }
+            : {}),
         }
-      : v
+      : v,
   );
 
   return {
@@ -463,7 +496,7 @@ export function upsertLatestValuationFromAssets(
  */
 export function syncAssetsWithAccounts(
   assets: FirePortfolioAsset[],
-  accounts: FireAccount[]
+  accounts: FireAccount[],
 ): FirePortfolioAsset[] {
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   return assets.map((asset) => {
@@ -474,7 +507,9 @@ export function syncAssetsWithAccounts(
     }
     const nextOwnerId = acct.ownerId ?? null;
     const nextJointOwnerIds =
-      nextOwnerId === null && acct.jointOwnerIds && acct.jointOwnerIds.length > 0
+      nextOwnerId === null &&
+      acct.jointOwnerIds &&
+      acct.jointOwnerIds.length > 0
         ? acct.jointOwnerIds
         : undefined;
     const next: FirePortfolioAsset = {
@@ -492,6 +527,71 @@ export function syncAssetsWithAccounts(
   });
 }
 
+function seedValuationAssetEntry(
+  asset: FirePortfolioAsset,
+  targetAssetId: string,
+  safeVal: number,
+  date: string,
+  seedSource: FirePortfolioValuation | null,
+  fallbackAsOfDate: string | undefined,
+  enforceActiveRanges: boolean,
+  accountById: Map<string, FireAccount>,
+  institutionRanges?: Record<string, FireActiveDateRange>,
+): { value: number; assetDate: string } | null {
+  if (asset.id === targetAssetId) {
+    return { value: safeVal, assetDate: date };
+  }
+  if (
+    enforceActiveRanges &&
+    !isAssetActiveOnDate(asset, date, accountById, institutionRanges)
+  ) {
+    return null;
+  }
+  if (seedSource && Object.hasOwn(seedSource.values, asset.id)) {
+    return {
+      value: Math.max(0, seedSource.values[asset.id]),
+      assetDate: seedSource.assetDates?.[asset.id] ?? seedSource.date,
+    };
+  }
+  return {
+    value: clampNonNegativeFinite(asset.value),
+    assetDate: seedSource?.date ?? fallbackAsOfDate ?? date,
+  };
+}
+
+function buildNewValuationSnapshotForDate(params: {
+  portfolio: FirePortfolio;
+  sorted: FirePortfolioValuation[];
+  date: string;
+  assetId: string;
+  safeVal: number;
+  enforceActiveRanges: boolean;
+  accountById: Map<string, FireAccount>;
+  institutionRanges?: Record<string, FireActiveDateRange>;
+}): FirePortfolioValuation {
+  const prior = params.sorted.filter((v) => v.date < params.date);
+  const seedSource = prior.length > 0 ? prior[prior.length - 1] : null;
+  const values: Record<string, number> = {};
+  const assetDates: Record<string, string> = {};
+  for (const asset of params.portfolio.assets) {
+    const seeded = seedValuationAssetEntry(
+      asset,
+      params.assetId,
+      params.safeVal,
+      params.date,
+      seedSource,
+      params.portfolio.asOfDate,
+      params.enforceActiveRanges,
+      params.accountById,
+      params.institutionRanges,
+    );
+    if (!seeded) continue;
+    values[asset.id] = seeded.value;
+    assetDates[asset.id] = seeded.assetDate;
+  }
+  return { id: generateId("val"), date: params.date, values, assetDates };
+}
+
 /**
  * Records or updates an asset's value on a specific valuation date (YYYY-MM-DD).
  * If no valuation exists on that date, creates one carrying forward the latest known
@@ -503,61 +603,38 @@ export function upsertValuationForDate(
   assetId: string,
   value: number,
   accounts: FireAccount[] = [],
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): FirePortfolio {
-  const safeVal = Number.isFinite(value) ? Math.max(0, value) : 0;
+  const safeVal = clampNonNegativeFinite(value);
   const sorted = sortValuationsAsc(portfolio.valuations);
   const existingIdx = sorted.findIndex((v) => v.date === date);
   const accountById = new Map(accounts.map((a) => [a.id, a]));
-  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
+  const enforceActiveRanges =
+    accountById.size > 0 || Boolean(institutionRanges);
 
   let nextValuations: FirePortfolioValuation[];
   if (existingIdx >= 0) {
     nextValuations = sorted.map((v, idx) => {
       if (idx !== existingIdx) return v;
-      const nextAssetDates: Record<string, string> = { ...(v.assetDates ?? {}) };
-      nextAssetDates[assetId] = date;
       return {
         ...v,
-        values: {
-          ...v.values,
-          [assetId]: safeVal,
-        },
-        assetDates: nextAssetDates,
+        values: { ...v.values, [assetId]: safeVal },
+        assetDates: { ...(v.assetDates ?? {}), [assetId]: date },
       };
     });
   } else {
-    // Carry forward prior snapshot balances on or before the target date, or current asset values
-    const prior = sorted.filter((v) => v.date < date);
-    const seedSource = prior.length > 0 ? prior[prior.length - 1] : null;
-    const values: Record<string, number> = {};
-    const assetDates: Record<string, string> = {};
-    for (const asset of portfolio.assets) {
-      if (asset.id === assetId) {
-        values[asset.id] = safeVal;
-        assetDates[asset.id] = date;
-      } else if (
-        enforceActiveRanges &&
-        !isAssetActiveOnDate(asset, date, accountById, institutionRanges)
-      ) {
-        // Do not carry forward balances onto snapshot dates outside the account's active range
-        continue;
-      } else if (seedSource && Object.prototype.hasOwnProperty.call(seedSource.values, asset.id)) {
-        values[asset.id] = Math.max(0, seedSource.values[asset.id]);
-        assetDates[asset.id] = seedSource.assetDates?.[asset.id] ?? seedSource.date;
-      } else {
-        values[asset.id] = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
-        assetDates[asset.id] = seedSource?.date ?? portfolio.asOfDate ?? date;
-      }
-    }
     nextValuations = [
       ...sorted,
-      {
-        id: generateId('val'),
+      buildNewValuationSnapshotForDate({
+        portfolio,
+        sorted,
         date,
-        values,
-        assetDates,
-      },
+        assetId,
+        safeVal,
+        enforceActiveRanges,
+        accountById,
+        institutionRanges,
+      }),
     ];
   }
 
@@ -567,15 +644,16 @@ export function upsertValuationForDate(
       valuations: nextValuations,
     },
     accounts,
-    institutionRanges
+    institutionRanges,
   );
 }
 
 export function getAssetClassAllocationBreakdown(
   asset: FirePortfolioAsset,
-  assetClasses: ReadonlyArray<FireAssetClass> = STANDARD_ASSET_CLASSES
+  assetClasses: ReadonlyArray<FireAssetClass> = STANDARD_ASSET_CLASSES,
 ): AssetAllocationBreakdown {
-  const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
+  const effectiveClasses =
+    assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
   const classMap = new Map(effectiveClasses.map((ac) => [ac.id, ac]));
   const items: AssetAllocationItem[] = [];
   let allocatedPct = 0;
@@ -583,7 +661,9 @@ export function getAssetClassAllocationBreakdown(
   for (const alloc of asset.allocations ?? []) {
     const ac = classMap.get(alloc.assetClassId);
     if (!ac) continue;
-    const pct = Number.isFinite(alloc.percentage) ? Math.max(0, Math.min(100, alloc.percentage)) : 0;
+    const pct = Number.isFinite(alloc.percentage)
+      ? Math.max(0, Math.min(100, alloc.percentage))
+      : 0;
     const usablePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
     if (usablePct <= 0) continue;
     items.push({
@@ -607,7 +687,7 @@ export function getAssetClassAllocationBreakdown(
 }
 
 export function getGeographyAllocationBreakdown(
-  asset: FirePortfolioAsset
+  asset: FirePortfolioAsset,
 ): AssetGeographyBreakdown {
   const geoMap = new Map(STANDARD_GEOGRAPHIES.map((g) => [g.id, g]));
   const items: AssetGeographyItem[] = [];
@@ -616,7 +696,9 @@ export function getGeographyAllocationBreakdown(
   for (const geo of asset.geographyAllocations ?? []) {
     const def = geoMap.get(geo.geographyId);
     if (!def) continue;
-    const pct = Number.isFinite(geo.percentage) ? Math.max(0, Math.min(100, geo.percentage)) : 0;
+    const pct = Number.isFinite(geo.percentage)
+      ? Math.max(0, Math.min(100, geo.percentage))
+      : 0;
     const usablePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
     if (usablePct <= 0) continue;
     items.push({
@@ -639,17 +721,54 @@ export function getGeographyAllocationBreakdown(
   };
 }
 
+function clampPercent(raw: number): number {
+  return Number.isFinite(raw) ? Math.max(0, Math.min(100, raw)) : 0;
+}
+
+function accumulateSingleAssetClasses(
+  asset: FirePortfolioAsset,
+  val: number,
+  validClassIds: Set<string>,
+  map: Record<string, { amount: number; count: number }>,
+): { unallocatedAmount: number; countedUnallocated: boolean } {
+  let allocatedPct = 0;
+  const seenForAsset = new Set<string>();
+
+  for (const alloc of asset.allocations ?? []) {
+    if (!validClassIds.has(alloc.assetClassId)) continue;
+    const pct = clampPercent(alloc.percentage);
+    const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
+    if (effectivePct <= 0) continue;
+    allocatedPct += effectivePct;
+    map[alloc.assetClassId].amount += val * (effectivePct / 100);
+    if (!seenForAsset.has(alloc.assetClassId)) {
+      map[alloc.assetClassId].count += 1;
+      seenForAsset.add(alloc.assetClassId);
+    }
+  }
+
+  const remainingPct = Math.max(0, 100 - allocatedPct);
+  if (remainingPct <= 0.001) {
+    return { unallocatedAmount: 0, countedUnallocated: false };
+  }
+  return {
+    unallocatedAmount: val * (remainingPct / 100),
+    countedUnallocated: val > 0 || (asset.allocations ?? []).length === 0,
+  };
+}
+
 function computeAssetClassTotals(
   assets: FirePortfolioAsset[],
   assetClasses: ReadonlyArray<FireAssetClass>,
-  getValue: (asset: FirePortfolioAsset) => number
+  getValue: (asset: FirePortfolioAsset) => number,
 ): {
   map: Record<string, { amount: number; count: number }>;
   unallocatedAmount: number;
   unallocatedCount: number;
   totalBalance: number;
 } {
-  const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
+  const effectiveClasses =
+    assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
   const validClassIds = new Set<string>(effectiveClasses.map((ac) => ac.id));
   const map: Record<string, { amount: number; count: number }> = {};
   for (const ac of effectiveClasses) {
@@ -663,41 +782,68 @@ function computeAssetClassTotals(
   for (const asset of assets) {
     const val = Math.max(0, getValue(asset));
     totalBalance += val;
-
-    let allocatedPct = 0;
-    const seenForAsset = new Set<string>();
-
-    for (const alloc of asset.allocations ?? []) {
-      if (!validClassIds.has(alloc.assetClassId)) continue;
-      const pct = Number.isFinite(alloc.percentage)
-        ? Math.max(0, Math.min(100, alloc.percentage))
-        : 0;
-      if (pct <= 0) continue;
-      const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
-      if (effectivePct <= 0) continue;
-      allocatedPct += effectivePct;
-      map[alloc.assetClassId].amount += val * (effectivePct / 100);
-      if (!seenForAsset.has(alloc.assetClassId)) {
-        map[alloc.assetClassId].count += 1;
-        seenForAsset.add(alloc.assetClassId);
-      }
-    }
-
-    const remainingPct = Math.max(0, 100 - allocatedPct);
-    if (remainingPct > 0.001) {
-      unallocatedAmount += val * (remainingPct / 100);
-      if (val > 0 || (asset.allocations ?? []).length === 0) {
-        unallocatedCount += 1;
-      }
-    }
+    const res = accumulateSingleAssetClasses(asset, val, validClassIds, map);
+    unallocatedAmount += res.unallocatedAmount;
+    if (res.countedUnallocated) unallocatedCount += 1;
   }
 
   return { map, unallocatedAmount, unallocatedCount, totalBalance };
 }
 
+function accumulateSingleAssetGeography(
+  asset: FirePortfolioAsset,
+  val: number,
+  validGeoIds: Set<string>,
+  map: Record<string, { amount: number; count: number }>,
+): {
+  classifiedAmount: number;
+  unspecifiedAmount: number;
+  countedUnspecified: boolean;
+  hasGeoConfig: boolean;
+} {
+  let allocatedPct = 0;
+  let classifiedAmount = 0;
+  let hasGeoConfig = false;
+  const seenForAsset = new Set<string>();
+
+  for (const geo of asset.geographyAllocations ?? []) {
+    if (!validGeoIds.has(geo.geographyId)) continue;
+    const pct = clampPercent(geo.percentage);
+    if (pct <= 0) continue;
+    hasGeoConfig = true;
+    const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
+    if (effectivePct <= 0) continue;
+    allocatedPct += effectivePct;
+    const amt = val * (effectivePct / 100);
+    classifiedAmount += amt;
+    map[geo.geographyId].amount += amt;
+    if (!seenForAsset.has(geo.geographyId)) {
+      map[geo.geographyId].count += 1;
+      seenForAsset.add(geo.geographyId);
+    }
+  }
+
+  const remainingPct = Math.max(0, 100 - allocatedPct);
+  if (remainingPct <= 0.001) {
+    return {
+      classifiedAmount,
+      unspecifiedAmount: 0,
+      countedUnspecified: false,
+      hasGeoConfig,
+    };
+  }
+  return {
+    classifiedAmount,
+    unspecifiedAmount: val * (remainingPct / 100),
+    countedUnspecified:
+      val > 0 || (asset.geographyAllocations ?? []).length === 0,
+    hasGeoConfig,
+  };
+}
+
 function computeGeographyTotals(
   assets: FirePortfolioAsset[],
-  getValue: (asset: FirePortfolioAsset) => number
+  getValue: (asset: FirePortfolioAsset) => number,
 ): {
   map: Record<string, { amount: number; count: number }>;
   classifiedAmount: number;
@@ -721,36 +867,11 @@ function computeGeographyTotals(
   for (const asset of assets) {
     const val = Math.max(0, getValue(asset));
     totalBalance += val;
-
-    let allocatedPct = 0;
-    const seenForAsset = new Set<string>();
-
-    for (const geo of asset.geographyAllocations ?? []) {
-      if (!validGeoIds.has(geo.geographyId)) continue;
-      const pct = Number.isFinite(geo.percentage)
-        ? Math.max(0, Math.min(100, geo.percentage))
-        : 0;
-      if (pct <= 0) continue;
-      hasAnyGeoConfig = true;
-      const effectivePct = Math.min(pct, Math.max(0, 100 - allocatedPct));
-      if (effectivePct <= 0) continue;
-      allocatedPct += effectivePct;
-      const amt = val * (effectivePct / 100);
-      classifiedAmount += amt;
-      map[geo.geographyId].amount += amt;
-      if (!seenForAsset.has(geo.geographyId)) {
-        map[geo.geographyId].count += 1;
-        seenForAsset.add(geo.geographyId);
-      }
-    }
-
-    const remainingPct = Math.max(0, 100 - allocatedPct);
-    if (remainingPct > 0.001) {
-      unspecifiedAmount += val * (remainingPct / 100);
-      if (val > 0 || (asset.geographyAllocations ?? []).length === 0) {
-        unspecifiedCount += 1;
-      }
-    }
+    const res = accumulateSingleAssetGeography(asset, val, validGeoIds, map);
+    classifiedAmount += res.classifiedAmount;
+    unspecifiedAmount += res.unspecifiedAmount;
+    if (res.countedUnspecified) unspecifiedCount += 1;
+    if (res.hasGeoConfig) hasAnyGeoConfig = true;
   }
 
   return {
@@ -765,16 +886,17 @@ function computeGeographyTotals(
 
 export function getPortfolioAssetClassSummary(
   assets: FirePortfolioAsset[],
-  assetClasses: ReadonlyArray<FireAssetClass> = STANDARD_ASSET_CLASSES
+  assetClasses: ReadonlyArray<FireAssetClass> = STANDARD_ASSET_CLASSES,
 ): PortfolioGroupTotal[] {
-  const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
-  const { map, unallocatedAmount, unallocatedCount, totalBalance } = computeAssetClassTotals(
-    assets,
-    effectiveClasses,
-    (asset) => (Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0)
-  );
+  const effectiveClasses =
+    assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
+  const { map, unallocatedAmount, unallocatedCount, totalBalance } =
+    computeAssetClassTotals(assets, effectiveClasses, (asset) =>
+      Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0,
+    );
 
-  const pctOf = (amount: number) => (totalBalance > 0 ? (amount / totalBalance) * 100 : 0);
+  const pctOf = (amount: number) =>
+    totalBalance > 0 ? (amount / totalBalance) * 100 : 0;
 
   const rows: PortfolioGroupTotal[] = effectiveClasses.map((ac) => {
     const entry = map[ac.id] ?? { amount: 0, count: 0 };
@@ -791,7 +913,7 @@ export function getPortfolioAssetClassSummary(
   if (unallocatedAmount > 0.5) {
     rows.push({
       key: UNALLOCATED_ASSET_CLASS_ID,
-      label: 'Unallocated',
+      label: "Unallocated",
       total: unallocatedAmount,
       pct: pctOf(unallocatedAmount),
       count: unallocatedCount,
@@ -802,9 +924,10 @@ export function getPortfolioAssetClassSummary(
   return rows;
 }
 
-export function getPortfolioGeographySummary(
-  assets: FirePortfolioAsset[]
-): { rows: PortfolioGroupTotal[]; hasAnyGeoConfig: boolean } {
+export function getPortfolioGeographySummary(assets: FirePortfolioAsset[]): {
+  rows: PortfolioGroupTotal[];
+  hasAnyGeoConfig: boolean;
+} {
   const {
     map,
     unspecifiedAmount,
@@ -812,14 +935,15 @@ export function getPortfolioGeographySummary(
     totalBalance,
     hasAnyGeoConfig,
   } = computeGeographyTotals(assets, (asset) =>
-    Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0
+    Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0,
   );
 
   if (!hasAnyGeoConfig) {
     return { rows: [], hasAnyGeoConfig: false };
   }
 
-  const pctOf = (amount: number) => (totalBalance > 0 ? (amount / totalBalance) * 100 : 0);
+  const pctOf = (amount: number) =>
+    totalBalance > 0 ? (amount / totalBalance) * 100 : 0;
 
   const rows: PortfolioGroupTotal[] = STANDARD_GEOGRAPHIES.map((g) => {
     const entry = map[g.id] ?? { amount: 0, count: 0 };
@@ -836,7 +960,7 @@ export function getPortfolioGeographySummary(
   if (unspecifiedAmount > 0.5) {
     rows.push({
       key: UNSPECIFIED_GEOGRAPHY_ID,
-      label: 'Unspecified',
+      label: "Unspecified",
       total: unspecifiedAmount,
       pct: pctOf(unspecifiedAmount),
       count: unspecifiedCount,
@@ -847,24 +971,76 @@ export function getPortfolioGeographySummary(
   return { rows, hasAnyGeoConfig: true };
 }
 
+function resolveAssetOwnerIdentity(
+  asset: FirePortfolioAsset,
+  accountById: Map<string, FireAccount>,
+): {
+  ownerId: string | null;
+  jointOwnerIds: ReadonlyArray<string> | undefined;
+} {
+  const linkedAcct = asset.accountId
+    ? accountById.get(asset.accountId)
+    : undefined;
+  const ownerId = linkedAcct
+    ? (linkedAcct.ownerId ?? null)
+    : (asset.ownerId ?? null);
+  const jointOwnerIds =
+    ownerId === null
+      ? linkedAcct
+        ? linkedAcct.jointOwnerIds
+        : asset.jointOwnerIds
+      : undefined;
+  return { ownerId, jointOwnerIds };
+}
+
+function addToLabeledGroupMap(
+  map: Map<string, { label: string; total: number; count: number }>,
+  key: string,
+  label: string,
+  val: number,
+  preserveExistingLabel: boolean,
+): void {
+  const prev = map.get(key) ?? { label, total: 0, count: 0 };
+  map.set(key, {
+    label: preserveExistingLabel ? prev.label : label,
+    total: prev.total + val,
+    count: prev.count + 1,
+  });
+}
+
+function sortGroupTotalsFromMap(
+  map: Map<string, { label: string; total: number; count: number }>,
+  pctOf: (amount: number) => number,
+): PortfolioGroupTotal[] {
+  return Array.from(map.entries())
+    .map(([key, item]) => ({
+      key,
+      label: item.label,
+      total: item.total,
+      pct: pctOf(item.total),
+      count: item.count,
+    }))
+    .sort((a, b) => b.total - a.total);
+}
+
 export function summarizePortfolio(
   portfolio: FirePortfolio | undefined,
   people: FirePerson[] = [],
   accounts: FireAccount[] = [],
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): PortfolioSummary {
   const rawAssets = portfolio?.assets ?? [];
   const asOfDate = portfolio?.asOfDate ?? new Date().toISOString().slice(0, 10);
 
-  const accountById = new Map<string, FireAccount>();
-  for (const acct of accounts) {
-    accountById.set(acct.id, acct);
-  }
-  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const enforceActiveRanges =
+    accountById.size > 0 || Boolean(institutionRanges);
 
   const assets = rawAssets.map((asset) => {
-    const isActive = !enforceActiveRanges || isAssetActiveOnDate(asset, asOfDate, accountById, institutionRanges);
-    const val = isActive && Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
+    const isActive =
+      !enforceActiveRanges ||
+      isAssetActiveOnDate(asset, asOfDate, accountById, institutionRanges);
+    const val = isActive ? clampNonNegativeFinite(asset.value) : 0;
     return val === asset.value ? asset : { ...asset, value: val };
   });
 
@@ -872,85 +1048,76 @@ export function summarizePortfolio(
   let registeredBalance = 0;
   let nonRegisteredBalance = 0;
 
-  const typeMap = new Map<FirePortfolioAssetType, { total: number; count: number }>();
-  const ownerMap = new Map<string, { label: string; total: number; count: number }>();
-  const instMap = new Map<string, { label: string; total: number; count: number }>();
+  const typeMap = new Map<
+    FirePortfolioAssetType,
+    { total: number; count: number }
+  >();
+  const ownerMap = new Map<
+    string,
+    { label: string; total: number; count: number }
+  >();
+  const instMap = new Map<
+    string,
+    { label: string; total: number; count: number }
+  >();
 
   for (const asset of assets) {
-    const val = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
+    const val = clampNonNegativeFinite(asset.value);
     totalBalance += val;
-    if (isRegisteredPortfolioAssetType(asset.type)) {
-      registeredBalance += val;
-    } else {
-      nonRegisteredBalance += val;
-    }
+    if (isRegisteredPortfolioAssetType(asset.type)) registeredBalance += val;
+    else nonRegisteredBalance += val;
 
     const prevType = typeMap.get(asset.type) ?? { total: 0, count: 0 };
-    typeMap.set(asset.type, { total: prevType.total + val, count: prevType.count + 1 });
-
-    const linkedAcct = asset.accountId ? accountById.get(asset.accountId) : undefined;
-    const resolvedOwnerId = linkedAcct ? linkedAcct.ownerId ?? null : asset.ownerId ?? null;
-    const resolvedJointOwnerIds =
-      resolvedOwnerId === null
-        ? linkedAcct
-          ? linkedAcct.jointOwnerIds
-          : asset.jointOwnerIds
-        : undefined;
-    const ownerKey = getOwnerGroupKey(resolvedOwnerId, resolvedJointOwnerIds, people);
-    const ownerLabel = getOwnerDisplayName(resolvedOwnerId, people, resolvedJointOwnerIds);
-    const prevOwner = ownerMap.get(ownerKey) ?? { label: ownerLabel, total: 0, count: 0 };
-    ownerMap.set(ownerKey, {
-      label: ownerLabel,
-      total: prevOwner.total + val,
-      count: prevOwner.count + 1,
+    typeMap.set(asset.type, {
+      total: prevType.total + val,
+      count: prevType.count + 1,
     });
 
-    const instLabel = asset.institution.trim() || 'Unspecified';
-    const instKey = instLabel.toLowerCase();
-    const prevInst = instMap.get(instKey) ?? { label: instLabel, total: 0, count: 0 };
-    instMap.set(instKey, {
-      label: prevInst.label,
-      total: prevInst.total + val,
-      count: prevInst.count + 1,
-    });
+    const { ownerId, jointOwnerIds } = resolveAssetOwnerIdentity(
+      asset,
+      accountById,
+    );
+    addToLabeledGroupMap(
+      ownerMap,
+      getOwnerGroupKey(ownerId, jointOwnerIds, people),
+      getOwnerDisplayName(ownerId, people, jointOwnerIds),
+      val,
+      false,
+    );
+
+    const instLabel = asset.institution.trim() || "Unspecified";
+    addToLabeledGroupMap(
+      instMap,
+      instLabel.toLowerCase(),
+      instLabel,
+      val,
+      true,
+    );
   }
 
-  const pctOf = (amount: number) => (totalBalance > 0 ? (amount / totalBalance) * 100 : 0);
+  const pctOf = (amount: number) =>
+    totalBalance > 0 ? (amount / totalBalance) * 100 : 0;
 
-  const byType: PortfolioGroupTotal[] = FIRE_PORTFOLIO_ASSET_TYPE_OPTIONS.map((opt) => {
-    const entry = typeMap.get(opt.value);
-    const total = entry?.total ?? 0;
-    return {
-      key: opt.value,
-      label: getPortfolioAssetTypeLabel(opt.value),
-      total,
-      pct: pctOf(total),
-      count: entry?.count ?? 0,
-    };
-  }).filter((row) => row.count > 0 || row.total > 0);
+  const byType: PortfolioGroupTotal[] = FIRE_PORTFOLIO_ASSET_TYPE_OPTIONS.map(
+    (opt) => {
+      const entry = typeMap.get(opt.value);
+      const total = entry?.total ?? 0;
+      return {
+        key: opt.value,
+        label: getPortfolioAssetTypeLabel(opt.value),
+        total,
+        pct: pctOf(total),
+        count: entry?.count ?? 0,
+      };
+    },
+  ).filter((row) => row.count > 0 || row.total > 0);
 
-  const byOwner: PortfolioGroupTotal[] = Array.from(ownerMap.entries())
-    .map(([key, item]) => ({
-      key,
-      label: item.label,
-      total: item.total,
-      pct: pctOf(item.total),
-      count: item.count,
-    }))
-    .sort((a, b) => b.total - a.total);
-
-  const byInstitution: PortfolioGroupTotal[] = Array.from(instMap.entries())
-    .map(([key, item]) => ({
-      key,
-      label: item.label,
-      total: item.total,
-      pct: pctOf(item.total),
-      count: item.count,
-    }))
-    .sort((a, b) => b.total - a.total);
-
-  const byAssetClass = getPortfolioAssetClassSummary(assets, STANDARD_ASSET_CLASSES);
-  const { rows: byGeography, hasAnyGeoConfig } = getPortfolioGeographySummary(assets);
+  const byAssetClass = getPortfolioAssetClassSummary(
+    assets,
+    STANDARD_ASSET_CLASSES,
+  );
+  const { rows: byGeography, hasAnyGeoConfig } =
+    getPortfolioGeographySummary(assets);
 
   return {
     asOfDate,
@@ -960,11 +1127,56 @@ export function summarizePortfolio(
     nonRegisteredBalance,
     hasGeographyAllocations: hasAnyGeoConfig,
     byType,
-    byOwner,
-    byInstitution,
+    byOwner: sortGroupTotalsFromMap(ownerMap, pctOf),
+    byInstitution: sortGroupTotalsFromMap(instMap, pctOf),
     byAssetClass,
     byGeography,
   };
+}
+
+function collectValuationAssetBreakdown(
+  val: FirePortfolioValuation,
+  assets: FirePortfolioAsset[],
+  accountById: Map<string, FireAccount>,
+  institutionRanges?: Record<string, FireActiveDateRange>,
+) {
+  const assetValues: Record<string, number> = {};
+  const byInstitution: Record<string, number> = {};
+  const enforceActiveRanges =
+    accountById.size > 0 || Boolean(institutionRanges);
+  let recordedAssetCount = 0;
+
+  for (const asset of assets) {
+    const hasEntry = Object.hasOwn(val.values, asset.id);
+    const isActive =
+      !enforceActiveRanges ||
+      isAssetActiveOnDate(asset, val.date, accountById, institutionRanges);
+    const amount =
+      hasEntry && isActive ? clampNonNegativeFinite(val.values[asset.id]) : 0;
+    assetValues[asset.id] = amount;
+    if (hasEntry && isActive) recordedAssetCount += 1;
+
+    const inst = asset.institution.trim() || "Unspecified";
+    byInstitution[inst] = (byInstitution[inst] ?? 0) + amount;
+  }
+
+  return { assetValues, byInstitution, recordedAssetCount };
+}
+
+function toAmountPctMap(
+  ids: ReadonlyArray<string>,
+  map: Record<string, { amount: number; count: number }>,
+  totalBalance: number,
+): Record<string, { amount: number; pct: number }> {
+  const result: Record<string, { amount: number; pct: number }> = {};
+  for (const id of ids) {
+    const amt = map[id]?.amount ?? 0;
+    result[id] = {
+      amount: amt,
+      pct: totalBalance > 0 ? (amt / totalBalance) * 100 : 0,
+    };
+  }
+  return result;
 }
 
 function buildPointFromValuation(
@@ -973,61 +1185,45 @@ function buildPointFromValuation(
   assetClasses: ReadonlyArray<FireAssetClass>,
   prevTotal: number | null,
   accountById: Map<string, FireAccount>,
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): PortfolioValuationPoint {
-  const effectiveClasses = assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
+  const effectiveClasses =
+    assetClasses.length > 0 ? assetClasses : STANDARD_ASSET_CLASSES;
   const year = Number(val.date.slice(0, 4)) || new Date().getFullYear();
-  const assetValues: Record<string, number> = {};
-  const byInstitution: Record<string, number> = {};
-  const enforceActiveRanges = accountById.size > 0 || Boolean(institutionRanges);
-  let recordedAssetCount = 0;
 
-  for (const asset of assets) {
-    const hasEntry = Object.prototype.hasOwnProperty.call(val.values, asset.id);
-    const isActive =
-      !enforceActiveRanges || isAssetActiveOnDate(asset, val.date, accountById, institutionRanges);
-    const amount =
-      hasEntry && isActive && Number.isFinite(val.values[asset.id])
-        ? Math.max(0, val.values[asset.id])
-        : 0;
-    assetValues[asset.id] = amount;
-    if (hasEntry && isActive) recordedAssetCount += 1;
-
-    const inst = asset.institution.trim() || 'Unspecified';
-    byInstitution[inst] = (byInstitution[inst] ?? 0) + amount;
-  }
+  const { assetValues, byInstitution, recordedAssetCount } =
+    collectValuationAssetBreakdown(val, assets, accountById, institutionRanges);
 
   const { map, unallocatedAmount, totalBalance } = computeAssetClassTotals(
     assets,
     effectiveClasses,
-    (asset) => assetValues[asset.id] ?? 0
+    (asset) => assetValues[asset.id] ?? 0,
+  );
+  const byAssetClass = toAmountPctMap(
+    effectiveClasses.map((ac) => ac.id),
+    map,
+    totalBalance,
   );
 
-  const byAssetClass: Record<string, { amount: number; pct: number }> = {};
-  for (const ac of effectiveClasses) {
-    const amt = map[ac.id]?.amount ?? 0;
-    byAssetClass[ac.id] = {
-      amount: amt,
-      pct: totalBalance > 0 ? (amt / totalBalance) * 100 : 0,
-    };
-  }
+  const geoTotals = computeGeographyTotals(
+    assets,
+    (asset) => assetValues[asset.id] ?? 0,
+  );
+  const byGeography = toAmountPctMap(
+    STANDARD_GEOGRAPHIES.map((g) => g.id),
+    geoTotals.map,
+    totalBalance,
+  );
 
-  const geoTotals = computeGeographyTotals(assets, (asset) => assetValues[asset.id] ?? 0);
-  const byGeography: Record<string, { amount: number; pct: number }> = {};
-  for (const g of STANDARD_GEOGRAPHIES) {
-    const amt = geoTotals.map[g.id]?.amount ?? 0;
-    byGeography[g.id] = {
-      amount: amt,
-      pct: totalBalance > 0 ? (amt / totalBalance) * 100 : 0,
-    };
-  }
-
-  const unallocatedPct = totalBalance > 0 ? (unallocatedAmount / totalBalance) * 100 : 0;
+  const unallocatedPct =
+    totalBalance > 0 ? (unallocatedAmount / totalBalance) * 100 : 0;
   const unspecifiedGeoPct =
     totalBalance > 0 ? (geoTotals.unspecifiedAmount / totalBalance) * 100 : 0;
   const deltaAmount = prevTotal !== null ? totalBalance - prevTotal : null;
   const deltaPct =
-    prevTotal !== null && prevTotal > 0 ? ((totalBalance - prevTotal) / prevTotal) * 100 : null;
+    prevTotal !== null && prevTotal > 0
+      ? ((totalBalance - prevTotal) / prevTotal) * 100
+      : null;
 
   return {
     id: val.id,
@@ -1052,7 +1248,7 @@ function buildPointFromValuation(
 export function buildValuationTimeline(
   portfolio: FirePortfolio | undefined,
   accounts: FireAccount[] = [],
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): PortfolioValuationPoint[] {
   if (!portfolio) return [];
   const assets = portfolio.assets ?? [];
@@ -1066,12 +1262,12 @@ export function buildValuationTimeline(
     for (const a of assets) values[a.id] = Math.max(0, a.value);
     return [
       buildPointFromValuation(
-        { id: '__current__', date: portfolio.asOfDate, values },
+        { id: "__current__", date: portfolio.asOfDate, values },
         assets,
         STANDARD_ASSET_CLASSES,
         null,
         accountById,
-        institutionRanges
+        institutionRanges,
       ),
     ];
   }
@@ -1085,7 +1281,7 @@ export function buildValuationTimeline(
       STANDARD_ASSET_CLASSES,
       prevTotal,
       accountById,
-      institutionRanges
+      institutionRanges,
     );
     points.push(point);
     prevTotal = point.totalBalance;
@@ -1096,9 +1292,13 @@ export function buildValuationTimeline(
 export function buildAnnualPortfolioSeries(
   portfolio: FirePortfolio | undefined,
   accounts: FireAccount[] = [],
-  institutionRanges?: Record<string, FireActiveDateRange>
+  institutionRanges?: Record<string, FireActiveDateRange>,
 ): PortfolioValuationPoint[] {
-  const timeline = buildValuationTimeline(portfolio, accounts, institutionRanges);
+  const timeline = buildValuationTimeline(
+    portfolio,
+    accounts,
+    institutionRanges,
+  );
   if (timeline.length === 0) return [];
 
   // Keep the latest valuation for each calendar year
@@ -1110,16 +1310,21 @@ export function buildAnnualPortfolioSeries(
   const orderedYears = Array.from(byYear.keys()).sort((a, b) => a - b);
   let prevTotal: number | null = null;
 
-  return orderedYears.map((yr) => {
-    const pt = byYear.get(yr)!;
+  return orderedYears.flatMap((yr) => {
+    const pt = byYear.get(yr);
+    if (!pt) return [];
     const deltaAmount = prevTotal !== null ? pt.totalBalance - prevTotal : null;
     const deltaPct =
-      prevTotal !== null && prevTotal > 0 ? ((pt.totalBalance - prevTotal) / prevTotal) * 100 : null;
+      prevTotal !== null && prevTotal > 0
+        ? ((pt.totalBalance - prevTotal) / prevTotal) * 100
+        : null;
     prevTotal = pt.totalBalance;
-    return {
-      ...pt,
-      deltaAmount,
-      deltaPct,
-    };
+    return [
+      {
+        ...pt,
+        deltaAmount,
+        deltaPct,
+      },
+    ];
   });
 }

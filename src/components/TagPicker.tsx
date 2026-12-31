@@ -1,11 +1,18 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Check, Plus, Tag as TagIcon, X } from 'lucide-react';
-import { useClickOutside } from '../hooks/useClickOutside';
-import { useEscapeKey } from '../hooks/useEscapeKey';
-import { Tag } from '../types/finance';
-import { compareTagsByName, findTagByName, getTagColor, normalizeTagName } from '../utils/tags';
+import { Check, Plus, Tag as TagIcon, X } from "lucide-react";
+import type React from "react";
+import { useMemo, useRef, useState } from "react";
+import { useClickOutside } from "../hooks/useClickOutside";
+import { useEscapeKey } from "../hooks/useEscapeKey";
+import type { Tag } from "../types/finance";
+import {
+  compareTagsByName,
+  findTagByName,
+  getTagColor,
+  normalizeTagName,
+} from "../utils/tags";
 
 interface TagPickerProps {
+  id?: string;
   tags: Tag[];
   selectedTagIds: string[];
   onChange: (nextTagIds: string[]) => void;
@@ -16,15 +23,16 @@ interface TagPickerProps {
 }
 
 export function TagPicker({
+  id,
   tags,
   selectedTagIds,
   onChange,
   onCreateTag,
-  placeholder = 'Select or create tags…',
+  placeholder = "Select or create tags…",
   compact = false,
-  ariaLabel = 'Transaction tags',
+  ariaLabel = "Transaction tags",
 }: TagPickerProps) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState("");
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -55,10 +63,12 @@ export function TagPicker({
 
   const exactMatch = useMemo(
     () => (normalizedQuery ? findTagByName(tags, normalizedQuery) : undefined),
-    [tags, normalizedQuery]
+    [tags, normalizedQuery],
   );
 
-  const canCreate = Boolean(onCreateTag && normalizedQuery.length > 0 && !exactMatch);
+  const canCreate = Boolean(
+    onCreateTag && normalizedQuery.length > 0 && !exactMatch,
+  );
 
   const toggleTag = (tagId: string) => {
     if (selectedSet.has(tagId)) {
@@ -74,23 +84,27 @@ export function TagPicker({
     if (!selectedSet.has(created.id)) {
       onChange([...selectedTagIds, created.id]);
     }
-    setQuery('');
+    setQuery("");
     inputRef.current?.focus();
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       e.preventDefault();
       if (canCreate) {
         handleCreateAndSelect();
       } else if (exactMatch && !selectedSet.has(exactMatch.id)) {
         onChange([...selectedTagIds, exactMatch.id]);
-        setQuery('');
+        setQuery("");
       } else if (filteredTags.length === 1 && normalizedQuery.length > 0) {
         toggleTag(filteredTags[0].id);
-        setQuery('');
+        setQuery("");
       }
-    } else if (e.key === 'Backspace' && query === '' && selectedTagIds.length > 0) {
+    } else if (
+      e.key === "Backspace" &&
+      query === "" &&
+      selectedTagIds.length > 0
+    ) {
       onChange(selectedTagIds.slice(0, -1));
     }
   };
@@ -98,12 +112,22 @@ export function TagPicker({
   return (
     <div ref={containerRef} className="relative">
       <div
+        role="combobox"
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        tabIndex={-1}
         onClick={() => {
           setIsOpen(true);
           inputRef.current?.focus();
         }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            setIsOpen(true);
+            inputRef.current?.focus();
+          }
+        }}
         className={`w-full bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2 py-1 flex flex-wrap items-center gap-1 cursor-text focus-within:ring-2 focus-within:ring-blue-600/30 ${
-          compact ? 'min-h-[36px]' : 'min-h-[38px]'
+          compact ? "min-h-[36px]" : "min-h-[38px]"
         }`}
       >
         {selectedTags.map((tag, idx) => {
@@ -134,6 +158,7 @@ export function TagPicker({
         })}
 
         <input
+          id={id}
           ref={inputRef}
           type="text"
           value={query}
@@ -144,9 +169,9 @@ export function TagPicker({
             if (!isOpen) setIsOpen(true);
           }}
           onKeyDown={handleInputKeyDown}
-          placeholder={selectedTags.length === 0 ? placeholder : 'Add tag…'}
+          placeholder={selectedTags.length === 0 ? placeholder : "Add tag…"}
           className={`flex-1 min-w-[110px] bg-transparent text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none py-0.5 px-1 ${
-            compact ? 'text-xs' : 'text-sm'
+            compact ? "text-xs" : "text-sm"
           }`}
         />
       </div>
@@ -161,7 +186,9 @@ export function TagPicker({
               className="w-full px-3 py-1.5 text-left text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5 shrink-0" />
-              <span className="truncate">Create tag &quot;{normalizedQuery}&quot;</span>
+              <span className="truncate">
+                Create tag &quot;{normalizedQuery}&quot;
+              </span>
             </button>
           )}
 
@@ -170,8 +197,8 @@ export function TagPicker({
               <TagIcon className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {sortedTags.length === 0
-                  ? 'Type a name to create your first tag'
-                  : 'No matching tags'}
+                  ? "Type a name to create your first tag"
+                  : "No matching tags"}
               </span>
             </div>
           ) : (
@@ -186,8 +213,8 @@ export function TagPicker({
                   onClick={() => toggleTag(tag.id)}
                   className={`w-full px-3 py-1.5 text-left text-xs flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     isSelected
-                      ? 'bg-blue-50/70 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 font-medium'
-                      : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                      ? "bg-blue-50/70 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 font-medium"
+                      : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800/70"
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">

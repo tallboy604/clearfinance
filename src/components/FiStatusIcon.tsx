@@ -1,4 +1,4 @@
-import { Coffee, PartyPopper, ThumbsUp } from 'lucide-react';
+import { Coffee, PartyPopper, ThumbsUp } from "lucide-react";
 
 interface FiStatusIconProps {
   achieved: boolean;
@@ -17,7 +17,7 @@ export function FiStatusIcon({
   achieved,
   yearsUntilFi,
   isEmptyPlan = false,
-  className = 'w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0',
+  className = "w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0",
 }: FiStatusIconProps) {
   if (isEmptyPlan) return null;
 
@@ -36,9 +36,12 @@ export function FiStatusIcon({
     return (
       <span
         className="inline-flex items-center text-amber-600 dark:text-amber-400 shrink-0"
-        title={`Close — in ${yearsUntilFi} ${yearsUntilFi === 1 ? 'year' : 'years'}`}
+        title={`Close — in ${yearsUntilFi} ${yearsUntilFi === 1 ? "year" : "years"}`}
       >
-        <ThumbsUp className={className} aria-label="Close to FI (within 3 years)" />
+        <ThumbsUp
+          className={className}
+          aria-label="Close to FI (within 3 years)"
+        />
       </span>
     );
   }

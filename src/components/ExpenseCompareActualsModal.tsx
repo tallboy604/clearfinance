@@ -1,14 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Plus, RotateCcw, Trash2, X } from 'lucide-react';
-import { Category, Transaction } from '../types/finance';
-import { FireAnnualExpenseItem, FireExpenseWorksheet } from '../types/fire';
-import { formatPeriodLabel, ReportPeriod } from '../utils/dateRange';
-import { formatCurrency, generateId } from '../utils/defaults';
-import { buildAnnualExpensesFromCashflow } from '../utils/fireExpenseWorksheet';
-import { getAssetUrl } from '../utils/urlRouting';
-import { normalizeCategorySortKey } from '../utils/categories';
-import { NumericInput } from './NumericInput';
-import { useEscapeKey } from '../hooks/useEscapeKey';
+import { Check, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import type React from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
+import type { Category, Transaction } from "../types/finance";
+import type {
+  FireAnnualExpenseItem,
+  FireExpenseWorksheet,
+} from "../types/fire";
+import { normalizeCategorySortKey } from "../utils/categories";
+import { formatPeriodLabel, type ReportPeriod } from "../utils/dateRange";
+import { formatCurrency, generateId } from "../utils/defaults";
+import { buildAnnualExpensesFromCashflow } from "../utils/fireExpenseWorksheet";
+import { getAssetUrl } from "../utils/urlRouting";
 import {
   MODAL_BACKDROP,
   MODAL_CLOSE_BTN,
@@ -20,7 +23,8 @@ import {
   MODAL_SECONDARY_BTN,
   MODAL_SUBTITLE,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
+import { NumericInput } from "./NumericInput";
 
 interface ExpenseCompareActualsModalProps {
   open: boolean;
@@ -31,15 +35,15 @@ interface ExpenseCompareActualsModalProps {
   prev12Period: ReportPeriod;
   latest12Period: ReportPeriod | null;
   hasDistinctLatestPeriod: boolean;
-  initialWindow: 'prev12' | 'latest12';
+  initialWindow: "prev12" | "latest12";
   onClose: () => void;
   onSave: (
     nextAnnualItems: FireAnnualExpenseItem[],
-    periodLabel: string
+    periodLabel: string,
   ) => void;
 }
 
-type CompareFilter = 'all' | 'differs' | 'missing';
+type CompareFilter = "all" | "differs" | "missing";
 
 interface DraftExpenseRow extends FireAnnualExpenseItem {
   projectedInput: string;
@@ -50,6 +54,285 @@ function toDraftRows(items: FireAnnualExpenseItem[]): DraftExpenseRow[] {
     ...item,
     projectedInput: String(Math.round(item.projectedAnnualAmount || 0)),
   }));
+}
+
+function getRowCompareMeta(
+  row: DraftExpenseRow,
+  match: FireAnnualExpenseItem | null,
+) {
+  const cfActual = match ? Math.round(match.historical12mAmount) : null;
+  const diff = cfActual !== null ? row.projectedAnnualAmount - cfActual : null;
+  const isProjSynced =
+    cfActual !== null && Math.abs(row.projectedAnnualAmount - cfActual) <= 1;
+  const isHistStale =
+    cfActual !== null && Math.abs(row.historical12mAmount - cfActual) > 1;
+  return { cfActual, diff, isProjSynced, isHistStale };
+}
+
+function CompareDiffLabel({
+  diff,
+  fmtSigned,
+  boldDiff = false,
+}: {
+  diff: number | null;
+  fmtSigned: (val: number) => string;
+  boldDiff?: boolean;
+}) {
+  if (diff === null) {
+    return <span className="text-slate-400 dark:text-slate-500">—</span>;
+  }
+  if (Math.abs(diff) <= 1) {
+    return (
+      <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+        Matched
+      </span>
+    );
+  }
+  const colorClass =
+    diff > 0
+      ? "text-amber-700 dark:text-amber-400"
+      : "text-emerald-700 dark:text-emerald-400";
+  return (
+    <span className={`${colorClass} ${boldDiff ? "font-semibold" : ""}`}>
+      {fmtSigned(diff)}
+    </span>
+  );
+}
+
+interface CompareRowComponentProps {
+  row: DraftExpenseRow;
+  match: FireAnnualExpenseItem | null;
+  fmt: (val: number) => string;
+  fmtSigned: (val: number) => string;
+  onUpdateName: (rowId: string, name: string) => void;
+  onUpdateProjected: (rowId: string, raw: string) => void;
+  onBlurProjected: (rowId: string) => void;
+  onUseActual: (
+    rowId: string,
+    actualAmount: number,
+    updateProjected: boolean,
+  ) => void;
+  onRemove: (rowId: string) => void;
+}
+
+function CompareActualsMobileCard({
+  row,
+  match,
+  fmt,
+  fmtSigned,
+  onUpdateName,
+  onUpdateProjected,
+  onBlurProjected,
+  onUseActual,
+  onRemove,
+}: CompareRowComponentProps) {
+  const { cfActual, diff, isProjSynced, isHistStale } = getRowCompareMeta(
+    row,
+    match,
+  );
+  const canSync = cfActual !== null && (!isProjSynced || isHistStale);
+  const showSyncedBadge = cfActual !== null && isProjSynced && !isHistStale;
+
+  return (
+    <div className="p-3 space-y-2 hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <input
+            type="text"
+            aria-label={`Expense name for ${row.name}`}
+            value={row.name}
+            onChange={(e) => onUpdateName(row.id, e.target.value)}
+            className="w-full bg-transparent border-b border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 font-medium text-xs text-slate-900 dark:text-slate-100 px-1 py-0.5 -ml-1 focus:bg-white dark:focus:bg-[#1B2329] rounded focus:outline-none"
+          />
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 px-1 truncate">
+            {match ? "Cashflow matched" : "Manual"}
+            {isHistStale && (
+              <span className="text-amber-700 dark:text-amber-400">
+                {" "}
+                · Saved actual {fmt(row.historical12mAmount)}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {canSync && (
+            <button
+              type="button"
+              onClick={() => onUseActual(row.id, cfActual, true)}
+              className="min-h-[26px] px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-[10px] font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap cursor-pointer"
+            >
+              {isProjSynced ? "Sync" : "Use Actual"}
+            </button>
+          )}
+          {showSyncedBadge && (
+            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5 px-1 font-medium">
+              <Check className="w-3 h-3" />
+              Synced
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => onRemove(row.id)}
+            aria-label={`Remove ${row.name}`}
+            className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/60 text-xs">
+        <div>
+          <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+            Actual (12m)
+          </span>
+          <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
+            {cfActual !== null ? fmt(cfActual) : "—"}
+          </span>
+        </div>
+
+        <div>
+          <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+            Projected ($/yr)
+          </span>
+          <NumericInput
+            min={0}
+            step={100}
+            ariaLabel={`Projected annual expense for ${row.name}`}
+            value={row.projectedAnnualAmount}
+            onChange={(val) =>
+              onUpdateProjected(row.id, String(Math.round(val)))
+            }
+            onBlurCallback={() => onBlurProjected(row.id)}
+            className="w-full"
+            inputClassName="min-h-[28px] rounded-md px-1.5 py-0.5 text-right"
+          />
+        </div>
+
+        <div className="text-right">
+          <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+            Diff vs. Actual
+          </span>
+          <span className="font-mono tabular-nums text-xs">
+            <CompareDiffLabel diff={diff} fmtSigned={fmtSigned} boldDiff />
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CompareActualsDesktopRow({
+  row,
+  match,
+  fmt,
+  fmtSigned,
+  onUpdateName,
+  onUpdateProjected,
+  onBlurProjected,
+  onUseActual,
+  onRemove,
+}: CompareRowComponentProps) {
+  const { cfActual, diff, isProjSynced, isHistStale } = getRowCompareMeta(
+    row,
+    match,
+  );
+  const canSync = cfActual !== null && (!isProjSynced || isHistStale);
+  const showSyncedBadge = cfActual !== null && isProjSynced && !isHistStale;
+  const matchNote = match?.notes ? ` · ${match.notes}` : "";
+
+  return (
+    <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-800/25 transition-colors">
+      <td className="px-4 py-2 align-middle">
+        <input
+          type="text"
+          aria-label={`Expense name for ${row.name}`}
+          value={row.name}
+          onChange={(e) => onUpdateName(row.id, e.target.value)}
+          className="w-full min-w-[140px] bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:bg-white dark:focus:bg-[#1B2329] focus:border-blue-500 rounded-md px-1.5 py-0.5 -ml-1.5 font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
+        />
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+          {match
+            ? `ClearCashflow match${matchNote}`
+            : "Manual / custom expense"}
+          {isHistStale && (
+            <span className="text-amber-700 dark:text-amber-400">
+              {" "}
+              · Saved actual {fmt(row.historical12mAmount)}
+            </span>
+          )}
+        </p>
+      </td>
+
+      <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-700 dark:text-slate-200">
+        {cfActual !== null ? (
+          <div>
+            <span>{fmt(cfActual)}</span>
+            {isHistStale && !isProjSynced && (
+              <div>
+                <button
+                  type="button"
+                  onClick={() => onUseActual(row.id, cfActual, false)}
+                  className="text-[10px] font-sans text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
+                >
+                  Update ref only
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <span className="text-slate-400 dark:text-slate-500">—</span>
+        )}
+      </td>
+
+      <td className="px-3 py-2 text-right align-middle">
+        <NumericInput
+          min={0}
+          step={100}
+          ariaLabel={`Projected annual expense for ${row.name}`}
+          value={row.projectedAnnualAmount}
+          onChange={(val) => onUpdateProjected(row.id, String(Math.round(val)))}
+          onBlurCallback={() => onBlurProjected(row.id)}
+          className="w-28 ml-auto"
+          inputClassName="text-right"
+        />
+      </td>
+
+      <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap">
+        <CompareDiffLabel diff={diff} fmtSigned={fmtSigned} />
+      </td>
+
+      <td className="px-4 py-2 text-right align-middle whitespace-nowrap">
+        <div className="inline-flex items-center justify-end gap-1.5">
+          {canSync && (
+            <button
+              type="button"
+              onClick={() => onUseActual(row.id, cfActual, true)}
+              className="min-h-[28px] px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[11px] font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap cursor-pointer"
+            >
+              {isProjSynced ? "Sync Actual" : "Use Actual"}
+            </button>
+          )}
+          {showSyncedBadge && (
+            <span className="text-[11px] text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 px-1">
+              <Check className="w-3 h-3" />
+              Synced
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => onRemove(row.id)}
+            aria-label={`Remove ${row.name}`}
+            title={`Remove ${row.name}`}
+            className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
 }
 
 export function ExpenseCompareActualsModal({
@@ -65,32 +348,42 @@ export function ExpenseCompareActualsModal({
   onClose,
   onSave,
 }: ExpenseCompareActualsModalProps) {
-  const [selectedWindow, setSelectedWindow] = useState<'prev12' | 'latest12'>(initialWindow);
-  const [filterMode, setFilterMode] = useState<CompareFilter>('all');
+  const [selectedWindow, setSelectedWindow] = useState<"prev12" | "latest12">(
+    initialWindow,
+  );
+  const [filterMode, setFilterMode] = useState<CompareFilter>("all");
   const [draftRows, setDraftRows] = useState<DraftExpenseRow[]>([]);
-  const [newItemName, setNewItemName] = useState('');
-  const [newItemAmount, setNewItemAmount] = useState('');
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemAmount, setNewItemAmount] = useState("");
   const [showAddCustom, setShowAddCustom] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setSelectedWindow(initialWindow);
-    setFilterMode('all');
+    setFilterMode("all");
     setDraftRows(toDraftRows(worksheet.annualItems));
-    setNewItemName('');
-    setNewItemAmount('');
+    setNewItemName("");
+    setNewItemAmount("");
     setShowAddCustom(false);
   }, [open, initialWindow, worksheet.annualItems]);
 
   useEscapeKey(open, onClose);
 
   const activePeriod: ReportPeriod =
-    selectedWindow === 'latest12' && latest12Period ? latest12Period : prev12Period;
-  const activePeriodLabel = useMemo(() => formatPeriodLabel(activePeriod), [activePeriod]);
-  const prev12Label = useMemo(() => formatPeriodLabel(prev12Period), [prev12Period]);
+    selectedWindow === "latest12" && latest12Period
+      ? latest12Period
+      : prev12Period;
+  const activePeriodLabel = useMemo(
+    () => formatPeriodLabel(activePeriod),
+    [activePeriod],
+  );
+  const prev12Label = useMemo(
+    () => formatPeriodLabel(prev12Period),
+    [prev12Period],
+  );
   const latest12Label = useMemo(
     () => (latest12Period ? formatPeriodLabel(latest12Period) : null),
-    [latest12Period]
+    [latest12Period],
   );
 
   const cashflowSource = useMemo(
@@ -98,9 +391,9 @@ export function ExpenseCompareActualsModal({
       buildAnnualExpensesFromCashflow(
         cashflowTransactions,
         cashflowCategories,
-        activePeriod
+        activePeriod,
       ),
-    [cashflowTransactions, cashflowCategories, activePeriod]
+    [cashflowTransactions, cashflowCategories, activePeriod],
   );
 
   // Lookup maps for Cashflow actuals
@@ -119,28 +412,41 @@ export function ExpenseCompareActualsModal({
     return { byCatId, byName, byNormalizedName };
   }, [cashflowSource.items]);
 
-  const findCashflowMatch = (row: Pick<FireAnnualExpenseItem, 'categoryId' | 'name'>) => {
-    if (row.categoryId && cashflowLookup.byCatId.has(row.categoryId)) {
-      return cashflowLookup.byCatId.get(row.categoryId)!;
-    }
-    return (
-      cashflowLookup.byName.get(row.name.trim().toLowerCase()) ??
-      cashflowLookup.byNormalizedName.get(normalizeCategorySortKey(row.name).toLowerCase()) ??
-      null
-    );
-  };
+  const findCashflowMatch = useCallback(
+    (row: Pick<FireAnnualExpenseItem, "categoryId" | "name">) => {
+      if (row.categoryId) {
+        const byId = cashflowLookup.byCatId.get(row.categoryId);
+        if (byId) return byId;
+      }
+      return (
+        cashflowLookup.byName.get(row.name.trim().toLowerCase()) ??
+        cashflowLookup.byNormalizedName.get(
+          normalizeCategorySortKey(row.name).toLowerCase(),
+        ) ??
+        null
+      );
+    },
+    [cashflowLookup],
+  );
 
   // Cashflow items not yet present in draftRows
   const missingCashflowItems = useMemo(() => {
     const presentCatIds = new Set(
-      draftRows.map((r) => r.categoryId).filter((id): id is string => Boolean(id))
+      draftRows
+        .map((r) => r.categoryId)
+        .filter((id): id is string => Boolean(id)),
     );
-    const presentNames = new Set(draftRows.map((r) => r.name.trim().toLowerCase()));
+    const presentNames = new Set(
+      draftRows.map((r) => r.name.trim().toLowerCase()),
+    );
     const presentNormalizedNames = new Set(
-      draftRows.map((r) => normalizeCategorySortKey(r.name).toLowerCase()).filter(Boolean)
+      draftRows
+        .map((r) => normalizeCategorySortKey(r.name).toLowerCase())
+        .filter(Boolean),
     );
     return cashflowSource.items.filter((cfItem) => {
-      if (cfItem.categoryId && presentCatIds.has(cfItem.categoryId)) return false;
+      if (cfItem.categoryId && presentCatIds.has(cfItem.categoryId))
+        return false;
       if (presentNames.has(cfItem.name.trim().toLowerCase())) return false;
       const norm = normalizeCategorySortKey(cfItem.name).toLowerCase();
       if (norm && presentNormalizedNames.has(norm)) return false;
@@ -151,11 +457,11 @@ export function ExpenseCompareActualsModal({
   const totals = useMemo(() => {
     const projectedTotal = draftRows.reduce(
       (sum, r) => sum + Math.max(0, Number(r.projectedAnnualAmount) || 0),
-      0
+      0,
     );
     const currentWorksheetTotal = worksheet.annualItems.reduce(
       (sum, r) => sum + Math.max(0, Number(r.projectedAnnualAmount) || 0),
-      0
+      0,
     );
     const cashflowTotal = cashflowSource.totalHistorical;
     const diffVsCashflow = projectedTotal - cashflowTotal;
@@ -168,39 +474,50 @@ export function ExpenseCompareActualsModal({
   }, [cashflowSource.totalHistorical, draftRows, worksheet.annualItems]);
 
   const visibleDraftRows = useMemo(() => {
-    if (filterMode === 'missing') return [];
-    if (filterMode === 'all') return draftRows;
+    if (filterMode === "missing") return [];
+    if (filterMode === "all") return draftRows;
     return draftRows.filter((row) => {
       const match = findCashflowMatch(row);
       if (!match) return true;
-      const projDiff = Math.abs(row.projectedAnnualAmount - match.historical12mAmount) > 1;
-      const histDiff = Math.abs(row.historical12mAmount - match.historical12mAmount) > 1;
+      const projDiff =
+        Math.abs(row.projectedAnnualAmount - match.historical12mAmount) > 1;
+      const histDiff =
+        Math.abs(row.historical12mAmount - match.historical12mAmount) > 1;
       return projDiff || histDiff;
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftRows, filterMode, cashflowLookup]);
+  }, [draftRows, filterMode, findCashflowMatch]);
 
   const visibleMissingItems = useMemo(() => {
-    if (filterMode === 'differs') return missingCashflowItems.filter((i) => i.historical12mAmount > 0);
+    if (filterMode === "differs")
+      return missingCashflowItems.filter((i) => i.historical12mAmount > 0);
     return missingCashflowItems;
   }, [filterMode, missingCashflowItems]);
 
+  const emptyStateMessage =
+    filterMode === "differs"
+      ? "All worksheet expenses already match ClearCashflow 12-month actuals."
+      : filterMode === "missing"
+        ? "Every ClearCashflow expense category is already included in your worksheet."
+        : "No expense items or ClearCashflow categories found yet.";
+
   if (!open) return null;
 
-  const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
+  const fmt = (val: number) =>
+    formatCurrency(val, currency, { wholeDollars: true });
   const fmtSigned = (val: number) => {
     const rounded = Math.round(val);
     if (rounded === 0) return fmt(0);
-    return `${rounded > 0 ? '+' : '−'}${fmt(Math.abs(rounded))}`;
+    return `${rounded > 0 ? "+" : "−"}${fmt(Math.abs(rounded))}`;
   };
 
   const handleUpdateProjectedDraft = (rowId: string, raw: string) => {
     setDraftRows((prev) =>
       prev.map((row) => {
         if (row.id !== rowId) return row;
-        const parsed = raw.trim() === '' ? row.projectedAnnualAmount : Number(raw);
+        const parsed =
+          raw.trim() === "" ? row.projectedAnnualAmount : Number(raw);
         const validNum =
-          raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 0
+          raw.trim() !== "" && Number.isFinite(parsed) && parsed >= 0
             ? Math.round(parsed)
             : row.projectedAnnualAmount;
         return {
@@ -208,7 +525,7 @@ export function ExpenseCompareActualsModal({
           projectedInput: raw,
           projectedAnnualAmount: validNum,
         };
-      })
+      }),
     );
   };
 
@@ -217,34 +534,36 @@ export function ExpenseCompareActualsModal({
       prev.map((row) => {
         if (row.id !== rowId) return row;
         const trimmed = row.projectedInput.trim();
-        if (trimmed === '') {
+        if (trimmed === "") {
           return {
             ...row,
             projectedAnnualAmount: 0,
-            projectedInput: '0',
+            projectedInput: "0",
           };
         }
         const parsed = Number(trimmed);
-        const clean = Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+        const clean = Number.isFinite(parsed)
+          ? Math.max(0, Math.round(parsed))
+          : 0;
         return {
           ...row,
           projectedAnnualAmount: clean,
           projectedInput: String(clean),
         };
-      })
+      }),
     );
   };
 
   const handleUpdateName = (rowId: string, name: string) => {
     setDraftRows((prev) =>
-      prev.map((row) => (row.id === rowId ? { ...row, name } : row))
+      prev.map((row) => (row.id === rowId ? { ...row, name } : row)),
     );
   };
 
   const handleUseCashflowActual = (
     rowId: string,
     actualAmount: number,
-    updateProjected: boolean
+    updateProjected: boolean,
   ) => {
     const clean = Math.max(0, Math.round(actualAmount));
     setDraftRows((prev) =>
@@ -260,7 +579,7 @@ export function ExpenseCompareActualsModal({
               }
             : {}),
         };
-      })
+      }),
     );
   };
 
@@ -274,7 +593,7 @@ export function ExpenseCompareActualsModal({
       ...prev,
       {
         ...cfItem,
-        id: generateId('exp_ann'),
+        id: generateId("exp_ann"),
         historical12mAmount: cleanAmount,
         projectedAnnualAmount: cleanAmount,
         projectedInput: String(cleanAmount),
@@ -291,7 +610,7 @@ export function ExpenseCompareActualsModal({
         const cleanAmount = Math.max(0, Math.round(cfItem.historical12mAmount));
         return {
           ...cfItem,
-          id: generateId('exp_ann'),
+          id: generateId("exp_ann"),
           historical12mAmount: cleanAmount,
           projectedAnnualAmount: cleanAmount,
           projectedInput: String(cleanAmount),
@@ -312,7 +631,7 @@ export function ExpenseCompareActualsModal({
           projectedAnnualAmount: clean,
           projectedInput: String(clean),
         };
-      })
+      }),
     );
   };
 
@@ -322,17 +641,17 @@ export function ExpenseCompareActualsModal({
     if (!cleanName) return;
     const parsed = Math.max(0, Math.round(Number(newItemAmount) || 0));
     const created: DraftExpenseRow = {
-      id: generateId('exp_ann'),
+      id: generateId("exp_ann"),
       categoryId: null,
       name: cleanName,
       historical12mAmount: 0,
       projectedAnnualAmount: parsed,
       projectedInput: String(parsed),
-      notes: 'Manual expense',
+      notes: "Manual expense",
     };
     setDraftRows((prev) => [...prev, created]);
-    setNewItemName('');
-    setNewItemAmount('');
+    setNewItemName("");
+    setNewItemAmount("");
     setShowAddCustom(false);
   };
 
@@ -342,8 +661,14 @@ export function ExpenseCompareActualsModal({
       .map(({ projectedInput: _ignored, ...rest }) => ({
         ...rest,
         name: rest.name.trim(),
-        historical12mAmount: Math.max(0, Math.round(rest.historical12mAmount || 0)),
-        projectedAnnualAmount: Math.max(0, Math.round(rest.projectedAnnualAmount || 0)),
+        historical12mAmount: Math.max(
+          0,
+          Math.round(rest.historical12mAmount || 0),
+        ),
+        projectedAnnualAmount: Math.max(
+          0,
+          Math.round(rest.projectedAnnualAmount || 0),
+        ),
       }));
     onSave(cleaned, activePeriodLabel);
     onClose();
@@ -358,7 +683,9 @@ export function ExpenseCompareActualsModal({
     );
   });
 
-  const nonZeroMissingCount = missingCashflowItems.filter((i) => i.historical12mAmount > 0).length;
+  const nonZeroMissingCount = missingCashflowItems.filter(
+    (i) => i.historical12mAmount > 0,
+  ).length;
 
   return (
     <div
@@ -369,6 +696,9 @@ export function ExpenseCompareActualsModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
       <div className={`max-w-4xl ${MODAL_PANEL_BASE}`}>
         {/* Header */}
@@ -376,24 +706,25 @@ export function ExpenseCompareActualsModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <div className={MODAL_ICON_BLUE}>
               <img
-                src={getAssetUrl('assets/clear-cashflow-logo.png')}
+                src={getAssetUrl("assets/clear-cashflow-logo.png")}
                 alt="ClearCashflow"
                 referrerPolicy="no-referrer"
                 className="w-5 h-5 object-contain shrink-0"
               />
             </div>
             <div className="min-w-0">
-              <h2
-                id="compare-actuals-modal-title"
-                className={MODAL_TITLE}
-              >
+              <h2 id="compare-actuals-modal-title" className={MODAL_TITLE}>
                 Compare to ClearCashflow Actuals
               </h2>
-              <p className={`${MODAL_SUBTITLE} sm:hidden font-mono tabular-nums`}>
+              <p
+                className={`${MODAL_SUBTITLE} sm:hidden font-mono tabular-nums`}
+              >
                 {activePeriodLabel} 12-month actuals
               </p>
               <p className={`hidden sm:block ${MODAL_SUBTITLE}`}>
-                Compare your projected expenses with 12-month ClearCashflow spending ({activePeriodLabel}). Add missing categories, update individual rows from actuals, or edit amounts manually.
+                Compare your projected expenses with 12-month ClearCashflow
+                spending ({activePeriodLabel}). Add missing categories, update
+                individual rows from actuals, or edit amounts manually.
               </p>
             </div>
           </div>
@@ -413,21 +744,29 @@ export function ExpenseCompareActualsModal({
           <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
             <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               <span className="sm:hidden">Actuals</span>
-              <span className="hidden sm:inline">Cashflow Actuals ({activePeriodLabel})</span>
+              <span className="hidden sm:inline">
+                Cashflow Actuals ({activePeriodLabel})
+              </span>
             </p>
             <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-slate-900 dark:text-slate-100 truncate mt-0.5">
               {fmt(totals.cashflowTotal)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">/yr</span>
+              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+                /yr
+              </span>
             </p>
           </div>
           <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
             <p className="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">
               <span className="sm:hidden">Projected</span>
-              <span className="hidden sm:inline">Projected Regular (Draft)</span>
+              <span className="hidden sm:inline">
+                Projected Regular (Draft)
+              </span>
             </p>
             <p className="font-mono tabular-nums font-semibold text-xs sm:text-base text-blue-600 dark:text-blue-400 truncate mt-0.5">
               {fmt(totals.projectedTotal)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">/yr</span>
+              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+                /yr
+              </span>
             </p>
           </div>
           <div className="px-1.5 sm:px-2 min-w-0 text-center sm:text-left">
@@ -438,14 +777,16 @@ export function ExpenseCompareActualsModal({
             <p
               className={`font-mono tabular-nums font-semibold text-xs sm:text-base truncate mt-0.5 ${
                 Math.round(totals.diffVsCashflow) > 0
-                  ? 'text-amber-700 dark:text-amber-400'
+                  ? "text-amber-700 dark:text-amber-400"
                   : Math.round(totals.diffVsCashflow) < 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-700 dark:text-slate-200'
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-slate-700 dark:text-slate-200"
               }`}
             >
               {fmtSigned(totals.diffVsCashflow)}
-              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">/yr</span>
+              <span className="text-[10px] sm:text-xs font-normal text-slate-500 dark:text-slate-400">
+                /yr
+              </span>
             </p>
           </div>
         </div>
@@ -453,16 +794,23 @@ export function ExpenseCompareActualsModal({
         {/* Toolbar */}
         <div className="px-3 py-2 sm:px-5 sm:py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 shrink-0">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <div
-              role="group"
+            <fieldset
               aria-label="Filter expense comparison rows"
-              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg"
+              className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg m-0"
             >
               {(
                 [
-                  { id: 'all', label: `All (${draftRows.length + missingCashflowItems.length})`, short: `All (${draftRows.length + missingCashflowItems.length})` },
-                  { id: 'differs', label: 'Differences', short: 'Diff' },
-                  { id: 'missing', label: `Not in Worksheet (${missingCashflowItems.length})`, short: `Missing (${missingCashflowItems.length})` },
+                  {
+                    id: "all",
+                    label: `All (${draftRows.length + missingCashflowItems.length})`,
+                    short: `All (${draftRows.length + missingCashflowItems.length})`,
+                  },
+                  { id: "differs", label: "Differences", short: "Diff" },
+                  {
+                    id: "missing",
+                    label: `Not in Worksheet (${missingCashflowItems.length})`,
+                    short: `Missing (${missingCashflowItems.length})`,
+                  },
                 ] as const
               ).map((tab) => (
                 <button
@@ -471,21 +819,23 @@ export function ExpenseCompareActualsModal({
                   onClick={() => setFilterMode(tab.id)}
                   className={`px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
                     filterMode === tab.id
-                      ? 'bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                      ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-2xs"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                   }`}
                 >
                   <span className="sm:hidden">{tab.short}</span>
                   <span className="hidden sm:inline">{tab.label}</span>
                 </button>
               ))}
-            </div>
+            </fieldset>
 
             {hasDistinctLatestPeriod && latest12Label && (
               <select
                 aria-label="Select 12-month Cashflow comparison period"
                 value={selectedWindow}
-                onChange={(e) => setSelectedWindow(e.target.value as 'prev12' | 'latest12')}
+                onChange={(e) =>
+                  setSelectedWindow(e.target.value as "prev12" | "latest12")
+                }
                 className="min-h-[28px] sm:min-h-[30px] max-w-[130px] sm:max-w-none bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-1.5 sm:px-2 py-0.5 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 cursor-pointer"
               >
                 <option value="prev12">Prev 12 mo ({prev12Label})</option>
@@ -548,9 +898,9 @@ export function ExpenseCompareActualsModal({
               allowEmpty
               placeholder="Annual $"
               ariaLabel="New custom annual expense amount"
-              value={newItemAmount.trim() === '' ? null : Number(newItemAmount)}
+              value={newItemAmount.trim() === "" ? null : Number(newItemAmount)}
               onChange={(val) => setNewItemAmount(String(val))}
-              onEmpty={() => setNewItemAmount('')}
+              onEmpty={() => setNewItemAmount("")}
               className="w-24 sm:w-32"
               inputClassName="min-h-[30px] sm:min-h-[32px] px-2 sm:px-2.5 py-1 text-right"
             />
@@ -575,113 +925,26 @@ export function ExpenseCompareActualsModal({
         <div className="flex-1 overflow-y-auto thin-scrollbar bg-slate-50/50 dark:bg-[#11161A]">
           {visibleDraftRows.length === 0 && visibleMissingItems.length === 0 ? (
             <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-              {filterMode === 'differs'
-                ? 'All worksheet expenses already match ClearCashflow 12-month actuals.'
-                : filterMode === 'missing'
-                ? 'Every ClearCashflow expense category is already included in your worksheet.'
-                : 'No expense items or ClearCashflow categories found yet.'}
+              {emptyStateMessage}
             </div>
           ) : (
             <>
               {/* Mobile View (< sm): Compact Stacked Cards */}
               <div className="sm:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
-                {visibleDraftRows.map((row) => {
-                  const match = findCashflowMatch(row);
-                  const cfActual = match ? Math.round(match.historical12mAmount) : null;
-                  const diff = cfActual !== null ? row.projectedAnnualAmount - cfActual : null;
-                  const isProjSynced = cfActual !== null && Math.abs(row.projectedAnnualAmount - cfActual) <= 1;
-                  const isHistStale = cfActual !== null && Math.abs(row.historical12mAmount - cfActual) > 1;
-
-                  return (
-                    <div key={row.id} className="p-3 space-y-2 hover:bg-slate-50/50 dark:hover:bg-slate-800/20">
-                      {/* Name & Quick Actions */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <input
-                            type="text"
-                            aria-label={`Expense name for ${row.name}`}
-                            value={row.name}
-                            onChange={(e) => handleUpdateName(row.id, e.target.value)}
-                            className="w-full bg-transparent border-b border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 font-medium text-xs text-slate-900 dark:text-slate-100 px-1 py-0.5 -ml-1 focus:bg-white dark:focus:bg-[#1B2329] rounded focus:outline-none"
-                          />
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 px-1 truncate">
-                            {match ? 'Cashflow matched' : 'Manual'}
-                            {isHistStale && (
-                              <span className="text-amber-700 dark:text-amber-400">
-                                {' '}· Saved actual {fmt(row.historical12mAmount)}
-                              </span>
-                            )}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          {cfActual !== null && (!isProjSynced || isHistStale) && (
-                            <button
-                              type="button"
-                              onClick={() => handleUseCashflowActual(row.id, cfActual, true)}
-                              className="min-h-[26px] px-2 py-0.5 rounded-md border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 text-[10px] font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap cursor-pointer"
-                            >
-                              {isProjSynced ? 'Sync' : 'Use Actual'}
-                            </button>
-                          )}
-                          {cfActual !== null && isProjSynced && !isHistStale && (
-                            <span className="text-[10px] text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-0.5 px-1 font-medium">
-                              <Check className="w-3 h-3" />
-                              Synced
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveRow(row.id)}
-                            aria-label={`Remove ${row.name}`}
-                            className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Numbers Grid: Actual | Projected Input | Diff */}
-                      <div className="grid grid-cols-3 items-center gap-2 pt-1 border-t border-slate-100 dark:border-slate-800/60 text-xs">
-                        <div>
-                          <span className="block text-[10px] text-slate-500 dark:text-slate-400">Actual (12m)</span>
-                          <span className="font-mono tabular-nums font-semibold text-slate-800 dark:text-slate-200">
-                            {cfActual !== null ? fmt(cfActual) : '—'}
-                          </span>
-                        </div>
-
-                        <div>
-                          <span className="block text-[10px] text-slate-500 dark:text-slate-400">Projected ($/yr)</span>
-                          <NumericInput
-                            min={0}
-                            step={100}
-                            ariaLabel={`Projected annual expense for ${row.name}`}
-                            value={row.projectedAnnualAmount}
-                            onChange={(val) => handleUpdateProjectedDraft(row.id, String(Math.round(val)))}
-                            onBlurCallback={() => handleBlurProjectedDraft(row.id)}
-                            className="w-full"
-                            inputClassName="min-h-[28px] rounded-md px-1.5 py-0.5 text-right"
-                          />
-                        </div>
-
-                        <div className="text-right">
-                          <span className="block text-[10px] text-slate-500 dark:text-slate-400">Diff vs. Actual</span>
-                          <span className="font-mono tabular-nums text-xs">
-                            {diff === null ? (
-                              <span className="text-slate-400">—</span>
-                            ) : Math.abs(diff) <= 1 ? (
-                              <span className="text-emerald-700 dark:text-emerald-400 font-medium">Matched</span>
-                            ) : (
-                              <span className={diff > 0 ? 'text-amber-700 dark:text-amber-400 font-semibold' : 'text-emerald-700 dark:text-emerald-400 font-semibold'}>
-                                {fmtSigned(diff)}
-                              </span>
-                            )}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
+                {visibleDraftRows.map((row) => (
+                  <CompareActualsMobileCard
+                    key={row.id}
+                    row={row}
+                    match={findCashflowMatch(row)}
+                    fmt={fmt}
+                    fmtSigned={fmtSigned}
+                    onUpdateName={handleUpdateName}
+                    onUpdateProjected={handleUpdateProjectedDraft}
+                    onBlurProjected={handleBlurProjectedDraft}
+                    onUseActual={handleUseCashflowActual}
+                    onRemove={handleRemoveRow}
+                  />
+                ))}
 
                 {/* Missing Cashflow Items on Mobile */}
                 {visibleMissingItems.length > 0 && (
@@ -722,7 +985,9 @@ export function ExpenseCompareActualsModal({
               <table className="hidden sm:table w-full text-xs">
                 <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
                   <tr>
-                    <th className="text-left font-medium px-4 py-2">Expense Item</th>
+                    <th className="text-left font-medium px-4 py-2">
+                      Expense Item
+                    </th>
                     <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
                       Cashflow 12m
                     </th>
@@ -732,126 +997,26 @@ export function ExpenseCompareActualsModal({
                     <th className="text-right font-medium px-3 py-2 whitespace-nowrap">
                       Diff vs. Actual
                     </th>
-                    <th className="text-right font-medium px-4 py-2 whitespace-nowrap">Actions</th>
+                    <th className="text-right font-medium px-4 py-2 whitespace-nowrap">
+                      Actions
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
-                  {visibleDraftRows.map((row) => {
-                    const match = findCashflowMatch(row);
-                    const cfActual = match ? Math.round(match.historical12mAmount) : null;
-                    const diff = cfActual !== null ? row.projectedAnnualAmount - cfActual : null;
-                    const isProjSynced = cfActual !== null && Math.abs(row.projectedAnnualAmount - cfActual) <= 1;
-                    const isHistStale = cfActual !== null && Math.abs(row.historical12mAmount - cfActual) > 1;
-
-                    return (
-                      <tr
-                        key={row.id}
-                        className="hover:bg-slate-50/60 dark:hover:bg-slate-800/25 transition-colors"
-                      >
-                        <td className="px-4 py-2 align-middle">
-                          <input
-                            type="text"
-                            aria-label={`Expense name for ${row.name}`}
-                            value={row.name}
-                            onChange={(e) => handleUpdateName(row.id, e.target.value)}
-                            className="w-full min-w-[140px] bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:bg-white dark:focus:bg-[#1B2329] focus:border-blue-500 rounded-md px-1.5 py-0.5 -ml-1.5 font-medium text-slate-900 dark:text-slate-100 focus:outline-none"
-                          />
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {match
-                              ? `ClearCashflow match${match.notes ? ` · ${match.notes}` : ''}`
-                              : 'Manual / custom expense'}
-                            {isHistStale && (
-                              <span className="text-amber-700 dark:text-amber-400">
-                                {' '}
-                                · Saved actual {fmt(row.historical12mAmount)}
-                              </span>
-                            )}
-                          </p>
-                        </td>
-
-                        <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap text-slate-700 dark:text-slate-200">
-                          {cfActual !== null ? (
-                            <div>
-                              <span>{fmt(cfActual)}</span>
-                              {isHistStale && !isProjSynced && (
-                                <div>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleUseCashflowActual(row.id, cfActual, false)}
-                                    className="text-[10px] font-sans text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
-                                  >
-                                    Update ref only
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <span className="text-slate-400 dark:text-slate-500">—</span>
-                          )}
-                        </td>
-
-                        <td className="px-3 py-2 text-right align-middle">
-                          <NumericInput
-                            min={0}
-                            step={100}
-                            ariaLabel={`Projected annual expense for ${row.name}`}
-                            value={row.projectedAnnualAmount}
-                            onChange={(val) => handleUpdateProjectedDraft(row.id, String(Math.round(val)))}
-                            onBlurCallback={() => handleBlurProjectedDraft(row.id)}
-                            className="w-28 ml-auto"
-                            inputClassName="text-right"
-                          />
-                        </td>
-
-                        <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap">
-                          {diff === null ? (
-                            <span className="text-slate-400 dark:text-slate-500">—</span>
-                          ) : Math.abs(diff) <= 1 ? (
-                            <span className="text-emerald-700 dark:text-emerald-400">Matched</span>
-                          ) : (
-                            <span
-                              className={
-                                diff > 0
-                                  ? 'text-amber-700 dark:text-amber-400'
-                                  : 'text-emerald-700 dark:text-emerald-400'
-                              }
-                            >
-                              {fmtSigned(diff)}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="px-4 py-2 text-right align-middle whitespace-nowrap">
-                          <div className="inline-flex items-center justify-end gap-1.5">
-                            {cfActual !== null && (!isProjSynced || isHistStale) && (
-                              <button
-                                type="button"
-                                onClick={() => handleUseCashflowActual(row.id, cfActual, true)}
-                                className="min-h-[28px] px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800 bg-blue-50/70 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/50 text-[11px] font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap cursor-pointer"
-                              >
-                                {isProjSynced ? 'Sync Actual' : 'Use Actual'}
-                              </button>
-                            )}
-                            {cfActual !== null && isProjSynced && !isHistStale && (
-                              <span className="text-[11px] text-emerald-700 dark:text-emerald-400 inline-flex items-center gap-1 px-1">
-                                <Check className="w-3 h-3" />
-                                Synced
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveRow(row.id)}
-                              aria-label={`Remove ${row.name}`}
-                              title={`Remove ${row.name}`}
-                              className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {visibleDraftRows.map((row) => (
+                    <CompareActualsDesktopRow
+                      key={row.id}
+                      row={row}
+                      match={findCashflowMatch(row)}
+                      fmt={fmt}
+                      fmtSigned={fmtSigned}
+                      onUpdateName={handleUpdateName}
+                      onUpdateProjected={handleUpdateProjectedDraft}
+                      onBlurProjected={handleBlurProjectedDraft}
+                      onUseActual={handleUseCashflowActual}
+                      onRemove={handleRemoveRow}
+                    />
+                  ))}
 
                   {/* Cashflow Categories Missing from Worksheet on Desktop */}
                   {visibleMissingItems.length > 0 && (
@@ -861,7 +1026,8 @@ export function ExpenseCompareActualsModal({
                           colSpan={5}
                           className="px-4 py-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300"
                         >
-                          In ClearCashflow — Not Yet in Expense Worksheet ({visibleMissingItems.length})
+                          In ClearCashflow — Not Yet in Expense Worksheet (
+                          {visibleMissingItems.length})
                         </td>
                       </tr>
                       {visibleMissingItems.map((cfItem) => (
@@ -874,7 +1040,8 @@ export function ExpenseCompareActualsModal({
                               {cfItem.name}
                             </p>
                             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              ClearCashflow category{cfItem.notes ? ` · ${cfItem.notes}` : ''}
+                              ClearCashflow category
+                              {cfItem.notes ? ` · ${cfItem.notes}` : ""}
                             </p>
                           </td>
                           <td className="px-3 py-2 text-right font-mono tabular-nums align-middle whitespace-nowrap font-medium text-slate-800 dark:text-slate-100">
@@ -909,8 +1076,11 @@ export function ExpenseCompareActualsModal({
         {/* Footer */}
         <div className={MODAL_FOOTER}>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-            {draftRows.length} worksheet item{draftRows.length === 1 ? '' : 's'} · New regular total{' '}
-            <strong className="text-slate-800 dark:text-slate-200">{fmt(totals.projectedTotal)}/yr</strong>
+            {draftRows.length} worksheet item{draftRows.length === 1 ? "" : "s"}{" "}
+            · New regular total{" "}
+            <strong className="text-slate-800 dark:text-slate-200">
+              {fmt(totals.projectedTotal)}/yr
+            </strong>
           </p>
 
           <div className="flex items-center gap-2 ml-auto">

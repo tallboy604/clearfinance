@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { formatCurrency } from '../utils/defaults';
+import { ChevronDown, ChevronUp } from "lucide-react";
+import type React from "react";
+import { useMemo, useState } from "react";
+import { formatCurrency } from "../utils/defaults";
 
 export interface WorksheetPieSlice {
   id: string;
@@ -16,7 +17,7 @@ interface WorksheetPieChartProps {
   slices: WorksheetPieSlice[];
   currency: string;
   emptyText: string;
-  palette: 'income' | 'expense';
+  palette: "income" | "expense";
   unitLabel?: string;
   centerTotalLabel?: string;
   headerRight?: React.ReactNode;
@@ -24,34 +25,34 @@ interface WorksheetPieChartProps {
 }
 
 const INCOME_COLORS = [
-  '#059669', // emerald-600
-  '#2563eb', // blue-600
-  '#0284c7', // sky-600
-  '#10b981', // emerald-500
-  '#4f46e5', // indigo-600
-  '#16a34a', // green-600
-  '#0ea5e9', // sky-500
-  '#6366f1', // indigo-500
-  '#65a30d', // lime-600
-  '#0d9488', // teal-600
-  '#0891b2', // cyan-600
-  '#64748b', // slate-500
+  "#059669", // emerald-600
+  "#2563eb", // blue-600
+  "#0284c7", // sky-600
+  "#10b981", // emerald-500
+  "#4f46e5", // indigo-600
+  "#16a34a", // green-600
+  "#0ea5e9", // sky-500
+  "#6366f1", // indigo-500
+  "#65a30d", // lime-600
+  "#0d9488", // teal-600
+  "#0891b2", // cyan-600
+  "#64748b", // slate-500
 ];
 
 const EXPENSE_COLORS = [
-  '#2563eb', // blue-600
-  '#e11d48', // rose-600
-  '#d97706', // amber-600
-  '#7c3aed', // violet-600
-  '#0284c7', // sky-600
-  '#ea580c', // orange-600
-  '#db2777', // pink-600
-  '#4f46e5', // indigo-600
-  '#059669', // emerald-600
-  '#65a30d', // lime-600
-  '#9333ea', // purple-600
-  '#0891b2', // cyan-600
-  '#64748b', // slate-500
+  "#2563eb", // blue-600
+  "#e11d48", // rose-600
+  "#d97706", // amber-600
+  "#7c3aed", // violet-600
+  "#0284c7", // sky-600
+  "#ea580c", // orange-600
+  "#db2777", // pink-600
+  "#4f46e5", // indigo-600
+  "#059669", // emerald-600
+  "#65a30d", // lime-600
+  "#9333ea", // purple-600
+  "#0891b2", // cyan-600
+  "#64748b", // slate-500
 ];
 
 function describePieSlicePath(
@@ -60,7 +61,7 @@ function describePieSlicePath(
   outerR: number,
   innerR: number,
   startAngleDeg: number,
-  endAngleDeg: number
+  endAngleDeg: number,
 ): string {
   const startRad = ((startAngleDeg - 90) * Math.PI) / 180;
   const endRad = ((endAngleDeg - 90) * Math.PI) / 180;
@@ -82,8 +83,101 @@ function describePieSlicePath(
     `A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
     `L ${x3.toFixed(2)} ${y3.toFixed(2)}`,
     `A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}`,
-    'Z',
-  ].join(' ');
+    "Z",
+  ].join(" ");
+}
+
+interface ComputedPieSlice {
+  item: WorksheetPieSlice;
+  pct: number;
+  startAngle: number;
+  endAngle: number;
+  color: string;
+}
+
+function WorksheetDonutSlice({
+  slice,
+  isHovered,
+  isDimmed,
+  interactive,
+  unitLabel,
+  fmt,
+  onHover,
+  onSelectSlice,
+}: {
+  slice: ComputedPieSlice;
+  isHovered: boolean;
+  isDimmed: boolean;
+  interactive: boolean;
+  unitLabel: string;
+  fmt: (val: number) => string;
+  onHover: (id: string | null) => void;
+  onSelectSlice?: (slice: WorksheetPieSlice) => void;
+}) {
+  const isFullCircle = slice.endAngle - slice.startAngle >= 359.95;
+  const labelText = `${slice.item.label}: ${fmt(slice.item.amount)}${unitLabel} (${slice.pct.toFixed(1)}%)`;
+  const cursorClass = interactive ? "cursor-pointer" : "";
+  const handleKeyDown = (e: React.KeyboardEvent<SVGElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onSelectSlice?.(slice.item);
+    }
+  };
+
+  if (isFullCircle) {
+    return (
+      <g
+        role="menuitem"
+        tabIndex={0}
+        aria-label={labelText}
+        className={`${cursorClass} transition-opacity duration-150 focus:outline-none`}
+        style={{ opacity: isDimmed ? 0.45 : 1 }}
+        onMouseEnter={() => onHover(slice.item.id)}
+        onMouseLeave={() => onHover(null)}
+        onClick={() => onSelectSlice?.(slice.item)}
+        onKeyDown={handleKeyDown}
+      >
+        <circle
+          cx={100}
+          cy={100}
+          r={isHovered ? 73 : 70}
+          fill="none"
+          stroke={slice.color}
+          strokeWidth={isHovered ? 38 : 34}
+        />
+        <title>{labelText}</title>
+      </g>
+    );
+  }
+
+  const pathD = describePieSlicePath(
+    100,
+    100,
+    isHovered ? 90 : 86,
+    50,
+    slice.startAngle,
+    slice.endAngle,
+  );
+
+  return (
+    <path
+      d={pathD}
+      fill={slice.color}
+      stroke="currentColor"
+      strokeWidth={1.5}
+      role="menuitem"
+      tabIndex={0}
+      aria-label={labelText}
+      className={`text-white dark:text-[#161D22] ${cursorClass} transition-all duration-150 focus:outline-none`}
+      style={{ opacity: isDimmed ? 0.4 : 1 }}
+      onMouseEnter={() => onHover(slice.item.id)}
+      onMouseLeave={() => onHover(null)}
+      onClick={() => onSelectSlice?.(slice.item)}
+      onKeyDown={handleKeyDown}
+    >
+      <title>{labelText}</title>
+    </path>
+  );
 }
 
 export function WorksheetPieChart({
@@ -93,8 +187,8 @@ export function WorksheetPieChart({
   currency,
   emptyText,
   palette,
-  unitLabel = '/yr',
-  centerTotalLabel = 'Total',
+  unitLabel = "/yr",
+  centerTotalLabel = "Total",
   headerRight,
   onSelectSlice,
 }: WorksheetPieChartProps) {
@@ -102,7 +196,7 @@ export function WorksheetPieChart({
   const [isExpanded, setIsExpanded] = useState(false);
 
   const { computedSlices, total } = useMemo(() => {
-    const colors = palette === 'income' ? INCOME_COLORS : EXPENSE_COLORS;
+    const colors = palette === "income" ? INCOME_COLORS : EXPENSE_COLORS;
     const positiveSlices = slices
       .filter((s) => Number.isFinite(s.amount) && s.amount > 0.004)
       .sort((a, b) => b.amount - a.amount);
@@ -133,17 +227,22 @@ export function WorksheetPieChart({
   }, [palette, slices]);
 
   const activeSlice = useMemo(
-    () => (hoveredId ? computedSlices.find((s) => s.item.id === hoveredId) ?? null : null),
-    [computedSlices, hoveredId]
+    () =>
+      hoveredId
+        ? (computedSlices.find((s) => s.item.id === hoveredId) ?? null)
+        : null,
+    [computedSlices, hoveredId],
   );
 
   const DEFAULT_VISIBLE = 10;
   const visibleSlices = useMemo(
-    () => (isExpanded ? computedSlices : computedSlices.slice(0, DEFAULT_VISIBLE)),
-    [computedSlices, isExpanded]
+    () =>
+      isExpanded ? computedSlices : computedSlices.slice(0, DEFAULT_VISIBLE),
+    [computedSlices, isExpanded],
   );
 
-  const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
+  const fmt = (val: number) =>
+    formatCurrency(val, currency, { wholeDollars: true });
   const interactive = Boolean(onSelectSlice);
 
   return (
@@ -154,7 +253,9 @@ export function WorksheetPieChart({
             {title}
           </h2>
           {subtitle && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{subtitle}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              {subtitle}
+            </p>
           )}
         </div>
 
@@ -162,7 +263,8 @@ export function WorksheetPieChart({
           {headerRight}
           {computedSlices.length > 0 && (
             <span className="font-mono tabular-nums">
-              {computedSlices.length} active item{computedSlices.length === 1 ? '' : 's'}
+              {computedSlices.length} active item
+              {computedSlices.length === 1 ? "" : "s"}
             </span>
           )}
         </div>
@@ -183,64 +285,19 @@ export function WorksheetPieChart({
                 role="img"
                 aria-label={title}
               >
-                {computedSlices.map((slice) => {
-                  const isHovered = hoveredId === slice.item.id;
-                  const isDimmed = hoveredId !== null && !isHovered;
-                  const isFullCircle = slice.endAngle - slice.startAngle >= 359.95;
-
-                  if (isFullCircle) {
-                    return (
-                      <g
-                        key={slice.item.id}
-                        className={`${interactive ? 'cursor-pointer' : ''} transition-opacity duration-150`}
-                        style={{ opacity: isDimmed ? 0.45 : 1 }}
-                        onMouseEnter={() => setHoveredId(slice.item.id)}
-                        onMouseLeave={() => setHoveredId(null)}
-                        onClick={() => onSelectSlice?.(slice.item)}
-                      >
-                        <circle
-                          cx={100}
-                          cy={100}
-                          r={isHovered ? 73 : 70}
-                          fill="none"
-                          stroke={slice.color}
-                          strokeWidth={isHovered ? 38 : 34}
-                        />
-                        <title>
-                          {`${slice.item.label}: ${fmt(slice.item.amount)}${unitLabel} (${slice.pct.toFixed(1)}%)`}
-                        </title>
-                      </g>
-                    );
-                  }
-
-                  const pathD = describePieSlicePath(
-                    100,
-                    100,
-                    isHovered ? 90 : 86,
-                    50,
-                    slice.startAngle,
-                    slice.endAngle
-                  );
-
-                  return (
-                    <path
-                      key={slice.item.id}
-                      d={pathD}
-                      fill={slice.color}
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                      className={`text-white dark:text-[#161D22] ${interactive ? 'cursor-pointer' : ''} transition-all duration-150`}
-                      style={{ opacity: isDimmed ? 0.4 : 1 }}
-                      onMouseEnter={() => setHoveredId(slice.item.id)}
-                      onMouseLeave={() => setHoveredId(null)}
-                      onClick={() => onSelectSlice?.(slice.item)}
-                    >
-                      <title>
-                        {`${slice.item.label}: ${fmt(slice.item.amount)}${unitLabel} (${slice.pct.toFixed(1)}%)`}
-                      </title>
-                    </path>
-                  );
-                })}
+                {computedSlices.map((slice) => (
+                  <WorksheetDonutSlice
+                    key={slice.item.id}
+                    slice={slice}
+                    isHovered={hoveredId === slice.item.id}
+                    isDimmed={hoveredId !== null && hoveredId !== slice.item.id}
+                    interactive={interactive}
+                    unitLabel={unitLabel}
+                    fmt={fmt}
+                    onHover={setHoveredId}
+                    onSelectSlice={onSelectSlice}
+                  />
+                ))}
               </svg>
 
               {/* Center Readout */}
@@ -270,7 +327,7 @@ export function WorksheetPieChart({
               {visibleSlices.map((slice) => {
                 const isHovered = hoveredId === slice.item.id;
                 const tooltipText = `${slice.item.label}${
-                  slice.item.subtitle ? ` (${slice.item.subtitle})` : ''
+                  slice.item.subtitle ? ` (${slice.item.subtitle})` : ""
                 }: ${fmt(slice.item.amount)}${unitLabel} (${slice.pct.toFixed(1)}%)`;
                 return (
                   <button
@@ -281,11 +338,11 @@ export function WorksheetPieChart({
                     onMouseLeave={() => setHoveredId(null)}
                     onClick={() => onSelectSlice?.(slice.item)}
                     className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-md text-[11px] leading-tight transition-colors ${
-                      interactive ? 'cursor-pointer' : 'cursor-default'
+                      interactive ? "cursor-pointer" : "cursor-default"
                     } ${
                       isHovered
-                        ? 'bg-slate-100 dark:bg-slate-800/80'
-                        : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'
+                        ? "bg-slate-100 dark:bg-slate-800/80"
+                        : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
                     }`}
                   >
                     <span className="flex items-center gap-1.5 min-w-0 flex-1">

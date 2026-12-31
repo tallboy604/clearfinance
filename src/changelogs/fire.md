@@ -4,8 +4,8 @@
 
 ### Features
 
-- Updated suite branding, tagline (*"Take control of your finances. Inspect the past. Plan the future. Retire early."*), Splash card copy (with a **Models included** toggle), and app switcher subtitles (*"Plan the future. Retire early."*).
-- Renamed *Life Horizon Projection* to **Future Forecast** across navigation, page headers, welcome copy, and checklist descriptions.
+- Updated suite branding, tagline (_"Take control of your finances. Inspect the past. Plan the future. Retire early."_), Splash card copy (with a **Models included** toggle), and app switcher subtitles (_"Plan the future. Retire early."_).
+- Renamed _Life Horizon Projection_ to **Future Forecast** across navigation, page headers, welcome copy, and checklist descriptions.
 - Added **This year** and **Next year** sub-labels and a nearest-to-furthest color gradient to the Near Term 5-year selector.
 - Added optional specific people selection for Joint accounts, with overlapping owner icons and updated owner labels and filters across Portfolio and Assets.
 - Updated People cards to show income stream and portfolio asset counts (including assigned joint assets), removed the redundant sub-heading and View Portfolio button, and moved **Add Spouse** / **Add Child** actions into the page header.
@@ -15,8 +15,8 @@
 
 ### Bug Fixes
 
-- Updated the browser tab title for the People page from *People & Accounts* to *People*.
-- Fixed grammar and spelling in Future Forecast (*de facto*), Expense Worksheet, and Valuations copy.
+- Updated the browser tab title for the People page from _People & Accounts_ to _People_.
+- Fixed grammar and spelling in Future Forecast (_de facto_), Expense Worksheet, and Valuations copy.
 
 ## 2026-12-28
 

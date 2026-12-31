@@ -1,6 +1,6 @@
-import React from 'react';
-import { FirePerson } from '../types/fire';
-import { getPersonColor, JOINT_OWNER_COLOR } from '../utils/fireDefaults';
+import type React from "react";
+import type { FirePerson } from "../types/fire";
+import { getPersonColor, JOINT_OWNER_COLOR } from "../utils/fireDefaults";
 
 interface PersonIdentityProps {
   person?: FirePerson | null;
@@ -24,17 +24,20 @@ interface PersonBadgeProps extends PersonIdentityProps {
 export function resolvePersonColor(
   person?: FirePerson | null,
   personId?: string | null,
-  people: ReadonlyArray<FirePerson> = []
+  people: ReadonlyArray<FirePerson> = [],
 ): string {
-  const resolved = person ?? (personId ? people.find((p) => p.id === personId) ?? null : null);
+  const resolved =
+    person ??
+    (personId ? (people.find((p) => p.id === personId) ?? null) : null);
   return resolved ? getPersonColor(resolved, people) : JOINT_OWNER_COLOR;
 }
 
 function resolveJointPeople(
   jointOwnerIds: ReadonlyArray<string> | undefined,
-  people: ReadonlyArray<FirePerson>
+  people: ReadonlyArray<FirePerson>,
 ): FirePerson[] {
-  if (!jointOwnerIds || jointOwnerIds.length === 0 || people.length === 0) return [];
+  if (!jointOwnerIds || jointOwnerIds.length === 0 || people.length === 0)
+    return [];
   const idSet = new Set(jointOwnerIds);
   return people.filter((p) => idSet.has(p.id));
 }
@@ -45,7 +48,7 @@ function resolveJointPeople(
 export function getPersonTintStyle(
   person?: FirePerson | null,
   personId?: string | null,
-  people: ReadonlyArray<FirePerson> = []
+  people: ReadonlyArray<FirePerson> = [],
 ): React.CSSProperties {
   const color = resolvePersonColor(person, personId, people);
   return {
@@ -63,16 +66,21 @@ export function PersonIcon({
   personId,
   people = [],
   jointOwnerIds,
-  className = 'w-3.5 h-3.5 shrink-0',
+  className = "w-3.5 h-3.5 shrink-0",
   showJointIcon = true,
 }: PersonIconProps) {
-  const resolved = person ?? (personId ? people.find((p) => p.id === personId) ?? null : null);
+  const resolved =
+    person ??
+    (personId ? (people.find((p) => p.id === personId) ?? null) : null);
   if (!resolved) {
     if (!showJointIcon) return null;
     const jointPeople = resolveJointPeople(jointOwnerIds, people);
     if (jointPeople.length > 0) {
       return (
-        <span className="inline-flex items-center -space-x-1 shrink-0" aria-hidden="true">
+        <span
+          className="inline-flex items-center -space-x-1 shrink-0"
+          aria-hidden="true"
+        >
           {jointPeople.map((jp) => (
             <svg
               key={jp.id}
@@ -129,8 +137,8 @@ export function PersonBadge({
   people = [],
   jointOwnerIds,
   children,
-  iconClassName = 'w-3 h-3 shrink-0',
-  className = 'text-[11px] font-medium px-1.5 py-0.5 rounded-md',
+  iconClassName = "w-3 h-3 shrink-0",
+  className = "text-[11px] font-medium px-1.5 py-0.5 rounded-md",
   showJointIcon = true,
 }: PersonBadgeProps) {
   return (

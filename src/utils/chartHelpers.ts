@@ -1,28 +1,28 @@
 export function getCurrencySymbol(currency: string): string {
-  if (currency === 'EUR') return '€';
-  if (currency === 'GBP') return '£';
-  return '$';
+  if (currency === "EUR") return "€";
+  if (currency === "GBP") return "£";
+  return "$";
 }
 
 export function formatCompactAxis(val: number, currency: string): string {
   const sym = getCurrencySymbol(currency);
   if (val === 0) return `${sym}0`;
   const abs = Math.abs(val);
-  const sign = val < 0 ? '-' : '';
+  const sign = val < 0 ? "-" : "";
   if (abs >= 1_000_000) {
     const m = abs / 1_000_000;
-    return `${sign}${sym}${m >= 10 ? Math.round(m) : m.toFixed(1).replace(/\.0$/, '')}M`;
+    return `${sign}${sym}${m >= 10 ? Math.round(m) : m.toFixed(1).replace(/\.0$/, "")}M`;
   }
   if (abs >= 1_000) {
     const k = abs / 1_000;
-    return `${sign}${sym}${k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')}k`;
+    return `${sign}${sym}${k >= 10 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`;
   }
   return `${sign}${sym}${Math.round(abs)}`;
 }
 
 export function niceCeiling(rawMax: number): number {
   if (rawMax <= 0) return 100;
-  const magnitude = Math.pow(10, Math.floor(Math.log10(rawMax)));
+  const magnitude = 10 ** Math.floor(Math.log10(rawMax));
   const fraction = rawMax / magnitude;
   let niceFraction: number;
   if (fraction <= 1) niceFraction = 1;

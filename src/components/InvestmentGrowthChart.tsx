@@ -1,12 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { TrendingUp } from 'lucide-react';
-import { formatCompactAxis, niceCeiling } from '../utils/chartHelpers';
-import { formatCurrency } from '../utils/defaults';
+import { TrendingUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import { formatCompactAxis, niceCeiling } from "../utils/chartHelpers";
+import { formatCurrency } from "../utils/defaults";
 
 const PRESET_HORIZONS = [10, 15, 20, 30] as const;
-type HorizonChoice = 'full' | (typeof PRESET_HORIZONS)[number];
+type HorizonChoice = "full" | (typeof PRESET_HORIZONS)[number];
 
-const COLOR_INVESTMENT_GROWTH = '#0EA5E9'; // sky-500
+const COLOR_INVESTMENT_GROWTH = "#0EA5E9"; // sky-500
 
 interface InvestmentGrowthChartProps {
   investmentGrowthByYear: Record<number, number>;
@@ -21,23 +21,97 @@ interface InvestmentGrowthPoint {
   growth: number;
 }
 
+function getInvestmentLabelStep(pointCount: number): number {
+  if (pointCount > 45) return 5;
+  if (pointCount > 25) return 4;
+  if (pointCount > 16) return 3;
+  if (pointCount > 10) return 2;
+  return 1;
+}
+
+function InvestmentGrowthSummaryStrip({
+  stats,
+  horizonYears,
+  currency,
+  fmt,
+}: {
+  stats: {
+    starting: InvestmentGrowthPoint;
+    peak: InvestmentGrowthPoint;
+    lowest: InvestmentGrowthPoint;
+    average: number;
+  };
+  horizonYears: number;
+  currency: string;
+  fmt: (val: number) => string;
+}) {
+  return (
+    <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
+      <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+          Starting Year
+        </p>
+        <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 mt-0.5 truncate">
+          {fmt(stats.starting.growth)}
+          <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
+            ({stats.starting.year})
+          </span>
+        </p>
+        <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          {stats.starting.year}
+        </p>
+      </div>
+
+      <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+          Peak Year
+        </p>
+        <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-400 mt-0.5 truncate">
+          {fmt(stats.peak.growth)}
+          <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
+            ({stats.peak.year})
+          </span>
+        </p>
+        <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
+          {stats.peak.year}
+        </p>
+      </div>
+
+      <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
+          {horizonYears}-Yr Average
+        </p>
+        <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 mt-0.5 truncate">
+          {fmt(stats.average)}
+          <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
+            min {fmt(stats.lowest.growth)} ({stats.lowest.year})
+          </span>
+        </p>
+        <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 truncate">
+          min {formatCompactAxis(stats.lowest.growth, currency)}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export function InvestmentGrowthChart({
   investmentGrowthByYear,
   currentAge,
   fullHorizonYears,
   currency,
 }: InvestmentGrowthChartProps) {
-  const [horizonChoice, setHorizonChoice] = useState<HorizonChoice>('full');
+  const [horizonChoice, setHorizonChoice] = useState<HorizonChoice>("full");
   const [hoveredYear, setHoveredYear] = useState<number | null>(null);
   const [pinnedYear, setPinnedYear] = useState<number | null>(null);
 
   const resolvedFullHorizon = Math.max(1, Math.round(fullHorizonYears));
   const horizonOptions = useMemo<HorizonChoice[]>(
-    () => [...PRESET_HORIZONS.filter((yr) => yr < resolvedFullHorizon), 'full'],
-    [resolvedFullHorizon]
+    () => [...PRESET_HORIZONS.filter((yr) => yr < resolvedFullHorizon), "full"],
+    [resolvedFullHorizon],
   );
   const horizonYears =
-    horizonChoice === 'full'
+    horizonChoice === "full"
       ? resolvedFullHorizon
       : Math.min(horizonChoice, resolvedFullHorizon);
 
@@ -56,7 +130,8 @@ export function InvestmentGrowthChart({
     return out;
   }, [currentAge, horizonYears, investmentGrowthByYear, startYear]);
 
-  const fmt = (val: number) => formatCurrency(val, currency, { wholeDollars: true });
+  const fmt = (val: number) =>
+    formatCurrency(val, currency, { wholeDollars: true });
 
   const stats = useMemo(() => {
     if (points.length === 0) return null;
@@ -93,26 +168,20 @@ export function InvestmentGrowthChart({
   const plotH = height - pad.top - pad.bottom;
 
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
-  const yOf = (val: number) => pad.top + plotH - (maxVal > 0 ? (val / maxVal) * plotH : 0);
+  const yOf = (val: number) =>
+    pad.top + plotH - (maxVal > 0 ? (val / maxVal) * plotH : 0);
   const baseY = pad.top + plotH;
 
   const slotW = points.length > 0 ? plotW / points.length : plotW;
   const barW = Math.min(18, Math.max(3, slotW * 0.54));
   const barRadius = barW < 6 ? 1 : 2;
-  const labelStep =
-    points.length > 45
-      ? 5
-      : points.length > 25
-      ? 4
-      : points.length > 16
-      ? 3
-      : points.length > 10
-      ? 2
-      : 1;
+  const labelStep = getInvestmentLabelStep(points.length);
 
   const activeYear = hoveredYear ?? pinnedYear ?? stats?.peak.year ?? null;
   const activePoint =
-    activeYear !== null ? points.find((pt) => pt.year === activeYear) ?? null : null;
+    activeYear !== null
+      ? (points.find((pt) => pt.year === activeYear) ?? null)
+      : null;
 
   return (
     <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
@@ -125,16 +194,16 @@ export function InvestmentGrowthChart({
               Annual Investment Growth Over Time
             </h3>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-              Projected annual portfolio growth over your planning horizon (today&apos;s {currency}).
+              Projected annual portfolio growth over your planning horizon
+              (today&apos;s {currency}).
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div
-            role="group"
+          <fieldset
             aria-label="Investment growth chart time horizon"
-            className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800"
+            className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-900 p-0.5 border border-slate-200/80 dark:border-slate-800 m-0"
           >
             {horizonOptions.map((opt) => (
               <button
@@ -146,76 +215,38 @@ export function InvestmentGrowthChart({
                 }}
                 className={`px-2 py-1 rounded-md text-[11px] font-medium tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
                   horizonChoice === opt
-                    ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
                 }`}
               >
-                {opt === 'full' ? `Full (${resolvedFullHorizon} yr)` : `${opt} yr`}
+                {opt === "full"
+                  ? `Full (${resolvedFullHorizon} yr)`
+                  : `${opt} yr`}
               </button>
             ))}
-          </div>
+          </fieldset>
         </div>
       </div>
 
       {!hasData || !stats ? (
         <div className="px-4 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
-          Add portfolio assets or set an expected portfolio return rate to visualize projected investment growth.
+          Add portfolio assets or set an expected portfolio return rate to
+          visualize projected investment growth.
         </div>
       ) : (
         <div className="p-4 space-y-3">
-          {/* Concise Summary Strip — 3 cards on one row */}
-          <div className="grid grid-cols-3 gap-1.5 sm:gap-2.5">
-            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                Starting Year
-              </p>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 mt-0.5 truncate">
-                {fmt(stats.starting.growth)}
-                <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
-                  ({stats.starting.year})
-                </span>
-              </p>
-              <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                {stats.starting.year}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                Peak Year
-              </p>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-400 mt-0.5 truncate">
-                {fmt(stats.peak.growth)}
-                <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
-                  ({stats.peak.year})
-                </span>
-              </p>
-              <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500">
-                {stats.peak.year}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/45 border border-slate-200/70 dark:border-slate-800 px-2 sm:px-3 py-2 min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
-                {horizonYears}-Yr Average
-              </p>
-              <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50 mt-0.5 truncate">
-                {fmt(stats.average)}
-                <span className="hidden sm:inline text-[11px] font-normal text-slate-500 dark:text-slate-400 ml-1.5">
-                  min {fmt(stats.lowest.growth)} ({stats.lowest.year})
-                </span>
-              </p>
-              <p className="sm:hidden text-[10px] font-mono tabular-nums text-slate-400 dark:text-slate-500 truncate">
-                min {formatCompactAxis(stats.lowest.growth, currency)}
-              </p>
-            </div>
-          </div>
+          <InvestmentGrowthSummaryStrip
+            stats={stats}
+            horizonYears={horizonYears}
+            currency={currency}
+            fmt={fmt}
+          />
 
           {/* Bar Chart */}
           <div className="overflow-x-auto">
             <svg
               viewBox={`0 0 ${width} ${height}`}
-              className={`w-full h-auto select-none ${points.length > 30 ? 'min-w-[600px]' : 'min-w-[540px]'}`}
+              className={`w-full h-auto select-none ${points.length > 30 ? "min-w-[600px]" : "min-w-[540px]"}`}
               role="img"
               aria-label={`Projected annual investment growth over ${horizonYears} years`}
               onMouseLeave={() => setHoveredYear(null)}
@@ -233,11 +264,11 @@ export function InvestmentGrowthChart({
                       y2={y}
                       stroke="currentColor"
                       strokeWidth={t === 0 ? 0.75 : 0.6}
-                      strokeDasharray={t === 0 ? undefined : '3 3'}
+                      strokeDasharray={t === 0 ? undefined : "3 3"}
                       className={
                         t === 0
-                          ? 'text-slate-300 dark:text-slate-700'
-                          : 'text-slate-200 dark:text-slate-800'
+                          ? "text-slate-300 dark:text-slate-700"
+                          : "text-slate-200 dark:text-slate-800"
                       }
                     />
                     <text
@@ -257,7 +288,8 @@ export function InvestmentGrowthChart({
                 const cx = pad.left + slotW * idx + slotW / 2;
                 const x = cx - barW / 2;
                 const isActive = activePoint?.year === pt.year;
-                const isDimmed = hoveredYear !== null && hoveredYear !== pt.year;
+                const isDimmed =
+                  hoveredYear !== null && hoveredYear !== pt.year;
 
                 const invH = maxVal > 0 ? (pt.growth / maxVal) * plotH : 0;
                 const invY = baseY - invH;
@@ -265,17 +297,34 @@ export function InvestmentGrowthChart({
                 const isLast = idx === points.length - 1;
                 const distFromLastTick = idx % labelStep;
                 const showLabel =
-                  distFromLastTick === 0 || (isLast && distFromLastTick >= Math.ceil(labelStep / 2));
+                  distFromLastTick === 0 ||
+                  (isLast && distFromLastTick >= Math.ceil(labelStep / 2));
 
                 return (
                   <g
                     key={pt.year}
-                    className="cursor-pointer"
+                    role="menuitem"
+                    tabIndex={0}
+                    aria-label={`Year ${pt.year}: ${fmt(pt.growth)}`}
+                    className="cursor-pointer focus:outline-none"
                     onMouseEnter={() => setHoveredYear(pt.year)}
                     onClick={() =>
-                      setPinnedYear((prev) => (prev === pt.year ? null : pt.year))
+                      setPinnedYear((prev) =>
+                        prev === pt.year ? null : pt.year,
+                      )
                     }
-                    style={{ opacity: isDimmed ? 0.55 : 1, transition: 'opacity 120ms ease' }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setPinnedYear((prev) =>
+                          prev === pt.year ? null : pt.year,
+                        );
+                      }
+                    }}
+                    style={{
+                      opacity: isDimmed ? 0.55 : 1,
+                      transition: "opacity 120ms ease",
+                    }}
                   >
                     {/* Hover column highlight */}
                     {isActive && (
@@ -318,8 +367,8 @@ export function InvestmentGrowthChart({
                         textAnchor="middle"
                         className={`text-[9px] font-mono ${
                           isActive
-                            ? 'fill-slate-900 dark:fill-slate-50 font-bold'
-                            : 'fill-slate-500 dark:fill-slate-400'
+                            ? "fill-slate-900 dark:fill-slate-50 font-bold"
+                            : "fill-slate-500 dark:fill-slate-400"
                         }`}
                       >
                         {pt.year}
@@ -341,11 +390,12 @@ export function InvestmentGrowthChart({
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
                   Age {activePoint.primaryAge}
                 </span>
-                {activePoint.year === stats.peak.year && stats.peak.growth > 0 && (
-                  <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-400">
-                    Peak year
-                  </span>
-                )}
+                {activePoint.year === stats.peak.year &&
+                  stats.peak.growth > 0 && (
+                    <span className="text-[11px] font-semibold text-sky-700 dark:text-sky-400">
+                      Peak year
+                    </span>
+                  )}
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   Real annual portfolio investment growth
                 </span>

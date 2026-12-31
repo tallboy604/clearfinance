@@ -5,11 +5,11 @@ import {
   getSelectableYears,
   matchReportPreset,
   parseYearMonth,
-  ReportPeriod,
-  ReportPeriodPreset,
+  type ReportPeriod,
+  type ReportPeriodPreset,
   toYearMonth,
-} from '../utils/dateRange';
-import { MONTH_NAMES } from '../utils/defaults';
+} from "../utils/dateRange";
+import { MONTH_NAMES } from "../utils/defaults";
 
 interface ReportPeriodSelectorProps {
   period: ReportPeriod;
@@ -23,16 +23,20 @@ const PRESET_OPTIONS: Array<{
   label: string;
   shortLabel: string;
 }> = [
-  { id: 'last-12', label: 'Last 12 months', shortLabel: 'Last 12m' },
-  { id: 'ytd', label: 'Year to date', shortLabel: 'YTD' },
-  { id: 'last-calendar-year', label: 'Last calendar year', shortLabel: 'Last year' },
+  { id: "last-12", label: "Last 12 months", shortLabel: "Last 12m" },
+  { id: "ytd", label: "Year to date", shortLabel: "YTD" },
+  {
+    id: "last-calendar-year",
+    label: "Last calendar year",
+    shortLabel: "Last year",
+  },
 ];
 
 export function ReportPeriodSelector({
   period,
   availableYears,
   onChangePeriod,
-  ariaLabel = 'Select report date range',
+  ariaLabel = "Select report date range",
 }: ReportPeriodSelectorProps) {
   const parsed = parseYearMonth(period.startYm) ?? {
     year: new Date().getFullYear(),
@@ -64,10 +68,9 @@ export function ReportPeriodSelector({
   };
 
   return (
-    <div
-      role="group"
+    <fieldset
       aria-label={ariaLabel}
-      className="flex flex-wrap items-center gap-2"
+      className="flex flex-wrap items-center gap-2 border-0 p-0 m-0 min-w-0"
     >
       {/* Preset Shortcuts */}
       <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-lg">
@@ -81,8 +84,8 @@ export function ReportPeriodSelector({
               aria-pressed={isActive}
               className={`min-h-[28px] px-2 sm:px-2.5 py-1 rounded-md text-[11px] font-medium transition-all whitespace-nowrap cursor-pointer ${
                 isActive
-                  ? 'bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs font-semibold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs font-semibold"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
               }`}
             >
               <span className="sm:hidden">{preset.shortLabel}</span>
@@ -105,12 +108,19 @@ export function ReportPeriodSelector({
             className="min-h-[32px] bg-transparent pl-0.5 pr-1 py-1 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:bg-slate-50 dark:focus:bg-slate-800/60 cursor-pointer"
           >
             {MONTH_NAMES.map((name, idx) => (
-              <option key={name} value={idx} className="bg-white dark:bg-[#161D22]">
+              <option
+                key={name}
+                value={idx}
+                className="bg-white dark:bg-[#161D22]"
+              >
                 {name}
               </option>
             ))}
           </select>
-          <span className="w-px h-4 bg-slate-200 dark:bg-slate-700" aria-hidden="true" />
+          <span
+            className="w-px h-4 bg-slate-200 dark:bg-slate-700"
+            aria-hidden="true"
+          />
           <select
             aria-label="Start year"
             value={parsed.year}
@@ -137,7 +147,7 @@ export function ReportPeriodSelector({
           >
             {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n} className="bg-white dark:bg-[#161D22]">
-                {n} {n === 1 ? 'month' : 'months'}
+                {n} {n === 1 ? "month" : "months"}
               </option>
             ))}
           </select>
@@ -149,6 +159,6 @@ export function ReportPeriodSelector({
           </span>
         )}
       </div>
-    </div>
+    </fieldset>
   );
 }

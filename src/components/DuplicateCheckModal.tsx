@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Check, CheckCircle2, CopyCheck, Pencil, Trash2, X } from 'lucide-react';
-import { useEscapeKey } from '../hooks/useEscapeKey';
-import { AccountType, Category, Transaction } from '../types/finance';
-import { DuplicateGroup, getGroupPairKeys } from '../utils/duplicates';
-import { formatCurrency } from '../utils/defaults';
-import { AccountTypeIcon } from './AccountTypeIcon';
-import { CategorySelect } from './CategorySelect';
+import {
+  Check,
+  CheckCircle2,
+  CopyCheck,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useEscapeKey } from "../hooks/useEscapeKey";
+import type { AccountType, Category, Transaction } from "../types/finance";
+import { formatCurrency } from "../utils/defaults";
+import { type DuplicateGroup, getGroupPairKeys } from "../utils/duplicates";
+import { AccountTypeIcon } from "./AccountTypeIcon";
+import { CategorySelect } from "./CategorySelect";
 import {
   MODAL_BACKDROP,
   MODAL_BODY,
@@ -16,9 +23,10 @@ import {
   MODAL_PANEL_BASE,
   MODAL_PRIMARY_BTN,
   MODAL_TITLE,
-} from './modalStyles';
+} from "./modalStyles";
 
-type DuplicateSortOrder = 'amount-desc' | 'amount-asc' | 'date-desc' | 'date-asc';
+type DuplicateSortOrder =
+  "amount-desc" | "amount-asc" | "date-desc" | "date-asc";
 
 interface DuplicateCheckModalProps {
   open: boolean;
@@ -64,12 +72,12 @@ function DuplicateTxRow({
   onUpdateTransactionNote,
   onEditTransaction,
 }: DuplicateTxRowProps) {
-  const [noteDraft, setNoteDraft] = useState(tx.notes ?? '');
+  const [noteDraft, setNoteDraft] = useState(tx.notes ?? "");
   const [savedFlash, setSavedFlash] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   useEffect(() => {
-    setNoteDraft(tx.notes ?? '');
+    setNoteDraft(tx.notes ?? "");
   }, [tx.notes]);
 
   useEffect(() => {
@@ -79,12 +87,12 @@ function DuplicateTxRow({
   }, [savedFlash]);
 
   const commitNote = () => {
-    if (noteDraft === (tx.notes ?? '')) return;
+    if (noteDraft === (tx.notes ?? "")) return;
     onUpdateTransactionNote(tx.id, noteDraft);
     setSavedFlash(true);
   };
 
-  const isDirty = noteDraft !== (tx.notes ?? '');
+  const isDirty = noteDraft !== (tx.notes ?? "");
 
   return (
     <div className="px-3.5 py-2.5 flex flex-col gap-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/35 transition-colors">
@@ -94,7 +102,8 @@ function DuplicateTxRow({
             <p
               className="text-xs font-semibold text-slate-900 dark:text-slate-100 break-words"
               title={
-                tx.originalDescription && tx.originalDescription !== tx.description
+                tx.originalDescription &&
+                tx.originalDescription !== tx.description
                   ? `Original: ${tx.originalDescription}`
                   : undefined
               }
@@ -104,8 +113,8 @@ function DuplicateTxRow({
             <span
               className={`font-mono tabular-nums text-xs font-bold ${
                 tx.amount >= 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-900 dark:text-slate-100'
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-slate-100"
               }`}
             >
               {formatCurrency(tx.amount, currency, { showPlus: true })}
@@ -135,16 +144,7 @@ function DuplicateTxRow({
           {/* Category editing view */}
           <div className="pt-0.5">
             {isEditingCategory ? (
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="flex items-center gap-1.5 min-h-[26px]"
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation();
-                    onCancelEditCategory();
-                  }
-                }}
-              >
+              <div className="flex items-center gap-1.5 min-h-[26px]">
                 <CategorySelect
                   categories={categories}
                   value={tx.categoryId}
@@ -185,8 +185,8 @@ function DuplicateTxRow({
                   <span
                     className={`text-[11px] truncate ${
                       tx.categoryId
-                        ? 'text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100 font-medium'
-                        : 'text-amber-600 dark:text-amber-400 font-medium italic'
+                        ? "text-slate-600 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-slate-100 font-medium"
+                        : "text-amber-600 dark:text-amber-400 font-medium italic"
                     }`}
                   >
                     {categoryLabel}
@@ -217,13 +217,13 @@ function DuplicateTxRow({
             onChange={(e) => setNoteDraft(e.target.value)}
             onBlur={commitNote}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') {
+              if (e.key === "Enter") {
                 e.preventDefault();
                 commitNote();
                 (e.currentTarget as HTMLInputElement).blur();
-              } else if (e.key === 'Escape') {
+              } else if (e.key === "Escape") {
                 e.stopPropagation();
-                setNoteDraft(tx.notes ?? '');
+                setNoteDraft(tx.notes ?? "");
                 (e.currentTarget as HTMLInputElement).blur();
               }
             }}
@@ -307,8 +307,10 @@ export function DuplicateCheckModal({
   onQuickCategorize,
   onEditTransaction,
 }: DuplicateCheckModalProps) {
-  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(null);
-  const [sortOrder, setSortOrder] = useState<DuplicateSortOrder>('amount-desc');
+  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(
+    null,
+  );
+  const [sortOrder, setSortOrder] = useState<DuplicateSortOrder>("amount-desc");
 
   useEffect(() => {
     if (!open) {
@@ -321,37 +323,56 @@ export function DuplicateCheckModal({
   const sortedGroups = useMemo(() => {
     const list = [...groups];
     list.sort((a, b) => {
-      if (sortOrder === 'amount-desc') {
-        return Math.abs(b.amount) - Math.abs(a.amount) || b.date.localeCompare(a.date);
+      if (sortOrder === "amount-desc") {
+        return (
+          Math.abs(b.amount) - Math.abs(a.amount) ||
+          b.date.localeCompare(a.date)
+        );
       }
-      if (sortOrder === 'amount-asc') {
-        return Math.abs(a.amount) - Math.abs(b.amount) || b.date.localeCompare(a.date);
+      if (sortOrder === "amount-asc") {
+        return (
+          Math.abs(a.amount) - Math.abs(b.amount) ||
+          b.date.localeCompare(a.date)
+        );
       }
-      if (sortOrder === 'date-desc') {
-        return b.date.localeCompare(a.date) || Math.abs(b.amount) - Math.abs(a.amount);
+      if (sortOrder === "date-desc") {
+        return (
+          b.date.localeCompare(a.date) ||
+          Math.abs(b.amount) - Math.abs(a.amount)
+        );
       }
-      return a.date.localeCompare(b.date) || Math.abs(b.amount) - Math.abs(a.amount);
+      return (
+        a.date.localeCompare(b.date) || Math.abs(b.amount) - Math.abs(a.amount)
+      );
     });
     return list;
   }, [groups, sortOrder]);
 
   if (!open) return null;
 
-  const totalTxCount = groups.reduce((sum, g) => sum + g.transactions.length, 0);
-  const totalDuplicateValue = groups.reduce((sum, g) => sum + Math.abs(g.amount) * (g.transactions.length - 1), 0);
+  const totalTxCount = groups.reduce(
+    (sum, g) => sum + g.transactions.length,
+    0,
+  );
+  const totalDuplicateValue = groups.reduce(
+    (sum, g) => sum + Math.abs(g.amount) * (g.transactions.length - 1),
+    0,
+  );
 
   return (
     <div
       className={MODAL_BACKDROP}
-      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="duplicate-check-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="duplicate-check-modal-title"
-        onClick={(e) => e.stopPropagation()}
-        className={`${MODAL_PANEL_BASE} max-w-2xl`}
-      >
+      <div className={`${MODAL_PANEL_BASE} max-w-2xl`}>
         {/* Header */}
         <div className={MODAL_HEADER}>
           <div className="flex items-center gap-2.5 min-w-0">
@@ -359,16 +380,13 @@ export function DuplicateCheckModal({
               <CopyCheck className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h2
-                id="duplicate-check-modal-title"
-                className={MODAL_TITLE}
-              >
+              <h2 id="duplicate-check-modal-title" className={MODAL_TITLE}>
                 Duplicate Check
               </h2>
               <p className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                 {groups.length === 0
-                  ? 'No possible duplicates found'
-                  : `${groups.length} group${groups.length === 1 ? '' : 's'} · ${totalTxCount} transactions · Total value: ${formatCurrency(totalDuplicateValue, currency)}`}
+                  ? "No possible duplicates found"
+                  : `${groups.length} group${groups.length === 1 ? "" : "s"} · ${totalTxCount} transactions · Total value: ${formatCurrency(totalDuplicateValue, currency)}`}
               </p>
             </div>
           </div>
@@ -387,7 +405,8 @@ export function DuplicateCheckModal({
         {groups.length > 0 && (
           <div className="px-4 sm:px-5 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-              Showing {groups.length} duplicate group{groups.length === 1 ? '' : 's'}
+              Showing {groups.length} duplicate group
+              {groups.length === 1 ? "" : "s"}
             </span>
             <div className="flex items-center gap-2">
               <label
@@ -399,7 +418,9 @@ export function DuplicateCheckModal({
               <select
                 id="duplicate-sort-order"
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value as DuplicateSortOrder)}
+                onChange={(e) =>
+                  setSortOrder(e.target.value as DuplicateSortOrder)
+                }
                 className="min-h-[30px] bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-600/30 cursor-pointer"
               >
                 <option value="amount-desc">Biggest amount first</option>
@@ -420,7 +441,9 @@ export function DuplicateCheckModal({
                 All clear — no possible duplicates
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                No unreviewed transactions share the same date, exact amount, account, and type. Pairs you previously marked as not duplicates are ignored.
+                No unreviewed transactions share the same date, exact amount,
+                account, and type. Pairs you previously marked as not duplicates
+                are ignored.
               </p>
             </div>
           ) : (
@@ -437,11 +460,13 @@ export function DuplicateCheckModal({
                     <span
                       className={`font-bold ${
                         group.amount >= 0
-                          ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-rose-600 dark:text-rose-400'
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-rose-600 dark:text-rose-400"
                       }`}
                     >
-                      {formatCurrency(group.amount, currency, { showPlus: group.amount > 0 })}
+                      {formatCurrency(group.amount, currency, {
+                        showPlus: group.amount > 0,
+                      })}
                     </span>
                     <span className="font-sans text-[11px] text-slate-500 dark:text-slate-400">
                       ({group.transactions.length} matching)
@@ -450,7 +475,9 @@ export function DuplicateCheckModal({
 
                   <button
                     type="button"
-                    onClick={() => onMarkNotDuplicates(getGroupPairKeys(group.transactions))}
+                    onClick={() =>
+                      onMarkNotDuplicates(getGroupPairKeys(group.transactions))
+                    }
                     className="min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
@@ -466,8 +493,9 @@ export function DuplicateCheckModal({
                       categories={categories}
                       categoryLabel={
                         tx.categoryId
-                          ? categoryDisplayNameMap.get(tx.categoryId) ?? 'Uncategorized'
-                          : 'Uncategorized'
+                          ? (categoryDisplayNameMap.get(tx.categoryId) ??
+                            "Uncategorized")
+                          : "Uncategorized"
                       }
                       accountType={accountTypes?.[tx.account]}
                       currency={currency}
@@ -489,7 +517,8 @@ export function DuplicateCheckModal({
         {/* Footer */}
         <div className={MODAL_FOOTER}>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            View or edit categories, notes, or open full transaction details from any row.
+            View or edit categories, notes, or open full transaction details
+            from any row.
           </p>
           <button
             type="button"

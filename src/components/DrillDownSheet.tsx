@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowDownUp, X } from 'lucide-react';
-import { AccountType, CategorizationRule, Category, DrillDownContext, Tag, Transaction } from '../types/finance';
-import { buildCategoryDisplayNameMap } from '../utils/categories';
+import { ArrowDownUp, X } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import type {
+  AccountType,
+  CategorizationRule,
+  Category,
+  DrillDownContext,
+  Tag,
+  Transaction,
+} from "../types/finance";
+import { buildCategoryDisplayNameMap } from "../utils/categories";
 import {
   findAllMatchingRulesForTransaction,
   getTransactionRuleMatchStatus,
-  matchTransactionAgainstPreparedRules,
   prepareRules,
-} from '../utils/categorizer';
+} from "../utils/categorizer";
 import {
   DEFAULT_TRANSACTIONS_PAGE_SIZE,
   formatCurrency,
   normalizePageSize,
-} from '../utils/defaults';
-import { PaginationControls } from './PaginationControls';
-import { TransactionRowItem } from './TransactionRowItem';
+} from "../utils/defaults";
+import { PaginationControls } from "./PaginationControls";
+import { TransactionRowItem } from "./TransactionRowItem";
 
 interface DrillDownSheetProps {
   context: DrillDownContext | null;
@@ -28,54 +34,60 @@ interface DrillDownSheetProps {
   onClose: () => void;
   onQuickCategorize: (txId: string, categoryId: string | null) => void;
   onEditTransaction: (tx: Transaction) => void;
-  onApplyRuleForTransaction?: (tx: Transaction, rule: CategorizationRule) => void;
-  onOpenRuleModal?: (tx: Transaction, matchingRules: CategorizationRule[]) => void;
+  onApplyRuleForTransaction?: (
+    tx: Transaction,
+    rule: CategorizationRule,
+  ) => void;
+  onOpenRuleModal?: (
+    tx: Transaction,
+    matchingRules: CategorizationRule[],
+  ) => void;
 }
 
 export type DrillDownSortOrder =
-  | 'amount:desc'
-  | 'amount:asc'
-  | 'date:desc'
-  | 'date:asc'
-  | 'description:asc'
-  | 'description:desc';
+  | "amount:desc"
+  | "amount:asc"
+  | "date:desc"
+  | "date:asc"
+  | "description:asc"
+  | "description:desc";
 
 function compareDrillDownTransactions(
   a: Transaction,
   b: Transaction,
-  order: DrillDownSortOrder
+  order: DrillDownSortOrder,
 ): number {
   switch (order) {
-    case 'amount:desc': {
+    case "amount:desc": {
       // Primary: largest magnitude first; tie-breakers: positive before negative, then newest date
       const diff = Math.abs(b.amount) - Math.abs(a.amount);
       if (Math.abs(diff) > 0.0001) return diff;
       if (b.amount !== a.amount) return b.amount - a.amount;
       return b.date.localeCompare(a.date);
     }
-    case 'amount:asc': {
+    case "amount:asc": {
       // Primary: smallest magnitude first; tie-breakers: oldest date
       const diff = Math.abs(a.amount) - Math.abs(b.amount);
       if (Math.abs(diff) > 0.0001) return diff;
       if (a.amount !== b.amount) return a.amount - b.amount;
       return b.date.localeCompare(a.date);
     }
-    case 'date:desc': {
+    case "date:desc": {
       const cmp = b.date.localeCompare(a.date);
       if (cmp !== 0) return cmp;
       return Math.abs(b.amount) - Math.abs(a.amount);
     }
-    case 'date:asc': {
+    case "date:asc": {
       const cmp = a.date.localeCompare(b.date);
       if (cmp !== 0) return cmp;
       return Math.abs(b.amount) - Math.abs(a.amount);
     }
-    case 'description:asc': {
+    case "description:asc": {
       const cmp = a.description.localeCompare(b.description);
       if (cmp !== 0) return cmp;
       return b.date.localeCompare(a.date);
     }
-    case 'description:desc': {
+    case "description:desc": {
       const cmp = b.description.localeCompare(a.description);
       if (cmp !== 0) return cmp;
       return b.date.localeCompare(a.date);
@@ -102,39 +114,47 @@ export function DrillDownSheet({
   onApplyRuleForTransaction,
   onOpenRuleModal,
 }: DrillDownSheetProps) {
-  const [sortOrder, setSortOrder] = useState<DrillDownSortOrder>('amount:desc');
-  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(null);
+  const [sortOrder, setSortOrder] = useState<DrillDownSortOrder>("amount:desc");
+  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(
+    null,
+  );
   const [page, setPage] = useState(1);
 
   useEffect(() => {
+    if (!context) return;
     setPage(1);
-    setSortOrder('amount:desc');
+    setSortOrder("amount:desc");
     setEditingCategoryTxId(null);
   }, [context]);
 
   const categoryNameMap = useMemo(
     () => buildCategoryDisplayNameMap(categories),
-    [categories]
+    [categories],
   );
 
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
   const preparedRules = useMemo(
     () => (rules ? prepareRules(rules, categories) : []),
-    [rules, categories]
+    [rules, categories],
   );
 
   const total = useMemo(
     () => transactions.reduce((sum, tx) => sum + tx.amount, 0),
-    [transactions]
+    [transactions],
   );
 
   const sortedTransactions = useMemo(() => {
-    return [...transactions].sort((a, b) => compareDrillDownTransactions(a, b, sortOrder));
+    return [...transactions].sort((a, b) =>
+      compareDrillDownTransactions(a, b, sortOrder),
+    );
   }, [transactions, sortOrder]);
 
   const effectivePageSize = normalizePageSize(pageSize ?? PAGE_SIZE_FALLBACK);
-  const totalPages = Math.max(1, Math.ceil(sortedTransactions.length / effectivePageSize));
+  const totalPages = Math.max(
+    1,
+    Math.ceil(sortedTransactions.length / effectivePageSize),
+  );
   const safePage = Math.min(Math.max(1, page), totalPages);
 
   const displayedSlice = useMemo(() => {
@@ -153,6 +173,9 @@ export function DrillDownSheet({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
     >
       <div className="w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col">
         {/* Header */}
@@ -167,7 +190,9 @@ export function DrillDownSheet({
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-1.5">
               <span>{context.subtitle}</span>
               <span>·</span>
-              <span className="font-mono font-medium">{transactions.length.toLocaleString()} transaction(s)</span>
+              <span className="font-mono font-medium">
+                {transactions.length.toLocaleString()} transaction(s)
+              </span>
             </p>
           </div>
           <button
@@ -187,8 +212,8 @@ export function DrillDownSheet({
             <span
               className={`font-mono tabular-nums text-sm font-semibold ${
                 total > 0
-                  ? 'text-emerald-700 dark:text-emerald-400'
-                  : 'text-slate-900 dark:text-slate-100'
+                  ? "text-emerald-700 dark:text-emerald-400"
+                  : "text-slate-900 dark:text-slate-100"
               }`}
             >
               {formatCurrency(total, currency, { showPlus: true })}
@@ -236,13 +261,17 @@ export function DrillDownSheet({
                   ? findAllMatchingRulesForTransaction(
                       tx.description,
                       tx.amount,
-                      preparedRules
+                      preparedRules,
                     )
                   : [];
-              const ruleMatchStatus = getTransactionRuleMatchStatus(tx, matchingRules);
+              const ruleMatchStatus = getTransactionRuleMatchStatus(
+                tx,
+                matchingRules,
+              );
               const primaryRule = matchingRules[0] ?? null;
               const applicableRuleCategoryLabel = primaryRule
-                ? categoryNameMap.get(primaryRule.categoryId) ?? 'Unknown Category'
+                ? (categoryNameMap.get(primaryRule.categoryId) ??
+                  "Unknown Category")
                 : undefined;
               return (
                 <TransactionRowItem
@@ -252,8 +281,8 @@ export function DrillDownSheet({
                   tagMap={tagMap}
                   categoryLabel={
                     tx.categoryId
-                      ? categoryNameMap.get(tx.categoryId) ?? 'Uncategorized'
-                      : 'Uncategorized'
+                      ? (categoryNameMap.get(tx.categoryId) ?? "Uncategorized")
+                      : "Uncategorized"
                   }
                   currency={currency}
                   isEditingCategory={editingCategoryTxId === tx.id}

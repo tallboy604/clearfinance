@@ -1,15 +1,20 @@
-import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
-import { CategorizationRule, Category, Tag, Transaction } from '../types/finance';
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import type {
+  CategorizationRule,
+  Category,
+  Tag,
+  Transaction,
+} from "../types/finance";
 import {
   findAllMatchingRulesForTransaction,
   getTransactionRuleMatchStatus,
   prepareRules,
-} from '../utils/categorizer';
-import { getCurrencySymbol } from '../utils/chartHelpers';
-import { formatCurrency } from '../utils/defaults';
-import { NumericInput } from './NumericInput';
-import { TransactionRowItem } from './TransactionRowItem';
+} from "../utils/categorizer";
+import { getCurrencySymbol } from "../utils/chartHelpers";
+import { formatCurrency } from "../utils/defaults";
+import { NumericInput } from "./NumericInput";
+import { TransactionRowItem } from "./TransactionRowItem";
 
 interface OverviewLargestTransactionsProps {
   activePeriodLabel: string;
@@ -28,8 +33,14 @@ interface OverviewLargestTransactionsProps {
   categoryDisplayNames: Map<string, string>;
   onQuickCategorize?: (txId: string, categoryId: string | null) => void;
   onEditTransaction?: (tx: Transaction) => void;
-  onApplyRuleForTransaction?: (tx: Transaction, rule: CategorizationRule) => void;
-  onOpenRuleModal?: (tx: Transaction, matchingRules: CategorizationRule[]) => void;
+  onApplyRuleForTransaction?: (
+    tx: Transaction,
+    rule: CategorizationRule,
+  ) => void;
+  onOpenRuleModal?: (
+    tx: Transaction,
+    matchingRules: CategorizationRule[],
+  ) => void;
 }
 
 export function OverviewLargestTransactions({
@@ -55,13 +66,15 @@ export function OverviewLargestTransactions({
   const currencySymbol = getCurrencySymbol(currency);
   const [expandedIncome, setExpandedIncome] = useState(false);
   const [expandedExpense, setExpandedExpense] = useState(false);
-  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(null);
+  const [editingCategoryTxId, setEditingCategoryTxId] = useState<string | null>(
+    null,
+  );
 
   const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
   const preparedRules = useMemo(
     () => (rules ? prepareRules(rules, categories) : []),
-    [rules, categories]
+    [rules, categories],
   );
 
   const fmt = (amount: number, showPlus = false) =>
@@ -69,8 +82,8 @@ export function OverviewLargestTransactions({
 
   const groups = [
     {
-      key: 'income',
-      title: 'Largest Income',
+      key: "income",
+      title: "Largest Income",
       rows: topIncomeTransactions,
       emptyMsg:
         minLargeThreshold > 0
@@ -78,8 +91,8 @@ export function OverviewLargestTransactions({
           : `No income transactions in ${activePeriodLabel}.`,
     },
     {
-      key: 'expense',
-      title: 'Largest Expenses',
+      key: "expense",
+      title: "Largest Expenses",
       rows: topExpenseTransactions,
       emptyMsg:
         minLargeThreshold > 0
@@ -98,8 +111,8 @@ export function OverviewLargestTransactions({
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {minLargeThreshold > 0
               ? `Amounts over ${fmt(minLargeThreshold)}`
-              : 'All non-zero amounts'}
-            {onEditTransaction ? ' · Click a row to edit' : ''}
+              : "All non-zero amounts"}
+            {onEditTransaction ? " · Click a row to edit" : ""}
           </span>
         </div>
 
@@ -120,9 +133,11 @@ export function OverviewLargestTransactions({
                 min={0}
                 step={50}
                 allowEmpty
-                value={minAmountInput.trim() === '' ? null : Number(minAmountInput)}
+                value={
+                  minAmountInput.trim() === "" ? null : Number(minAmountInput)
+                }
                 onChange={(val) => onChangeMinAmountInput(String(val))}
-                onEmpty={() => onChangeMinAmountInput('')}
+                onEmpty={() => onChangeMinAmountInput("")}
                 ariaLabel="Minimum transaction amount threshold"
                 className="w-24"
                 inputClassName="min-h-[32px] pl-6 pr-2 py-1 bg-white dark:bg-[#161D22] border-slate-200 dark:border-slate-700"
@@ -131,7 +146,7 @@ export function OverviewLargestTransactions({
             {minLargeThreshold !== 500 && (
               <button
                 type="button"
-                onClick={() => onChangeMinAmountInput('500')}
+                onClick={() => onChangeMinAmountInput("500")}
                 className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
               >
                 Reset ({currencySymbol}500)
@@ -153,8 +168,10 @@ export function OverviewLargestTransactions({
 
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5 items-start">
         {groups.map((group) => {
-          const isExpanded = group.key === 'income' ? expandedIncome : expandedExpense;
-          const setExpanded = group.key === 'income' ? setExpandedIncome : setExpandedExpense;
+          const isExpanded =
+            group.key === "income" ? expandedIncome : expandedExpense;
+          const setExpanded =
+            group.key === "income" ? setExpandedIncome : setExpandedExpense;
           const visibleRows = isExpanded ? group.rows : group.rows.slice(0, 10);
 
           return (
@@ -168,7 +185,7 @@ export function OverviewLargestTransactions({
                 </h3>
                 <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
                   {group.rows.length.toLocaleString()} transaction
-                  {group.rows.length === 1 ? '' : 's'}
+                  {group.rows.length === 1 ? "" : "s"}
                 </span>
               </div>
 
@@ -179,23 +196,30 @@ export function OverviewLargestTransactions({
                   </div>
                 ) : (
                   visibleRows.map((tx) => {
-                    const cat = tx.categoryId ? categoryMap.get(tx.categoryId) : undefined;
-                    const isExcluded = cat?.type === 'excluded';
+                    const cat = tx.categoryId
+                      ? categoryMap.get(tx.categoryId)
+                      : undefined;
+                    const isExcluded = cat?.type === "excluded";
                     const catLabel = tx.categoryId
-                      ? categoryDisplayNames.get(tx.categoryId) ?? 'Uncategorized'
-                      : 'Uncategorized';
+                      ? (categoryDisplayNames.get(tx.categoryId) ??
+                        "Uncategorized")
+                      : "Uncategorized";
                     const matchingRules =
                       preparedRules.length > 0
                         ? findAllMatchingRulesForTransaction(
                             tx.description,
                             tx.amount,
-                            preparedRules
+                            preparedRules,
                           )
                         : [];
-                    const ruleMatchStatus = getTransactionRuleMatchStatus(tx, matchingRules);
+                    const ruleMatchStatus = getTransactionRuleMatchStatus(
+                      tx,
+                      matchingRules,
+                    );
                     const primaryRule = matchingRules[0] ?? null;
                     const applicableRuleCategoryLabel = primaryRule
-                      ? categoryDisplayNames.get(primaryRule.categoryId) ?? 'Unknown Category'
+                      ? (categoryDisplayNames.get(primaryRule.categoryId) ??
+                        "Unknown Category")
                       : undefined;
 
                     return (
@@ -209,12 +233,18 @@ export function OverviewLargestTransactions({
                         isExcluded={isExcluded}
                         isEditingCategory={editingCategoryTxId === tx.id}
                         onStartEditCategory={setEditingCategoryTxId}
-                        onCancelEditCategory={() => setEditingCategoryTxId(null)}
+                        onCancelEditCategory={() =>
+                          setEditingCategoryTxId(null)
+                        }
                         onQuickCategorize={onQuickCategorize ?? (() => {})}
-                        onEditTransaction={(rowTx) => onEditTransaction?.(rowTx)}
+                        onEditTransaction={(rowTx) =>
+                          onEditTransaction?.(rowTx)
+                        }
                         matchingRules={matchingRules}
                         ruleMatchStatus={ruleMatchStatus}
-                        applicableRuleCategoryLabel={applicableRuleCategoryLabel}
+                        applicableRuleCategoryLabel={
+                          applicableRuleCategoryLabel
+                        }
                         onOpenRuleModal={onOpenRuleModal}
                         onApplyRuleForTransaction={onApplyRuleForTransaction}
                       />
@@ -232,7 +262,7 @@ export function OverviewLargestTransactions({
                   >
                     <span>
                       {isExpanded
-                        ? 'Show top 10 only'
+                        ? "Show top 10 only"
                         : `Show all ${group.rows.length.toLocaleString()} transactions`}
                     </span>
                     {isExpanded ? (

@@ -1,48 +1,48 @@
-import {
+import type {
   CategorizationRule,
   Category,
   RuleAppliesTo,
   RuleMatchType,
   Transaction,
-} from '../types/finance';
+} from "../types/finance";
 
 export interface PreparedRule {
   rule: CategorizationRule;
-  appliesTo: 'all' | 'expense' | 'income';
-  matchType: 'contains' | 'startsWith' | 'regex';
+  appliesTo: "all" | "expense" | "income";
+  matchType: "contains" | "startsWith" | "regex";
   regexes?: RegExp[];
   terms?: string[];
 }
 
 export function getRuleKeywords(
-  rule: Pick<CategorizationRule, 'keyword' | 'keywords' | 'matchType'>
+  rule: Pick<CategorizationRule, "keyword" | "keywords" | "matchType">,
 ): string[] {
   if (Array.isArray(rule.keywords)) {
     return rule.keywords.map((k) => k.trim()).filter(Boolean);
   }
   const trimmed = rule.keyword.trim();
   if (!trimmed) return [];
-  if (rule.matchType === 'regex') {
+  if (rule.matchType === "regex") {
     return [trimmed];
   }
   return trimmed
-    .split(',')
+    .split(",")
     .map((t) => t.trim())
     .filter(Boolean);
 }
 
 export function compileRule(rule: CategorizationRule): PreparedRule {
   const rawKeywords = getRuleKeywords(rule);
-  if (rule.matchType === 'regex') {
+  if (rule.matchType === "regex") {
     const regexes: RegExp[] = [];
     for (const pattern of rawKeywords) {
       try {
-        regexes.push(new RegExp(pattern, 'i'));
+        regexes.push(new RegExp(pattern, "i"));
       } catch {
         // invalid regex fallback
       }
     }
-    return { rule, appliesTo: rule.appliesTo, matchType: 'regex', regexes };
+    return { rule, appliesTo: rule.appliesTo, matchType: "regex", regexes };
   }
 
   const terms = rawKeywords.map((t) => t.toLowerCase());
@@ -60,57 +60,61 @@ export function compileRule(rule: CategorizationRule): PreparedRule {
  */
 export function prepareRules(
   rules: CategorizationRule[],
-  categories: Category[]
+  categories: Category[],
 ): PreparedRule[] {
   const validCategoryIds = new Set(categories.map((c) => c.id));
   const sorted = [...rules]
-    .filter((r) => r.enabled && getRuleKeywords(r).length > 0 && validCategoryIds.has(r.categoryId))
+    .filter(
+      (r) =>
+        r.enabled &&
+        getRuleKeywords(r).length > 0 &&
+        validCategoryIds.has(r.categoryId),
+    )
     .sort((a, b) => a.priority - b.priority);
 
   return sorted.map(compileRule);
+}
+
+function matchesRegexRule(
+  regexes: RegExp[] | undefined,
+  desc: string,
+): boolean {
+  if (!regexes || regexes.length === 0) return false;
+  return regexes.some((rx) => rx.test(desc));
+}
+
+function matchesTermRule(
+  terms: string[] | undefined,
+  descLower: string,
+  matchType: "contains" | "startsWith",
+): boolean {
+  if (!terms || terms.length === 0) return false;
+  return matchType === "startsWith"
+    ? terms.some((term) => descLower.startsWith(term))
+    : terms.some((term) => descLower.includes(term));
 }
 
 export function doesPreparedRuleMatch(
   prep: PreparedRule,
   descTrimmed: string,
   descLower: string,
-  flowDirection: 'income' | 'expense'
+  flowDirection: "income" | "expense",
 ): boolean {
-  if (prep.appliesTo !== 'all' && prep.appliesTo !== flowDirection) {
+  if (prep.appliesTo !== "all" && prep.appliesTo !== flowDirection) {
     return false;
   }
-
-  if (prep.matchType === 'regex') {
-    const regexes = prep.regexes;
-    if (!regexes || regexes.length === 0) return false;
-    for (let i = 0; i < regexes.length; i += 1) {
-      if (regexes[i].test(descTrimmed)) return true;
-    }
-    return false;
+  if (prep.matchType === "regex") {
+    return matchesRegexRule(prep.regexes, descTrimmed);
   }
-
-  const terms = prep.terms;
-  if (!terms || terms.length === 0) return false;
-
-  if (prep.matchType === 'startsWith') {
-    for (let i = 0; i < terms.length; i += 1) {
-      if (descLower.startsWith(terms[i])) return true;
-    }
-    return false;
-  }
-
-  for (let i = 0; i < terms.length; i += 1) {
-    if (descLower.includes(terms[i])) return true;
-  }
-  return false;
+  return matchesTermRule(prep.terms, descLower, prep.matchType);
 }
 
 export function matchTransactionAgainstPreparedRules(
   description: string,
   amount: number,
-  preparedRules: PreparedRule[]
+  preparedRules: PreparedRule[],
 ): CategorizationRule | null {
-  const flowDirection = amount >= 0 ? 'income' : 'expense';
+  const flowDirection = amount >= 0 ? "income" : "expense";
   const descTrimmed = description.trim();
   const descLower = descTrimmed.toLowerCase();
 
@@ -126,16 +130,23 @@ export function matchTransactionAgainstPreparedRules(
 export function findAllMatchingRulesForTransaction(
   description: string,
   amount: number,
-  preparedRules: PreparedRule[]
+  preparedRules: PreparedRule[],
 ): CategorizationRule[] {
   if (preparedRules.length === 0) return [];
-  const flowDirection = amount >= 0 ? 'income' : 'expense';
+  const flowDirection = amount >= 0 ? "income" : "expense";
   const descTrimmed = description.trim();
   const descLower = descTrimmed.toLowerCase();
   const matches: CategorizationRule[] = [];
 
   for (let i = 0; i < preparedRules.length; i += 1) {
-    if (doesPreparedRuleMatch(preparedRules[i], descTrimmed, descLower, flowDirection)) {
+    if (
+      doesPreparedRuleMatch(
+        preparedRules[i],
+        descTrimmed,
+        descLower,
+        flowDirection,
+      )
+    ) {
       matches.push(preparedRules[i].rule);
     }
   }
@@ -143,24 +154,25 @@ export function findAllMatchingRulesForTransaction(
   return matches;
 }
 
-export type TransactionRuleMatchStatus = 'uncategorized' | 'conflict' | 'exact' | null;
+export type TransactionRuleMatchStatus =
+  "uncategorized" | "conflict" | "exact" | null;
 
 export function getTransactionRuleMatchStatus(
   tx: Transaction,
-  matchingRules: CategorizationRule[]
+  matchingRules: CategorizationRule[],
 ): TransactionRuleMatchStatus {
   if (matchingRules.length === 0) return null;
-  if (tx.categoryId === null) return 'uncategorized';
+  if (tx.categoryId === null) return "uncategorized";
   const primary = matchingRules[0];
-  if (primary.categoryId !== tx.categoryId) return 'conflict';
-  return 'exact';
+  if (primary.categoryId !== tx.categoryId) return "conflict";
+  return "exact";
 }
 
 export function matchTransactionAgainstRules(
   description: string,
   amount: number,
   rules: CategorizationRule[],
-  categories: Category[]
+  categories: Category[],
 ): CategorizationRule | null {
   const prepared = prepareRules(rules, categories);
   return matchTransactionAgainstPreparedRules(description, amount, prepared);
@@ -181,8 +193,12 @@ export function previewRulesOnTransactions(
   transactions: Transaction[],
   rules: CategorizationRule[],
   categories: Category[],
-  overwriteExisting = false
-): { updated: Transaction[]; matchedCount: number; matches: AutoCategorizeMatch[] } {
+  overwriteExisting = false,
+): {
+  updated: Transaction[];
+  matchedCount: number;
+  matches: AutoCategorizeMatch[];
+} {
   const prepared = prepareRules(rules, categories);
   let matchedCount = 0;
   const matches: AutoCategorizeMatch[] = [];
@@ -191,7 +207,11 @@ export function previewRulesOnTransactions(
     if (!overwriteExisting && tx.categoryId !== null) {
       return tx;
     }
-    const matched = matchTransactionAgainstPreparedRules(tx.description, tx.amount, prepared);
+    const matched = matchTransactionAgainstPreparedRules(
+      tx.description,
+      tx.amount,
+      prepared,
+    );
     if (matched) {
       matchedCount += 1;
       matches.push({
@@ -202,7 +222,7 @@ export function previewRulesOnTransactions(
         previousCategoryId: tx.categoryId,
         newCategoryId: matched.categoryId,
         matchedRuleId: matched.id,
-        matchedRuleKeyword: getRuleKeywords(matched).join(' OR '),
+        matchedRuleKeyword: getRuleKeywords(matched).join(" OR "),
       });
       return {
         ...tx,
@@ -220,13 +240,13 @@ export function applyRulesToTransactions(
   transactions: Transaction[],
   rules: CategorizationRule[],
   categories: Category[],
-  overwriteExisting = false
+  overwriteExisting = false,
 ): { updated: Transaction[]; matchedCount: number } {
   const { updated, matchedCount } = previewRulesOnTransactions(
     transactions,
     rules,
     categories,
-    overwriteExisting
+    overwriteExisting,
   );
   return { updated, matchedCount };
 }
@@ -242,7 +262,7 @@ export interface RuleAnalysisResult {
 export function analyzeRulesOnTransactions(
   transactions: Transaction[],
   rules: CategorizationRule[],
-  categories: Category[]
+  categories: Category[],
 ): RuleAnalysisResult {
   const prepared = prepareRules(rules, categories);
   let uncategorizedCount = 0;
@@ -256,7 +276,11 @@ export function analyzeRulesOnTransactions(
 
     if (prepared.length === 0) return tx;
 
-    const matched = matchTransactionAgainstPreparedRules(tx.description, tx.amount, prepared);
+    const matched = matchTransactionAgainstPreparedRules(
+      tx.description,
+      tx.amount,
+      prepared,
+    );
     if (!matched) return tx;
 
     const matchEntry: AutoCategorizeMatch = {
@@ -267,7 +291,7 @@ export function analyzeRulesOnTransactions(
       previousCategoryId: tx.categoryId,
       newCategoryId: matched.categoryId,
       matchedRuleId: matched.id,
-      matchedRuleKeyword: getRuleKeywords(matched).join(' OR '),
+      matchedRuleKeyword: getRuleKeywords(matched).join(" OR "),
     };
 
     if (tx.categoryId === null) {
@@ -297,7 +321,10 @@ export function analyzeRulesOnTransactions(
 
 export function applySelectedRuleMatches(
   transactions: Transaction[],
-  matchesToApply: Pick<AutoCategorizeMatch, 'transactionId' | 'newCategoryId' | 'matchedRuleId'>[]
+  matchesToApply: Pick<
+    AutoCategorizeMatch,
+    "transactionId" | "newCategoryId" | "matchedRuleId"
+  >[],
 ): Transaction[] {
   if (matchesToApply.length === 0) return transactions;
   const byTxId = new Map(matchesToApply.map((m) => [m.transactionId, m]));
@@ -319,14 +346,16 @@ export function applySelectedRuleMatches(
  */
 export function suggestKeywordFromDescription(description: string): string {
   const cleaned = description
-    .replace(/\b\d{4,}\b/g, ' ')
-    .replace(/[#*].*$/g, ' ')
-    .replace(/\s+/g, ' ')
+    .replace(/\b\d{4,}\b/g, " ")
+    .replace(/[#*].*$/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
 
   if (!cleaned) return description.trim().slice(0, 24);
 
-  const words = cleaned.split(' ').filter((w) => w.length > 1 && !/^\d+$/.test(w));
+  const words = cleaned
+    .split(" ")
+    .filter((w) => w.length > 1 && !/^\d+$/.test(w));
   if (words.length === 0) return cleaned.slice(0, 24);
   if (words.length === 1) return words[0];
   if (words[0].length <= 3 && words.length >= 2) {
@@ -346,8 +375,55 @@ export interface RuleConsolidationCandidate {
   mergedRule: CategorizationRule;
 }
 
+function collectMergedRuleKeywords(
+  sourceRules: CategorizationRule[],
+  matchType: RuleMatchType,
+): string[] {
+  const seen = new Set<string>();
+  const mergedKeywords: string[] = [];
+
+  for (const r of sourceRules) {
+    for (const kw of getRuleKeywords(r)) {
+      const dedupKey = matchType === "regex" ? kw : kw.toLowerCase();
+      if (!seen.has(dedupKey)) {
+        seen.add(dedupKey);
+        mergedKeywords.push(kw);
+      }
+    }
+  }
+  return mergedKeywords;
+}
+
+function buildRuleConsolidationCandidate(
+  groupKey: string,
+  sourceRules: CategorizationRule[],
+): RuleConsolidationCandidate | null {
+  if (sourceRules.length < 2) return null;
+  const primary = sourceRules[0];
+  const mergedKeywords = collectMergedRuleKeywords(
+    sourceRules,
+    primary.matchType,
+  );
+  if (mergedKeywords.length === 0) return null;
+
+  return {
+    groupKey,
+    categoryId: primary.categoryId,
+    matchType: primary.matchType,
+    appliesTo: primary.appliesTo,
+    enabled: primary.enabled,
+    sourceRules,
+    mergedKeywords,
+    mergedRule: {
+      ...primary,
+      keyword: mergedKeywords.join(", "),
+      keywords: mergedKeywords,
+    },
+  };
+}
+
 export function identifyConsolidatableRules(
-  rules: CategorizationRule[]
+  rules: CategorizationRule[],
 ): RuleConsolidationCandidate[] {
   const sorted = [...rules].sort((a, b) => a.priority - b.priority);
   const groups = new Map<string, CategorizationRule[]>();
@@ -355,65 +431,30 @@ export function identifyConsolidatableRules(
   for (const rule of sorted) {
     if (getRuleKeywords(rule).length === 0) continue;
     const key = `${rule.categoryId}::${rule.matchType}::${rule.appliesTo}::${
-      rule.enabled ? '1' : '0'
+      rule.enabled ? "1" : "0"
     }`;
-    const existing = groups.get(key);
-    if (existing) {
-      existing.push(rule);
-    } else {
-      groups.set(key, [rule]);
-    }
+    const existing = groups.get(key) ?? [];
+    existing.push(rule);
+    groups.set(key, existing);
   }
 
   const candidates: RuleConsolidationCandidate[] = [];
   for (const [groupKey, sourceRules] of groups.entries()) {
-    if (sourceRules.length < 2) continue;
-
-    const seen = new Set<string>();
-    const mergedKeywords: string[] = [];
-    const primary = sourceRules[0];
-
-    for (const r of sourceRules) {
-      for (const kw of getRuleKeywords(r)) {
-        const dedupKey = primary.matchType === 'regex' ? kw : kw.toLowerCase();
-        if (!seen.has(dedupKey)) {
-          seen.add(dedupKey);
-          mergedKeywords.push(kw);
-        }
-      }
-    }
-
-    if (mergedKeywords.length === 0) continue;
-
-    candidates.push({
-      groupKey,
-      categoryId: primary.categoryId,
-      matchType: primary.matchType,
-      appliesTo: primary.appliesTo,
-      enabled: primary.enabled,
-      sourceRules,
-      mergedKeywords,
-      mergedRule: {
-        ...primary,
-        keyword: mergedKeywords.join(', '),
-        keywords: mergedKeywords,
-      },
-    });
+    const candidate = buildRuleConsolidationCandidate(groupKey, sourceRules);
+    if (candidate) candidates.push(candidate);
   }
 
-  candidates.sort(
+  return candidates.sort(
     (a, b) =>
       b.sourceRules.length - a.sourceRules.length ||
-      a.sourceRules[0].priority - b.sourceRules[0].priority
+      a.sourceRules[0].priority - b.sourceRules[0].priority,
   );
-
-  return candidates;
 }
 
 export function consolidateRuleGroups(
   rules: CategorizationRule[],
   candidates: RuleConsolidationCandidate[],
-  selectedGroupKeys: Set<string>
+  selectedGroupKeys: Set<string>,
 ): { nextRules: CategorizationRule[]; mergedFrom: number; mergedInto: number } {
   const replacementById = new Map<string, CategorizationRule>();
   const removedIds = new Set<string>();
@@ -470,10 +511,63 @@ export interface RuleConflictAnalysis {
   sameCategoryGroupCount: number;
 }
 
+function findTransactionMatchedRules(
+  tx: Transaction,
+  prepared: PreparedRule[],
+): CategorizationRule[] | null {
+  const descTrimmed = tx.description.trim();
+  const descLower = descTrimmed.toLowerCase();
+  const flow: "income" | "expense" = tx.amount >= 0 ? "income" : "expense";
+
+  const matched: CategorizationRule[] = [];
+  for (const prep of prepared) {
+    if (doesPreparedRuleMatch(prep, descTrimmed, descLower, flow)) {
+      matched.push(prep.rule);
+    }
+  }
+  return matched.length >= 2 ? matched : null;
+}
+
+function compareConflictTxDateDesc(a: Transaction, b: Transaction): number {
+  return (
+    b.date.localeCompare(a.date) || Math.abs(b.amount) - Math.abs(a.amount)
+  );
+}
+
+function sortAndSummarizeConflictGroups(
+  groupsByKey: Map<string, RuleConflictGroup>,
+): {
+  groups: RuleConflictGroup[];
+  conflictGroupCount: number;
+  sameCategoryGroupCount: number;
+} {
+  const groups = Array.from(groupsByKey.values());
+  let conflictGroupCount = 0;
+  let sameCategoryGroupCount = 0;
+
+  for (const g of groups) {
+    g.transactions.sort(compareConflictTxDateDesc);
+    if (g.hasCategoryConflict) conflictGroupCount += 1;
+    else sameCategoryGroupCount += 1;
+  }
+
+  groups.sort((a, b) => {
+    if (a.hasCategoryConflict !== b.hasCategoryConflict) {
+      return a.hasCategoryConflict ? -1 : 1;
+    }
+    return (
+      b.transactions.length - a.transactions.length ||
+      a.rules[0].priority - b.rules[0].priority
+    );
+  });
+
+  return { groups, conflictGroupCount, sameCategoryGroupCount };
+}
+
 export function identifyRuleConflicts(
   transactions: Transaction[],
   rules: CategorizationRule[],
-  categories: Category[]
+  categories: Category[],
 ): RuleConflictAnalysis {
   const prepared = prepareRules(rules, categories);
   if (prepared.length < 2 || transactions.length === 0) {
@@ -492,95 +586,45 @@ export function identifyRuleConflicts(
   let conflictTxCount = 0;
   let sameCategoryOverlapTxCount = 0;
 
-  for (let i = 0; i < transactions.length; i += 1) {
-    const tx = transactions[i];
-    const descTrimmed = tx.description.trim();
-    const descLower = descTrimmed.toLowerCase();
-    const flow: 'income' | 'expense' = tx.amount >= 0 ? 'income' : 'expense';
+  for (const tx of transactions) {
+    const matchedRules = findTransactionMatchedRules(tx, prepared);
+    if (!matchedRules) continue;
 
-    let firstMatch: CategorizationRule | null = null;
-    let extraMatches: CategorizationRule[] | null = null;
-
-    for (let j = 0; j < prepared.length; j += 1) {
-      const prep = prepared[j];
-      if (doesPreparedRuleMatch(prep, descTrimmed, descLower, flow)) {
-        if (firstMatch === null) {
-          firstMatch = prep.rule;
-        } else if (extraMatches === null) {
-          extraMatches = [firstMatch, prep.rule];
-        } else {
-          extraMatches.push(prep.rule);
-        }
-      }
-    }
-
-    if (extraMatches === null) continue;
-
-    const distinctCats = Array.from(new Set(extraMatches.map((r) => r.categoryId)));
+    const distinctCats = Array.from(
+      new Set(matchedRules.map((r) => r.categoryId)),
+    );
     const hasCategoryConflict = distinctCats.length > 1;
-    if (hasCategoryConflict) {
-      conflictTxCount += 1;
-    } else {
-      sameCategoryOverlapTxCount += 1;
-    }
+    if (hasCategoryConflict) conflictTxCount += 1;
+    else sameCategoryOverlapTxCount += 1;
 
     multiMatches.push({
       transaction: tx,
-      matchedRules: extraMatches,
+      matchedRules,
       hasCategoryConflict,
       distinctCategoryCount: distinctCats.length,
     });
 
-    const groupKey = extraMatches.map((r) => r.id).join('>');
-    let group = groupsByKey.get(groupKey);
-    if (!group) {
-      group = {
-        groupKey,
-        rules: extraMatches,
-        hasCategoryConflict,
-        distinctCategoryIds: distinctCats,
-        transactions: [],
-      };
-      groupsByKey.set(groupKey, group);
-    }
+    const groupKey = matchedRules.map((r) => r.id).join(">");
+    const group = groupsByKey.get(groupKey) ?? {
+      groupKey,
+      rules: matchedRules,
+      hasCategoryConflict,
+      distinctCategoryIds: distinctCats,
+      transactions: [],
+    };
     group.transactions.push(tx);
+    groupsByKey.set(groupKey, group);
   }
 
   multiMatches.sort((a, b) => {
     if (a.hasCategoryConflict !== b.hasCategoryConflict) {
       return a.hasCategoryConflict ? -1 : 1;
     }
-    return (
-      b.transaction.date.localeCompare(a.transaction.date) ||
-      Math.abs(b.transaction.amount) - Math.abs(a.transaction.amount)
-    );
+    return compareConflictTxDateDesc(a.transaction, b.transaction);
   });
 
-  const groups = Array.from(groupsByKey.values());
-  for (const g of groups) {
-    g.transactions.sort(
-      (a, b) => b.date.localeCompare(a.date) || Math.abs(b.amount) - Math.abs(a.amount)
-    );
-  }
-  groups.sort((a, b) => {
-    if (a.hasCategoryConflict !== b.hasCategoryConflict) {
-      return a.hasCategoryConflict ? -1 : 1;
-    }
-    return (
-      b.transactions.length - a.transactions.length ||
-      a.rules[0].priority - b.rules[0].priority
-    );
-  });
-
-  let conflictGroupCount = 0;
-  let sameCategoryGroupCount = 0;
-  for (const g of groups) {
-    if (g.hasCategoryConflict) {
-      conflictGroupCount += 1;
-    } else {
-      sameCategoryGroupCount += 1;
-    }
-  }
+  const { groups, conflictGroupCount, sameCategoryGroupCount } =
+    sortAndSummarizeConflictGroups(groupsByKey);
 
   return {
     multiMatches,
@@ -591,5 +635,3 @@ export function identifyRuleConflicts(
     sameCategoryGroupCount,
   };
 }
-
-
