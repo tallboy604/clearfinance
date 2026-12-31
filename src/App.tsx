@@ -32,6 +32,7 @@ import { FireSettingsView } from "./components/FireSettingsView";
 import { FireUseCaseWelcomeModal } from "./components/FireUseCaseWelcomeModal";
 import { FireWelcomeView } from "./components/FireWelcomeView";
 import { ImportModal } from "./components/ImportModal";
+import { type ManageSubTab, ManageView } from "./components/ManageView";
 import { type SettingsSubTab, SettingsView } from "./components/SettingsView";
 import { SingleRuleApplyModal } from "./components/SingleRuleApplyModal";
 import { SuiteSplashView } from "./components/SuiteSplashView";
@@ -50,7 +51,6 @@ import type {
   Category,
   DrillDownContext,
   ParsedImportRow,
-  RuleAppliesTo,
   RuleMatchType,
   Tag,
   Transaction,
@@ -443,6 +443,7 @@ function getInitialAppNavState(urlState: ReturnType<typeof parseUrlState>) {
     firePeopleAccountsSubTab: urlState.firePeopleAccountsSubTab ?? "people",
     fireSettingsSubTab: urlState.fireSettingsSubTab ?? "display",
     reportSubTab: urlState.reportSubTab,
+    manageSubTab: urlState.manageSubTab,
     settingsSubTab: urlState.settingsSubTab,
     reportYear: urlState.reportYear ?? new Date().getFullYear(),
     reportPeriod: urlState.reportPeriod ?? getDefaultReportPeriod(),
@@ -729,6 +730,9 @@ export default function App() {
   const [reportSubTab, setReportSubTab] = useState<ReportSubTab>(
     initialNav.reportSubTab,
   );
+  const [manageSubTab, setManageSubTab] = useState<ManageSubTab>(
+    initialNav.manageSubTab,
+  );
   const [settingsSubTab, setSettingsSubTab] = useState<SettingsSubTab>(
     initialNav.settingsSubTab,
   );
@@ -799,6 +803,7 @@ export default function App() {
       setFirePeopleAccountsSubTab(state.firePeopleAccountsSubTab ?? "people");
       setFireSettingsSubTab(state.fireSettingsSubTab ?? "display");
       setReportSubTab(state.reportSubTab);
+      setManageSubTab(state.manageSubTab);
       setSettingsSubTab(state.settingsSubTab);
       if (state.reportYear !== undefined) {
         const nextReportYear = state.reportYear;
@@ -894,7 +899,8 @@ export default function App() {
   const handleAfterClearStorage = useCallback(() => {
     setDrillDown(null);
     setActiveTab("report");
-    setSettingsSubTab("categories");
+    setManageSubTab("categories");
+    setSettingsSubTab("display");
     setReportPeriod(getDefaultReportPeriod());
     setDataFileModalOpen(false);
     setConfirmClearStorageOpen(false);
@@ -1445,8 +1451,8 @@ export default function App() {
         }),
         `Select ${getCashflowUseCaseMeta(useCase).shortLabel}`,
       );
-      setSettingsSubTab("categories");
-      setActiveTab("settings");
+      setManageSubTab("categories");
+      setActiveTab("manage");
     },
     [updateLedger],
   );
@@ -1505,6 +1511,7 @@ export default function App() {
 
   const handleNavigateCashflowChecklistDestination = useCallback(
     (dest: CashflowChecklistDestination) => {
+      if (dest.manageSubTab) setManageSubTab(dest.manageSubTab);
       if (dest.settingsSubTab) setSettingsSubTab(dest.settingsSubTab);
       if (dest.reportSubTab) setReportSubTab(dest.reportSubTab);
       setCashflowChecklistModalOpen(false);
@@ -1963,7 +1970,6 @@ export default function App() {
   const handleCreateRuleFromTransaction = (
     keyword: string,
     categoryId: string,
-    appliesTo: RuleAppliesTo,
     matchType: RuleMatchType = "contains",
   ) => {
     const maxPriority = ledger.rules.reduce(
@@ -1984,7 +1990,6 @@ export default function App() {
       keyword: keywords.join(", "),
       keywords,
       matchType,
-      appliesTo,
       categoryId,
       priority: maxPriority + 1,
       enabled: true,
@@ -2547,6 +2552,7 @@ export default function App() {
       suiteApp,
       activeTab,
       reportSubTab,
+      manageSubTab,
       settingsSubTab,
       hasDrillDown: Boolean(drillDown),
       fireTab,
@@ -2561,6 +2567,7 @@ export default function App() {
     suiteApp,
     activeTab,
     reportSubTab,
+    manageSubTab,
     settingsSubTab,
     drillDown,
     fireTab,
@@ -2579,6 +2586,7 @@ export default function App() {
       suiteApp,
       activeTab,
       reportSubTab,
+      manageSubTab,
       settingsSubTab,
       fireTab,
       fireProjectionSubTab,
@@ -2603,6 +2611,7 @@ export default function App() {
       suiteApp,
       activeTab,
       reportSubTab,
+      manageSubTab,
       settingsSubTab,
       fireTab,
       fireProjectionSubTab,
@@ -2638,6 +2647,7 @@ export default function App() {
     firePeopleAccountsSubTab,
     fireSettingsSubTab,
     reportSubTab,
+    manageSubTab,
     settingsSubTab,
     activeReportYear,
     reportYear,
@@ -3192,8 +3202,8 @@ export default function App() {
                       onOpenImport={() => setImportOpen(true)}
                       onGoToUncategorized={() => setActiveTab("transactions")}
                       onGoToTagsSettings={() => {
-                        setSettingsSubTab("tags");
-                        setActiveTab("settings");
+                        setManageSubTab("tags");
+                        setActiveTab("manage");
                       }}
                       onEditTransaction={(tx) =>
                         setEditorState({ open: true, transaction: tx })
@@ -3274,8 +3284,8 @@ export default function App() {
                       onFilterChange={handleTxFiltersChange}
                     />
                   ),
-                  settings: () => (
-                    <SettingsView
+                  manage: () => (
+                    <ManageView
                       categories={ledger.categories}
                       tags={tagsList}
                       rules={ledger.rules}
@@ -3285,33 +3295,6 @@ export default function App() {
                       accountTypes={accountTypesMap}
                       accountNumbers={accountNumbersMap}
                       currency={ledger.currency}
-                      ledger={ledger}
-                      browserSavedAt={browserSavedAt}
-                      isFileBusy={isFileBusy}
-                      isDark={isDark}
-                      onSetDarkMode={handleSetDarkMode}
-                      onRequestClearBrowserStorage={() =>
-                        setConfirmClearStorageOpen(true)
-                      }
-                      onChangeCurrency={(currency) => {
-                        updateLedger(
-                          (prev) => ({ ...prev, currency }),
-                          `Change currency to ${currency}`,
-                        );
-                        showToast(`Currency changed to ${currency}`, true);
-                      }}
-                      pageSize={pageSize}
-                      onChangePageSize={(nextSize) => {
-                        const normalized = normalizePageSize(nextSize);
-                        updateLedger(
-                          (prev) => ({ ...prev, pageSize: normalized }),
-                          `Set transactions per page to ${normalized}`,
-                        );
-                        showToast(
-                          `Showing ${normalized} transactions per page`,
-                          true,
-                        );
-                      }}
                       onAddCategory={handleAddCategory}
                       onUpdateCategory={handleUpdateCategory}
                       onDeleteCategory={handleDeleteCategory}
@@ -3345,10 +3328,8 @@ export default function App() {
                       onSetAccountType={handleSetAccountType}
                       onToggleAccountClosed={handleToggleAccountClosed}
                       onDrillDown={setDrillDown}
-                      exportSettings={ledger.exportSettings}
-                      onChangeExportSettings={handleChangeExportSettings}
-                      subTab={settingsSubTab}
-                      onSelectSubTab={setSettingsSubTab}
+                      subTab={manageSubTab}
+                      onSelectSubTab={setManageSubTab}
                       todoSections={{
                         categories: cashflowPageTodos.categoriesReview,
                         accounts: cashflowPageTodos.accounts,
@@ -3368,6 +3349,46 @@ export default function App() {
                           "Automation rules marked as reviewed",
                         )
                       }
+                    />
+                  ),
+                  settings: () => (
+                    <SettingsView
+                      categories={ledger.categories}
+                      tags={tagsList}
+                      transactions={ledger.transactions}
+                      accountTypes={accountTypesMap}
+                      currency={ledger.currency}
+                      ledger={ledger}
+                      browserSavedAt={browserSavedAt}
+                      isFileBusy={isFileBusy}
+                      isDark={isDark}
+                      onSetDarkMode={handleSetDarkMode}
+                      onRequestClearBrowserStorage={() =>
+                        setConfirmClearStorageOpen(true)
+                      }
+                      onChangeCurrency={(currency) => {
+                        updateLedger(
+                          (prev) => ({ ...prev, currency }),
+                          `Change currency to ${currency}`,
+                        );
+                        showToast(`Currency changed to ${currency}`, true);
+                      }}
+                      pageSize={pageSize}
+                      onChangePageSize={(nextSize) => {
+                        const normalized = normalizePageSize(nextSize);
+                        updateLedger(
+                          (prev) => ({ ...prev, pageSize: normalized }),
+                          `Set transactions per page to ${normalized}`,
+                        );
+                        showToast(
+                          `Showing ${normalized} transactions per page`,
+                          true,
+                        );
+                      }}
+                      exportSettings={ledger.exportSettings}
+                      onChangeExportSettings={handleChangeExportSettings}
+                      subTab={settingsSubTab}
+                      onSelectSubTab={setSettingsSubTab}
                       checklistButtonHidden={cashflowChecklistHidden}
                       checklistButtonPosition={cashflowChecklistButtonPosition}
                       onSetChecklistButtonHidden={(hidden) =>
@@ -3379,17 +3400,6 @@ export default function App() {
                       onOpenChecklist={() =>
                         setCashflowChecklistModalOpen(true)
                       }
-                      onViewAccountTransactions={(account) => {
-                        setActiveTab("transactions");
-                        setDrillDown({
-                          title: account,
-                          subtitle: "All Transactions",
-                          year: "all",
-                          month: null,
-                          account,
-                          categoryId: null,
-                        });
-                      }}
                     />
                   ),
                 }}

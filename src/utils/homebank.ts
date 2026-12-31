@@ -198,7 +198,6 @@ export function parseHomeBankXhbCategoriesAndRules(
         id: `hb_rule_${asg.key}`,
         keyword: asg.name.trim(),
         matchType: isRegex ? ("regex" as const) : ("contains" as const),
-        appliesTo: "all" as const,
         categoryId: targetCategoryId,
         priority: Number(asg.pos) || index + 1,
         enabled: true,
@@ -221,7 +220,6 @@ function resolveHomeBankAmount(
 
 function resolveOpeCategorySuggestion(
   description: string,
-  amount: number,
   sourceCategoryId: string | null,
   preserveExistingCategories: boolean,
   preparedRules: ReturnType<typeof prepareRules>,
@@ -231,7 +229,6 @@ function resolveOpeCategorySuggestion(
   }
   const match = matchTransactionAgainstPreparedRules(
     description,
-    amount,
     preparedRules,
   );
   return match
@@ -274,7 +271,6 @@ function buildRowFromOpe(
   const sourceCategoryId = matchedCategory ? matchedCategory.id : null;
   const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
     description,
-    amount,
     sourceCategoryId,
     preserveExistingCategories,
     preparedRules,
@@ -555,7 +551,6 @@ function recategorizeXhbRow(
       : null;
   const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
     row.description,
-    row.amount,
     sourceCatId,
     preserveExistingCategories,
     preparedRules,

@@ -290,11 +290,7 @@ function TransactionTableRow({
 
   const matchingRules =
     preparedRules.length > 0
-      ? findAllMatchingRulesForTransaction(
-          tx.description,
-          tx.amount,
-          preparedRules,
-        )
+      ? findAllMatchingRulesForTransaction(tx.description, preparedRules)
       : [];
   const ruleMatchStatus = getTransactionRuleMatchStatus(tx, matchingRules);
   const primaryRule = matchingRules[0] ?? null;

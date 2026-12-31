@@ -36,12 +36,6 @@ const MATCH_TYPE_LABELS: Record<CategorizationRule["matchType"], string> = {
   regex: "Regex",
 };
 
-const APPLIES_TO_LABELS: Record<CategorizationRule["appliesTo"], string> = {
-  all: "Any flow",
-  expense: "Expenses only",
-  income: "Income only",
-};
-
 function buildKeyedKeywords(keywords: string[]) {
   const seenKws = new Map<string, number>();
   return keywords.map((kw, kwIdx) => {
@@ -101,8 +95,7 @@ function ApplicableRuleCard({
             </span>
           )}
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
-            ({MATCH_TYPE_LABELS[ruleItem.matchType]} ·{" "}
-            {APPLIES_TO_LABELS[ruleItem.appliesTo]})
+            ({MATCH_TYPE_LABELS[ruleItem.matchType]})
           </span>
         </div>
 

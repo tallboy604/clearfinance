@@ -1,7 +1,6 @@
 import type {
   CategorizationRule,
   Category,
-  RuleAppliesTo,
   RuleMatchType,
   Transaction,
 } from "../types/finance";
@@ -22,7 +21,6 @@ export const MATCHES_PAGE_SIZE = 75;
 export interface NormalizedTransaction {
   trimmed: string;
   lower: string;
-  flow: "income" | "expense";
 }
 
 export type EditMatchStatusFilter =
@@ -35,10 +33,6 @@ export function formatMatchTypeLabel(matchType: RuleMatchType): string {
   if (matchType === "contains") return "Contains";
   if (matchType === "startsWith") return "Starts with";
   return "Regex";
-}
-
-export function formatAppliesToLabel(appliesTo: RuleAppliesTo): string {
-  return appliesTo === "expense" ? "Expenses only" : "Income only";
 }
 
 export function toggleStringInSet(
@@ -72,7 +66,6 @@ export function normalizeTransactions(
     return {
       trimmed,
       lower: trimmed.toLowerCase(),
-      flow: tx.amount >= 0 ? "income" : "expense",
     };
   });
 }
@@ -92,7 +85,7 @@ export function countPreparedMatches(
   let count = 0;
   for (let i = 0; i < normalizedTxs.length; i += 1) {
     const tx = normalizedTxs[i];
-    if (doesPreparedRuleMatch(prep, tx.trimmed, tx.lower, tx.flow)) {
+    if (doesPreparedRuleMatch(prep, tx.trimmed, tx.lower)) {
       count += 1;
     }
   }
@@ -249,7 +242,7 @@ function doesMovedRuleStealTx(
   return movedUpRules.some(
     (prep) =>
       prep.rule.priority > basePriority &&
-      doesPreparedRuleMatch(prep, norm.trimmed, norm.lower, norm.flow),
+      doesPreparedRuleMatch(prep, norm.trimmed, norm.lower),
   );
 }
 
@@ -303,11 +296,7 @@ export function computePriorityShiftImpacts(
   }
   const baselinePrepared = prepareRules(sortedRules, categories);
   const baselineMatches = transactions.map((tx) =>
-    matchTransactionAgainstPreparedRules(
-      tx.description,
-      tx.amount,
-      baselinePrepared,
-    ),
+    matchTransactionAgainstPreparedRules(tx.description, baselinePrepared),
   );
   for (const candidate of consolidationCandidates) {
     const affected = countCandidateShiftImpact(
@@ -345,7 +334,6 @@ export function computeMatchedTransactionsForRule(
   rule: CategorizationRule,
   cleanedKeywords: string[],
   matchType: RuleMatchType,
-  appliesTo: RuleAppliesTo,
   categoryId: string | null,
   transactions: Transaction[],
   normalizedTxs: NormalizedTransaction[],
@@ -356,7 +344,6 @@ export function computeMatchedTransactionsForRule(
     keyword: cleanedKeywords.join(", "),
     keywords: cleanedKeywords,
     matchType,
-    appliesTo,
     categoryId: categoryId ?? rule.categoryId,
     priority: rule.priority,
     enabled: true,
@@ -364,7 +351,7 @@ export function computeMatchedTransactionsForRule(
   const matched: Transaction[] = [];
   for (let i = 0; i < transactions.length; i += 1) {
     const norm = normalizedTxs[i];
-    if (doesPreparedRuleMatch(prep, norm.trimmed, norm.lower, norm.flow)) {
+    if (doesPreparedRuleMatch(prep, norm.trimmed, norm.lower)) {
       matched.push(transactions[i]);
     }
   }

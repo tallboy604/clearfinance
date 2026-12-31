@@ -288,7 +288,7 @@ function UncategorizedMatchesPanel({
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
           {diffCount > 0
             ? `There are ${diffCount.toLocaleString()} already-categorized transaction${diffCount === 1 ? "" : "s"} whose category differs from matching rules — check the Differing Assignments tab.`
-            : "Add or update automation rules in Settings, or categorize entries directly in Transactions."}
+            : "Add or update automation rules in Manage, or categorize entries directly in Transactions."}
         </p>
         {diffCount > 0 && (
           <button

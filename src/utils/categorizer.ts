@@ -1,14 +1,12 @@
 import type {
   CategorizationRule,
   Category,
-  RuleAppliesTo,
   RuleMatchType,
   Transaction,
 } from "../types/finance";
 
 export interface PreparedRule {
   rule: CategorizationRule;
-  appliesTo: "all" | "expense" | "income";
   matchType: "contains" | "startsWith" | "regex";
   regexes?: RegExp[];
   terms?: string[];
@@ -42,14 +40,13 @@ export function compileRule(rule: CategorizationRule): PreparedRule {
         // invalid regex fallback
       }
     }
-    return { rule, appliesTo: rule.appliesTo, matchType: "regex", regexes };
+    return { rule, matchType: "regex", regexes };
   }
 
   const terms = rawKeywords.map((t) => t.toLowerCase());
 
   return {
     rule,
-    appliesTo: rule.appliesTo,
     matchType: rule.matchType,
     terms,
   };
@@ -98,11 +95,7 @@ export function doesPreparedRuleMatch(
   prep: PreparedRule,
   descTrimmed: string,
   descLower: string,
-  flowDirection: "income" | "expense",
 ): boolean {
-  if (prep.appliesTo !== "all" && prep.appliesTo !== flowDirection) {
-    return false;
-  }
   if (prep.matchType === "regex") {
     return matchesRegexRule(prep.regexes, descTrimmed);
   }
@@ -111,15 +104,13 @@ export function doesPreparedRuleMatch(
 
 export function matchTransactionAgainstPreparedRules(
   description: string,
-  amount: number,
   preparedRules: PreparedRule[],
 ): CategorizationRule | null {
-  const flowDirection = amount >= 0 ? "income" : "expense";
   const descTrimmed = description.trim();
   const descLower = descTrimmed.toLowerCase();
 
   for (const prep of preparedRules) {
-    if (doesPreparedRuleMatch(prep, descTrimmed, descLower, flowDirection)) {
+    if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
       return prep.rule;
     }
   }
@@ -129,24 +120,15 @@ export function matchTransactionAgainstPreparedRules(
 
 export function findAllMatchingRulesForTransaction(
   description: string,
-  amount: number,
   preparedRules: PreparedRule[],
 ): CategorizationRule[] {
   if (preparedRules.length === 0) return [];
-  const flowDirection = amount >= 0 ? "income" : "expense";
   const descTrimmed = description.trim();
   const descLower = descTrimmed.toLowerCase();
   const matches: CategorizationRule[] = [];
 
   for (let i = 0; i < preparedRules.length; i += 1) {
-    if (
-      doesPreparedRuleMatch(
-        preparedRules[i],
-        descTrimmed,
-        descLower,
-        flowDirection,
-      )
-    ) {
+    if (doesPreparedRuleMatch(preparedRules[i], descTrimmed, descLower)) {
       matches.push(preparedRules[i].rule);
     }
   }
@@ -170,12 +152,11 @@ export function getTransactionRuleMatchStatus(
 
 export function matchTransactionAgainstRules(
   description: string,
-  amount: number,
   rules: CategorizationRule[],
   categories: Category[],
 ): CategorizationRule | null {
   const prepared = prepareRules(rules, categories);
-  return matchTransactionAgainstPreparedRules(description, amount, prepared);
+  return matchTransactionAgainstPreparedRules(description, prepared);
 }
 
 export interface AutoCategorizeMatch {
@@ -209,7 +190,6 @@ export function previewRulesOnTransactions(
     }
     const matched = matchTransactionAgainstPreparedRules(
       tx.description,
-      tx.amount,
       prepared,
     );
     if (matched) {
@@ -278,7 +258,6 @@ export function analyzeRulesOnTransactions(
 
     const matched = matchTransactionAgainstPreparedRules(
       tx.description,
-      tx.amount,
       prepared,
     );
     if (!matched) return tx;
@@ -368,7 +347,6 @@ export interface RuleConsolidationCandidate {
   groupKey: string;
   categoryId: string;
   matchType: RuleMatchType;
-  appliesTo: RuleAppliesTo;
   enabled: boolean;
   sourceRules: CategorizationRule[];
   mergedKeywords: string[];
@@ -410,7 +388,6 @@ function buildRuleConsolidationCandidate(
     groupKey,
     categoryId: primary.categoryId,
     matchType: primary.matchType,
-    appliesTo: primary.appliesTo,
     enabled: primary.enabled,
     sourceRules,
     mergedKeywords,
@@ -430,7 +407,7 @@ export function identifyConsolidatableRules(
 
   for (const rule of sorted) {
     if (getRuleKeywords(rule).length === 0) continue;
-    const key = `${rule.categoryId}::${rule.matchType}::${rule.appliesTo}::${
+    const key = `${rule.categoryId}::${rule.matchType}::${
       rule.enabled ? "1" : "0"
     }`;
     const existing = groups.get(key) ?? [];
@@ -517,11 +494,10 @@ function findTransactionMatchedRules(
 ): CategorizationRule[] | null {
   const descTrimmed = tx.description.trim();
   const descLower = descTrimmed.toLowerCase();
-  const flow: "income" | "expense" = tx.amount >= 0 ? "income" : "expense";
 
   const matched: CategorizationRule[] = [];
   for (const prep of prepared) {
-    if (doesPreparedRuleMatch(prep, descTrimmed, descLower, flow)) {
+    if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
       matched.push(prep.rule);
     }
   }

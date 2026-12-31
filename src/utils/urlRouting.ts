@@ -7,7 +7,7 @@ import {
 } from "./dateRange";
 
 export type SuiteApp = "suite" | "cashflow" | "fire";
-export type NavTab = "report" | "transactions" | "settings";
+export type NavTab = "report" | "transactions" | "manage" | "settings";
 export type FireNavTab =
   | "projection"
   | "portfolio"
@@ -26,15 +26,8 @@ export type FireSettingsSubTab = "display" | "storage" | "about";
 
 export type ReportSubTab =
   "overview" | "category-month" | "tag-month" | "account-month" | "comparison";
-export type SettingsSubTab =
-  | "categories"
-  | "tags"
-  | "rules"
-  | "accounts"
-  | "display"
-  | "export"
-  | "storage"
-  | "about";
+export type ManageSubTab = "categories" | "tags" | "rules" | "accounts";
+export type SettingsSubTab = "display" | "export" | "storage" | "about";
 
 export type TxSortField =
   "date" | "description" | "category" | "amount" | "account";
@@ -60,6 +53,7 @@ export interface AppUrlState {
   suiteApp?: SuiteApp;
   activeTab: NavTab;
   reportSubTab: ReportSubTab;
+  manageSubTab: ManageSubTab;
   settingsSubTab: SettingsSubTab;
   fireTab?: FireNavTab;
   fireProjectionSubTab?: FireProjectionSubTab;
@@ -77,7 +71,7 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|manage(?:\/(?:categories|tags|rules|accounts))?|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
 
 const REDIRECT_ROUTE_PARAM = "__route";
 
@@ -296,6 +290,7 @@ interface ParsedNavTabs {
   suiteApp: SuiteApp;
   activeTab: NavTab;
   reportSubTab: ReportSubTab;
+  manageSubTab: ManageSubTab;
   settingsSubTab: SettingsSubTab;
   fireTab: FireNavTab;
   fireProjectionSubTab: FireProjectionSubTab;
@@ -329,11 +324,14 @@ const REPORT_SUBTAB_MAP: Record<string, ReportSubTab> = {
   yoy: "comparison",
 };
 
-const SETTINGS_SUBTAB_SET = new Set<string>([
+const MANAGE_SUBTAB_SET = new Set<string>([
   "categories",
   "tags",
   "rules",
   "accounts",
+]);
+
+const SETTINGS_SUBTAB_SET = new Set<string>([
   "display",
   "export",
   "storage",
@@ -345,7 +343,8 @@ function createDefaultNavTabs(): ParsedNavTabs {
     suiteApp: "cashflow",
     activeTab: "report",
     reportSubTab: "overview",
-    settingsSubTab: "categories",
+    manageSubTab: "categories",
+    settingsSubTab: "display",
     fireTab: "projection",
     fireProjectionSubTab: "overview",
     firePortfolioSubTab: "overview",
@@ -426,6 +425,25 @@ function parseFireNavTabs(
   return tabs;
 }
 
+function applyCashflowManageOrSettingsTab(
+  primary: string,
+  secondary: string,
+  tabs: ParsedNavTabs,
+): ParsedNavTabs {
+  if (primary === "manage" || MANAGE_SUBTAB_SET.has(secondary)) {
+    tabs.activeTab = "manage";
+    if (MANAGE_SUBTAB_SET.has(secondary)) {
+      tabs.manageSubTab = secondary as ManageSubTab;
+    }
+    return tabs;
+  }
+  tabs.activeTab = "settings";
+  if (SETTINGS_SUBTAB_SET.has(secondary)) {
+    tabs.settingsSubTab = secondary as SettingsSubTab;
+  }
+  return tabs;
+}
+
 function parseNavTabsFromPath(pathname: string): ParsedNavTabs {
   const tabs = createDefaultNavTabs();
   const segments = pathname.split("/").filter(Boolean);
@@ -444,12 +462,8 @@ function parseNavTabsFromPath(pathname: string): ParsedNavTabs {
     tabs.activeTab = "transactions";
     return tabs;
   }
-  if (primary === "settings") {
-    tabs.activeTab = "settings";
-    if (SETTINGS_SUBTAB_SET.has(secondary)) {
-      tabs.settingsSubTab = secondary as SettingsSubTab;
-    }
-    return tabs;
+  if (primary === "manage" || primary === "settings") {
+    return applyCashflowManageOrSettingsTab(primary, secondary, tabs);
   }
   tabs.activeTab = "report";
   tabs.reportSubTab = REPORT_SUBTAB_MAP[secondary] ?? "overview";
@@ -839,8 +853,10 @@ export function buildUrl(state: AppUrlState, basePath?: string): string {
     if (state.activeTab === "transactions") {
       path = "/transactions";
       appendTxFilterParams(params, state.txFilters);
+    } else if (state.activeTab === "manage") {
+      path = `/manage/${state.manageSubTab || "categories"}`;
     } else if (state.activeTab === "settings") {
-      path = `/settings/${state.settingsSubTab || "categories"}`;
+      path = `/settings/${state.settingsSubTab || "display"}`;
     } else {
       path = buildReportRouteAndParams(state, params);
     }
@@ -906,6 +922,7 @@ export interface DocumentTitleParams {
   suiteApp: SuiteApp;
   activeTab: NavTab;
   reportSubTab: ReportSubTab;
+  manageSubTab: ManageSubTab;
   settingsSubTab: SettingsSubTab;
   hasDrillDown: boolean;
   fireTab: FireNavTab;
@@ -961,15 +978,18 @@ const FIRE_TAB_LABELS: Record<FireNavTab, string> = {
   settings: "Settings",
 };
 
-const CASHFLOW_SETTINGS_LABELS: Record<SettingsSubTab, string> = {
+const CASHFLOW_MANAGE_LABELS: Record<ManageSubTab, string> = {
   categories: "Categories",
   tags: "Tags",
   rules: "Rules",
   accounts: "Accounts",
+};
+
+const CASHFLOW_SETTINGS_LABELS: Record<SettingsSubTab, string> = {
+  display: "Display",
   export: "Export",
   storage: "Storage",
   about: "About",
-  display: "Display",
 };
 
 const CASHFLOW_REPORT_LABELS: Record<ReportSubTab, string> = {
@@ -1012,6 +1032,8 @@ export function buildAppDocumentTitle(params: DocumentTitleParams): string {
   let cashflowSectionTitle: string;
   if (params.activeTab === "transactions") {
     cashflowSectionTitle = "Transactions";
+  } else if (params.activeTab === "manage") {
+    cashflowSectionTitle = `Manage · ${CASHFLOW_MANAGE_LABELS[params.manageSubTab] ?? "Categories"}`;
   } else if (params.activeTab === "settings") {
     cashflowSectionTitle = `Settings · ${CASHFLOW_SETTINGS_LABELS[params.settingsSubTab] ?? "Display"}`;
   } else {
@@ -1040,7 +1062,11 @@ export function buildMajorNavKey(
   if (params.suiteApp === "fire") {
     return `fire:${params.fireTab}:${resolveFireSubTabKey(params)}`;
   }
-  const activeSub =
-    params.activeTab === "report" ? params.reportSubTab : params.settingsSubTab;
+  let activeSub: string = params.settingsSubTab;
+  if (params.activeTab === "report") {
+    activeSub = params.reportSubTab;
+  } else if (params.activeTab === "manage") {
+    activeSub = params.manageSubTab;
+  }
   return `cashflow:${params.activeTab}:${activeSub}:${params.periodKey}:${params.hasDrillDown}`;
 }

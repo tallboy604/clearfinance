@@ -27,7 +27,6 @@ import type {
 import { getRuleKeywords } from "../utils/categorizer";
 import {
   buildKeywordKeys,
-  formatAppliesToLabel,
   formatMatchTypeLabel,
 } from "../utils/rulesViewHelpers";
 import { CategorySelect } from "./CategorySelect";
@@ -708,12 +707,6 @@ export function RuleRow({
             )}
           </div>
           <p className="relative pointer-events-none text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5 shrink-0">
-            {rule.appliesTo !== "all" && (
-              <>
-                <span>{formatAppliesToLabel(rule.appliesTo)}</span>
-                <span>·</span>
-              </>
-            )}
             <span className="text-blue-600 dark:text-blue-400 font-medium">
               → {categoryName}
             </span>

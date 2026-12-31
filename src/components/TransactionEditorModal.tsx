@@ -4,7 +4,6 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type {
   CategorizationRule,
   Category,
-  RuleAppliesTo,
   RuleMatchType,
   Tag,
   Transaction,
@@ -50,7 +49,6 @@ interface TransactionEditorModalProps {
   onCreateRuleFromTransaction?: (
     keyword: string,
     categoryId: string,
-    appliesTo: RuleAppliesTo,
     matchType: RuleMatchType,
   ) => void;
 }
@@ -84,7 +82,6 @@ function buildInitialEditorState(
     categoryId: transaction ? transaction.categoryId : null,
     tagIds: transaction?.tagIds ?? [],
     ruleCategoryId: transaction ? transaction.categoryId : null,
-    ruleAppliesTo: (isIncome ? "income" : "expense") as RuleAppliesTo,
     selectedAccountOption: acct.option,
     newAccountName: acct.customName,
     notes: transaction ? transaction.notes : "",
@@ -97,17 +94,14 @@ function buildInitialEditorState(
 interface RuleCreatorSectionProps {
   ruleKeyword: string;
   ruleMatchType: RuleMatchType;
-  ruleAppliesTo: RuleAppliesTo;
   ruleCategoryId: string | null;
   draftMatchCount: number;
   categories: Category[];
   ruleKeywordId: string;
   ruleMatchTypeId: string;
-  ruleAppliesToId: string;
   ruleCategoryIdInput: string;
   onChangeKeyword: (val: string) => void;
   onChangeMatchType: (val: RuleMatchType) => void;
-  onChangeAppliesTo: (val: RuleAppliesTo) => void;
   onChangeCategoryId: (val: string | null) => void;
   onClose: () => void;
   onSave: () => void;
@@ -116,17 +110,14 @@ interface RuleCreatorSectionProps {
 function RuleCreatorSection({
   ruleKeyword,
   ruleMatchType,
-  ruleAppliesTo,
   ruleCategoryId,
   draftMatchCount,
   categories,
   ruleKeywordId,
   ruleMatchTypeId,
-  ruleAppliesToId,
   ruleCategoryIdInput,
   onChangeKeyword,
   onChangeMatchType,
-  onChangeAppliesTo,
   onChangeCategoryId,
   onClose,
   onSave,
@@ -178,46 +169,24 @@ function RuleCreatorSection({
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        <div>
-          <label
-            htmlFor={ruleMatchTypeId}
-            className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-          >
-            Match Mode
-          </label>
-          <select
-            id={ruleMatchTypeId}
-            value={ruleMatchType}
-            onChange={(e) => onChangeMatchType(e.target.value as RuleMatchType)}
-            aria-label="Rule match mode"
-            className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
-          >
-            <option value="contains">Contains</option>
-            <option value="startsWith">Starts with</option>
-            <option value="regex">Regex</option>
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={ruleAppliesToId}
-            className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-          >
-            Applies To
-          </label>
-          <select
-            id={ruleAppliesToId}
-            value={ruleAppliesTo}
-            onChange={(e) => onChangeAppliesTo(e.target.value as RuleAppliesTo)}
-            aria-label="Rule applies to flow"
-            className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
-          >
-            <option value="expense">Expenses only (-)</option>
-            <option value="income">Income only (+)</option>
-            <option value="all">Any flow (all)</option>
-          </select>
-        </div>
+      <div>
+        <label
+          htmlFor={ruleMatchTypeId}
+          className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+        >
+          Match Mode
+        </label>
+        <select
+          id={ruleMatchTypeId}
+          value={ruleMatchType}
+          onChange={(e) => onChangeMatchType(e.target.value as RuleMatchType)}
+          aria-label="Rule match mode"
+          className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
+        >
+          <option value="contains">Contains</option>
+          <option value="startsWith">Starts with</option>
+          <option value="regex">Regex</option>
+        </select>
       </div>
 
       <div>
@@ -286,7 +255,6 @@ export function TransactionEditorModal({
   const notesInputId = useId();
   const ruleKeywordId = useId();
   const ruleMatchTypeId = useId();
-  const ruleAppliesToId = useId();
   const ruleCategoryIdInput = useId();
   const [date, setDate] = useState("");
   const [description, setDescription] = useState("");
@@ -299,7 +267,6 @@ export function TransactionEditorModal({
   const [notes, setNotes] = useState("");
   const [ruleKeyword, setRuleKeyword] = useState("");
   const [ruleMatchType, setRuleMatchType] = useState<RuleMatchType>("contains");
-  const [ruleAppliesTo, setRuleAppliesTo] = useState<RuleAppliesTo>("expense");
   const [ruleCategoryId, setRuleCategoryId] = useState<string | null>(null);
   const [showRuleCreator, setShowRuleCreator] = useState(false);
   const [ruleFeedback, setRuleFeedback] = useState<string | null>(null);
@@ -322,7 +289,6 @@ export function TransactionEditorModal({
     setTagIds(init.tagIds);
     setRuleCategoryId(init.ruleCategoryId);
     setRuleMatchType("contains");
-    setRuleAppliesTo(init.ruleAppliesTo);
     setSelectedAccountOption(init.selectedAccountOption);
     setNewAccountName(init.newAccountName);
     setNotes(init.notes);
@@ -344,7 +310,6 @@ export function TransactionEditorModal({
       keyword: rawKeywords.join(", "),
       keywords: rawKeywords,
       matchType: ruleMatchType,
-      appliesTo: ruleAppliesTo,
       categoryId: ruleCategoryId || "",
       priority: 1,
       enabled: true,
@@ -352,16 +317,14 @@ export function TransactionEditorModal({
     const prep = compileRule(draftRule);
     let count = 0;
     for (let i = 0; i < transactions.length; i += 1) {
-      const t = transactions[i];
-      const flow = t.amount >= 0 ? "income" : "expense";
-      const descTrimmed = t.description.trim();
+      const descTrimmed = transactions[i].description.trim();
       const descLower = descTrimmed.toLowerCase();
-      if (doesPreparedRuleMatch(prep, descTrimmed, descLower, flow)) {
+      if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
         count += 1;
       }
     }
     return count;
-  }, [transactions, ruleKeyword, ruleMatchType, ruleAppliesTo, ruleCategoryId]);
+  }, [transactions, ruleKeyword, ruleMatchType, ruleCategoryId]);
 
   if (!open) return null;
 
@@ -431,8 +394,8 @@ export function TransactionEditorModal({
               onClick={() => setDirection("expense")}
               className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                 direction === "expense"
-                  ? "bg-white dark:bg-[#1B2329] text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  ? "bg-white dark:bg-[#1B2329] text-rose-700 dark:text-rose-400 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
               }`}
             >
               <span className="sm:hidden">Expense</span>
@@ -444,7 +407,7 @@ export function TransactionEditorModal({
               className={`min-h-[34px] rounded-lg text-xs sm:text-sm font-medium transition-colors cursor-pointer ${
                 direction === "income"
                   ? "bg-white dark:bg-[#1B2329] text-emerald-700 dark:text-emerald-400 shadow-xs"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
               }`}
             >
               <span className="sm:hidden">Income</span>
@@ -624,7 +587,6 @@ export function TransactionEditorModal({
                   onClick={() => {
                     setRuleKeyword(suggestKeywordFromDescription(description));
                     setRuleCategoryId(categoryId);
-                    setRuleAppliesTo(direction);
                     setRuleMatchType("contains");
                     setShowRuleCreator(true);
                   }}
@@ -637,17 +599,14 @@ export function TransactionEditorModal({
                 <RuleCreatorSection
                   ruleKeyword={ruleKeyword}
                   ruleMatchType={ruleMatchType}
-                  ruleAppliesTo={ruleAppliesTo}
                   ruleCategoryId={ruleCategoryId}
                   draftMatchCount={draftMatchCount}
                   categories={categories}
                   ruleKeywordId={ruleKeywordId}
                   ruleMatchTypeId={ruleMatchTypeId}
-                  ruleAppliesToId={ruleAppliesToId}
                   ruleCategoryIdInput={ruleCategoryIdInput}
                   onChangeKeyword={setRuleKeyword}
                   onChangeMatchType={setRuleMatchType}
-                  onChangeAppliesTo={setRuleAppliesTo}
                   onChangeCategoryId={setRuleCategoryId}
                   onClose={() => setShowRuleCreator(false)}
                   onSave={() => {
@@ -655,7 +614,6 @@ export function TransactionEditorModal({
                     onCreateRuleFromTransaction(
                       ruleKeyword.trim(),
                       ruleCategoryId,
-                      ruleAppliesTo,
                       ruleMatchType,
                     );
                     setRuleFeedback(

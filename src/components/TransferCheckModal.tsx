@@ -343,7 +343,7 @@ export function TransferCheckModal({
               <AlertCircle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
               <span>
                 No Excluded categories exist yet. Create one under{" "}
-                <strong className="font-semibold">Settings → Categories</strong>{" "}
+                <strong className="font-semibold">Manage → Categories</strong>{" "}
                 to mark transfers.
               </span>
             </div>

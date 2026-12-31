@@ -1,5 +1,12 @@
-import { BarChart3, FileUp, LayoutList, Plus, Settings } from "lucide-react";
-import { getAssetUrl } from "../utils/urlRouting";
+import {
+  BarChart3,
+  FileUp,
+  FolderCog,
+  LayoutList,
+  Plus,
+  Settings,
+} from "lucide-react";
+import { getAssetUrl, type NavTab } from "../utils/urlRouting";
 import {
   type BackupButtonCopy,
   MobileBottomNavBar,
@@ -12,7 +19,7 @@ import {
 import { type SuiteApp, SuiteAppSwitcher } from "./SuiteAppSwitcher";
 import { TodoBadge } from "./TodoMarker";
 
-export type NavTab = "report" | "transactions" | "settings";
+export type { NavTab };
 
 const NAV_ITEMS: Array<{
   id: NavTab;
@@ -27,6 +34,7 @@ const NAV_ITEMS: Array<{
     shortLabel: "Transactions",
     icon: LayoutList,
   },
+  { id: "manage", label: "Manage", shortLabel: "Manage", icon: FolderCog },
   { id: "settings", label: "Settings", shortLabel: "Settings", icon: Settings },
 ];
 
@@ -371,7 +379,7 @@ export function MobileBottomNav({
   return (
     <MobileBottomNavBar
       ariaLabel="Mobile navigation"
-      gridColsClass="grid-cols-3"
+      gridColsClass="grid-cols-4"
       activeTab={activeTab}
       onSelectTab={onSelectTab}
       items={NAV_ITEMS.map((item) => {

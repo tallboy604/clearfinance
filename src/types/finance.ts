@@ -16,14 +16,12 @@ export interface Tag {
 }
 
 export type RuleMatchType = "contains" | "startsWith" | "regex";
-export type RuleAppliesTo = "all" | "expense" | "income";
 
 export interface CategorizationRule {
   id: string;
   keyword: string;
   keywords?: string[];
   matchType: RuleMatchType;
-  appliesTo: RuleAppliesTo;
   categoryId: string;
   priority: number;
   enabled: boolean;

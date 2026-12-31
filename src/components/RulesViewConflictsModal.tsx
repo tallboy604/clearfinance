@@ -20,7 +20,6 @@ import { formatCurrency } from "../utils/defaults";
 import {
   type ConflictScope,
   type ConflictViewMode,
-  formatAppliesToLabel,
   formatMatchTypeLabel,
   MATCHES_PAGE_SIZE,
 } from "../utils/rulesViewHelpers";
@@ -95,12 +94,6 @@ function ConflictGroupRuleRow({
           )}
         </div>
         <p className="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5">
-          {rule.appliesTo !== "all" && (
-            <>
-              <span>{formatAppliesToLabel(rule.appliesTo)}</span>
-              <span>·</span>
-            </>
-          )}
           <span
             className={`font-medium ${
               isWinner

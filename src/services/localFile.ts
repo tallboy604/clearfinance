@@ -221,7 +221,14 @@ function finalizeNormalizedLedger(
         ? obj.categories
         : fallback.categories,
     tags: normalizedTags,
-    rules: Array.isArray(obj.rules) ? obj.rules : fallback.rules,
+    rules: Array.isArray(obj.rules)
+      ? obj.rules.map((r) => {
+          const { appliesTo: _legacyAppliesTo, ...rest } = r as typeof r & {
+            appliesTo?: unknown;
+          };
+          return rest;
+        })
+      : fallback.rules,
     transactions: normalizedTransactions,
     closedAccounts: Array.isArray(obj.closedAccounts) ? obj.closedAccounts : [],
     accountTypes: (() => {

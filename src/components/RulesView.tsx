@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CategorizationRule,
   Category,
-  RuleAppliesTo,
   RuleMatchType,
   Transaction,
 } from "../types/finance";
@@ -164,7 +163,6 @@ export function RulesView({
   const [showRulesInfo, setShowRulesInfo] = useState(false);
   const [keywords, setKeywords] = useState<string[]>([""]);
   const [matchType, setMatchType] = useState<RuleMatchType>("contains");
-  const [appliesTo, setAppliesTo] = useState<RuleAppliesTo>("all");
   const [categoryId, setCategoryId] = useState<string | null>(() =>
     resolveDefaultRuleCategoryId(prefillCategoryId, categories),
   );
@@ -183,7 +181,6 @@ export function RulesView({
   );
   const [editKeywords, setEditKeywords] = useState<string[]>([""]);
   const [editMatchType, setEditMatchType] = useState<RuleMatchType>("contains");
-  const [editAppliesTo, setEditAppliesTo] = useState<RuleAppliesTo>("all");
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
   const [editEnabled, setEditEnabled] = useState(true);
   const [isEditMatchesOpen, setIsEditMatchesOpen] = useState(false);
@@ -356,11 +353,7 @@ export function RulesView({
     0;
 
   const countDraftMatches = useCallback(
-    (
-      draftKeywords: string[],
-      ruleMatchType: RuleMatchType,
-      ruleAppliesTo: RuleAppliesTo,
-    ): number => {
+    (draftKeywords: string[], ruleMatchType: RuleMatchType): number => {
       const cleaned = draftKeywords.map((k) => k.trim()).filter(Boolean);
       if (cleaned.length === 0) return 0;
       return countPreparedMatches(
@@ -369,7 +362,6 @@ export function RulesView({
           keyword: cleaned.join(", "),
           keywords: cleaned,
           matchType: ruleMatchType,
-          appliesTo: ruleAppliesTo,
           categoryId: "",
           priority: 0,
           enabled: true,
@@ -391,20 +383,19 @@ export function RulesView({
   const draftPreviewMatches = useMemo(
     () =>
       categoryId && cleanedAddKeywords.length > 0
-        ? countDraftMatches(cleanedAddKeywords, matchType, appliesTo)
+        ? countDraftMatches(cleanedAddKeywords, matchType)
         : 0,
-    [cleanedAddKeywords, matchType, appliesTo, categoryId, countDraftMatches],
+    [cleanedAddKeywords, matchType, categoryId, countDraftMatches],
   );
   const editPreviewMatches = useMemo(
     () =>
       editingRule && editCategoryId && cleanedEditKeywords.length > 0
-        ? countDraftMatches(cleanedEditKeywords, editMatchType, editAppliesTo)
+        ? countDraftMatches(cleanedEditKeywords, editMatchType)
         : 0,
     [
       editingRule,
       cleanedEditKeywords,
       editMatchType,
-      editAppliesTo,
       editCategoryId,
       countDraftMatches,
     ],
@@ -416,18 +407,10 @@ export function RulesView({
     () =>
       editingRule
         ? editKeywords.map((kw) =>
-            kw.trim()
-              ? countDraftMatches([kw.trim()], editMatchType, editAppliesTo)
-              : 0,
+            kw.trim() ? countDraftMatches([kw.trim()], editMatchType) : 0,
           )
         : [],
-    [
-      editingRule,
-      editKeywords,
-      editMatchType,
-      editAppliesTo,
-      countDraftMatches,
-    ],
+    [editingRule, editKeywords, editMatchType, countDraftMatches],
   );
 
   const editMatchedTransactions = useMemo(
@@ -437,7 +420,6 @@ export function RulesView({
             editingRule,
             cleanedEditKeywords,
             editMatchType,
-            editAppliesTo,
             editCategoryId,
             transactions,
             normalizedTxs,
@@ -448,7 +430,6 @@ export function RulesView({
       isEditMatchesOpen,
       cleanedEditKeywords,
       editMatchType,
-      editAppliesTo,
       editCategoryId,
       transactions,
       normalizedTxs,
@@ -509,7 +490,6 @@ export function RulesView({
       keyword: cleanedAddKeywords.join(", "),
       keywords: cleanedAddKeywords,
       matchType,
-      appliesTo,
       categoryId,
       priority: getNextRulePriority(sortedRules),
       enabled: true,
@@ -537,7 +517,6 @@ export function RulesView({
     setEditingRule(rule);
     setEditKeywords(parsed.length > 0 ? parsed : [""]);
     setEditMatchType(rule.matchType);
-    setEditAppliesTo(rule.appliesTo);
     setEditCategoryId(rule.categoryId);
     setEditEnabled(rule.enabled);
     setIsEditMatchesOpen(false);
@@ -556,7 +535,6 @@ export function RulesView({
       keyword: cleanedEditKeywords.join(", "),
       keywords: cleanedEditKeywords,
       matchType: editMatchType,
-      appliesTo: editAppliesTo,
       categoryId: editCategoryId,
       enabled: editEnabled,
     });
@@ -839,8 +817,6 @@ export function RulesView({
           onChangeKeywords={setKeywords}
           matchType={matchType}
           onChangeMatchType={setMatchType}
-          appliesTo={appliesTo}
-          onChangeAppliesTo={setAppliesTo}
           categoryId={categoryId}
           onChangeCategoryId={setCategoryId}
           categories={categories}
@@ -859,8 +835,6 @@ export function RulesView({
           keywordMatchCounts={editKeywordMatchCounts}
           matchType={editMatchType}
           onChangeMatchType={setEditMatchType}
-          appliesTo={editAppliesTo}
-          onChangeAppliesTo={setEditAppliesTo}
           categoryId={editCategoryId}
           onChangeCategoryId={setEditCategoryId}
           enabled={editEnabled}
@@ -890,7 +864,6 @@ export function RulesView({
           aboveConflicts={isConflictsModalOpen}
           matchType={editMatchType}
           cleanedKeywords={cleanedEditKeywords}
-          appliesTo={editAppliesTo}
           categoryId={editCategoryId}
           categoryDisplayNameMap={categoryDisplayNameMap}
           currency={currency}

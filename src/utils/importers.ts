@@ -489,7 +489,6 @@ function resolveCsvRowAmount(
 
 function resolveCsvSuggestedCategory(
   description: string,
-  amount: number,
   rawType: string,
   preparedRules: ReturnType<typeof prepareRules>,
   cashbackCategoryId: string | null,
@@ -497,7 +496,6 @@ function resolveCsvSuggestedCategory(
 ): { suggestedCategoryId: string | null; matchedRuleId: string | undefined } {
   const matchedRule = matchTransactionAgainstPreparedRules(
     description,
-    amount,
     preparedRules,
   );
   if (matchedRule) {
@@ -550,7 +548,6 @@ function parseSingleCsvRow(
   const isDuplicate = existingHashes.has(importHash);
   const { suggestedCategoryId, matchedRuleId } = resolveCsvSuggestedCategory(
     description,
-    amount,
     rawType,
     preparedRules,
     cashbackCategoryId,
@@ -756,7 +753,6 @@ function parseSingleQfxBlock(
 
   const matchedRule = matchTransactionAgainstPreparedRules(
     description,
-    amount,
     preparedRules,
   );
 

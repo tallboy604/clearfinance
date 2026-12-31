@@ -7,13 +7,14 @@ import type {
   LedgerDocument,
 } from "../types/finance";
 import { DEFAULT_CATEGORIES, DEFAULT_RULES } from "./defaults";
-import type { SettingsSubTab } from "./urlRouting";
+import type { ManageSubTab, SettingsSubTab } from "./urlRouting";
 
 export type CashflowChecklistStage = "prepare" | "track";
 
 export interface CashflowChecklistDestination {
   label: string;
   tab: NavTab;
+  manageSubTab?: ManageSubTab;
   settingsSubTab?: SettingsSubTab;
   reportSubTab?: ReportSubTab;
   action?: "open-import" | "open-add-tx" | "filter-uncategorized";
@@ -93,7 +94,7 @@ export interface CashflowPageTodos {
   categoriesReview: boolean;
   accounts: boolean;
   rules: boolean;
-  settings: boolean;
+  manage: boolean;
   transactionsEmpty: boolean;
   transactionsUncategorized: boolean;
   reports: boolean;
@@ -133,7 +134,7 @@ function areRulesModifiedFromDefaults(rules: CategorizationRule[]): boolean {
     list
       .map(
         (r) =>
-          `${r.id}|${r.priority}|${r.matchType}|${r.appliesTo}|${r.categoryId}|${Boolean(r.enabled)}|${r.keyword}|${(r.keywords ?? []).join(",")}`,
+          `${r.id}|${r.priority}|${r.matchType}|${r.categoryId}|${Boolean(r.enabled)}|${r.keyword}|${(r.keywords ?? []).join(",")}`,
       )
       .join(";;");
   return serialize(rules) !== serialize(DEFAULT_RULES);
@@ -169,8 +170,8 @@ function buildPrepareChecklistItems(
         : `${categoriesCount} default categories`,
       destination: {
         label: "Open Categories",
-        tab: "settings",
-        settingsSubTab: "categories",
+        tab: "manage",
+        manageSubTab: "categories",
       },
     },
     {
@@ -189,8 +190,8 @@ function buildPrepareChecklistItems(
           : "No accounts added yet",
       destination: {
         label: "Open Accounts",
-        tab: "settings",
-        settingsSubTab: "accounts",
+        tab: "manage",
+        manageSubTab: "accounts",
       },
     },
   ];
@@ -245,8 +246,8 @@ function buildImportHistoryTrackItems(
       statusDetail: `${enabledRulesCount} active rule${enabledRulesCount === 1 ? "" : "s"} (${ledger.rules.length} total)`,
       destination: {
         label: "Open Rules",
-        tab: "settings",
-        settingsSubTab: "rules",
+        tab: "manage",
+        manageSubTab: "rules",
       },
     },
     {
@@ -300,8 +301,8 @@ function buildOptionalTrackItems(
           : "Optional · No tags yet",
       destination: {
         label: "Open Tags",
-        tab: "settings",
-        settingsSubTab: "tags",
+        tab: "manage",
+        manageSubTab: "tags",
       },
     },
     {
@@ -460,7 +461,7 @@ function buildTodoTabHints(params: {
   if (params.accounts) missing.push("accounts");
   if (params.rules) missing.push("rules");
   if (missing.length > 0) {
-    byNavTab.settings = `Review ${missing.join(", ")}`;
+    byNavTab.manage = `Review ${missing.join(", ")}`;
   }
   if (params.reports) {
     byNavTab.report = "Inspect cashflow reports";
@@ -487,7 +488,7 @@ export function buildCashflowPageTodos(
   const accounts = !(findItem("add_accounts")?.isChecked ?? true);
   const rulesItem = findItem("setup_rules");
   const rules = Boolean(rulesItem && !rulesItem.isChecked);
-  const settings = categoriesReview || accounts || rules;
+  const manage = categoriesReview || accounts || rules;
 
   const txCount = ledger.transactions.length;
   const uncategorizedCount = ledger.transactions.filter(
@@ -503,7 +504,7 @@ export function buildCashflowPageTodos(
     categoriesReview,
     accounts,
     rules,
-    settings,
+    manage,
     transactionsEmpty,
     transactionsUncategorized,
     reports,
