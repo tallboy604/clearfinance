@@ -248,6 +248,7 @@ export function DrillDownSheet({
             preparedRules.length > 0
               ? findAllMatchingRulesForTransaction(
                   tx.description,
+                  tx.amount,
                   preparedRules,
                 )
               : [];

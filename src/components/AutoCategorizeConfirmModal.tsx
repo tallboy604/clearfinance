@@ -10,6 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   CategorizationRule,
   Category,
+  Tag,
   Transaction,
 } from "../types/finance";
 import { compareCategoryNames } from "../utils/categories";
@@ -19,6 +20,7 @@ import {
   applySelectedRuleMatches,
 } from "../utils/categorizer";
 import { buildCategoryDisplayNameMap, formatCurrency } from "../utils/defaults";
+import { getTagColor } from "../utils/tags";
 import { ModalDialog } from "./ModalDialog";
 import {
   MODAL_CLOSE_BTN,
@@ -38,6 +40,7 @@ interface AutoCategorizeConfirmModalProps {
   scopeLabel?: string | null;
   rules: CategorizationRule[];
   categories: Category[];
+  tags?: Tag[];
   currency: string;
   onClose: () => void;
   onUpdateRule?: (rule: CategorizationRule) => void;
@@ -56,6 +59,7 @@ interface CategoryApplySummary {
   totalAmount: number;
   sampleDescriptions: string[];
   ruleKeywords: string[];
+  tagIds: string[];
 }
 
 interface DifferingRuleSummary {
@@ -71,6 +75,38 @@ interface DifferingRuleSummary {
   previousCategoriesSummary: string[];
   matches: AutoCategorizeMatch[];
   totalAmount: number;
+  tagIds: string[];
+}
+
+function MatchTagBadges({
+  tagIds,
+  tagMap,
+}: {
+  tagIds?: string[];
+  tagMap: ReadonlyMap<string, Tag>;
+}) {
+  if (!tagIds || tagIds.length === 0) return null;
+  const resolved = tagIds
+    .map((id) => tagMap.get(id))
+    .filter((tag): tag is Tag => Boolean(tag));
+  if (resolved.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1 mt-0.5">
+      {resolved.map((tag) => (
+        <span
+          key={tag.id}
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-300"
+        >
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ backgroundColor: getTagColor(tag) }}
+          />
+          <span>{tag.name}</span>
+        </span>
+      ))}
+    </div>
+  );
 }
 
 const TX_PAGE_SIZE = 75;
@@ -93,6 +129,7 @@ function buildCategoryApplySummaries(
       totalAmount: number;
       sampleSet: Set<string>;
       keywordSet: Set<string>;
+      tagSet: Set<string>;
     }
   >();
 
@@ -104,6 +141,7 @@ function buildCategoryApplySummaries(
         totalAmount: 0,
         sampleSet: new Set(),
         keywordSet: new Set(),
+        tagSet: new Set(),
       };
       byCategory.set(m.newCategoryId, group);
     }
@@ -111,6 +149,9 @@ function buildCategoryApplySummaries(
     group.totalAmount += m.amount;
     if (group.sampleSet.size < 3) group.sampleSet.add(m.description);
     if (group.keywordSet.size < 3) group.keywordSet.add(m.matchedRuleKeyword);
+    for (const tid of m.matchedTagIds ?? []) {
+      group.tagSet.add(tid);
+    }
   }
 
   return Array.from(byCategory.entries())
@@ -122,6 +163,7 @@ function buildCategoryApplySummaries(
       totalAmount: data.totalAmount,
       sampleDescriptions: Array.from(data.sampleSet),
       ruleKeywords: Array.from(data.keywordSet),
+      tagIds: Array.from(data.tagSet),
     }))
     .sort(
       (a, b) =>
@@ -143,6 +185,7 @@ function buildDifferingRuleSummaries(
       prevCounts: Map<string, { categoryName: string; count: number }>;
       matches: AutoCategorizeMatch[];
       totalAmount: number;
+      tagSet: Set<string>;
     }
   >();
 
@@ -156,12 +199,16 @@ function buildDifferingRuleSummaries(
         prevCounts: new Map(),
         matches: [],
         totalAmount: 0,
+        tagSet: new Set(),
       };
       byRule.set(m.matchedRuleId, group);
     }
     group.matches.push(m);
     group.totalAmount += m.amount;
-    if (m.previousCategoryId) {
+    for (const tid of m.matchedTagIds ?? []) {
+      group.tagSet.add(tid);
+    }
+    if (m.previousCategoryId && m.previousCategoryId !== m.newCategoryId) {
       const prevLabel =
         categoryNames.get(m.previousCategoryId) ?? "Unknown Category";
       const existingPrev = group.prevCounts.get(m.previousCategoryId);
@@ -197,6 +244,7 @@ function buildDifferingRuleSummaries(
         ),
         matches: g.matches,
         totalAmount: g.totalAmount,
+        tagIds: Array.from(g.tagSet),
       };
     })
     .sort(
@@ -259,6 +307,7 @@ function UncategorizedMatchesPanel({
   categoryGroups,
   displayedTransactions,
   categoryNames,
+  tagMap,
   currency,
   safePage,
   totalPages,
@@ -272,6 +321,7 @@ function UncategorizedMatchesPanel({
   categoryGroups: CategoryApplySummary[];
   displayedTransactions: AutoCategorizeMatch[];
   categoryNames: ReadonlyMap<string, string>;
+  tagMap: ReadonlyMap<string, Tag>;
   currency: string;
   safePage: number;
   totalPages: number;
@@ -287,7 +337,7 @@ function UncategorizedMatchesPanel({
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
           {diffCount > 0
-            ? `There are ${diffCount.toLocaleString()} already-categorized transaction${diffCount === 1 ? "" : "s"} whose category differs from matching rules — check the Differing Assignments tab.`
+            ? `There are ${diffCount.toLocaleString()} already-categorized transaction${diffCount === 1 ? "" : "s"} whose category or tags differ from matching rules — check the Differing Assignments tab.`
             : "Add or update automation rules in Manage, or categorize entries directly in Transactions."}
         </p>
         {diffCount > 0 && (
@@ -327,7 +377,8 @@ function UncategorizedMatchesPanel({
               className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
             >
               <td className="py-2.5 pl-5 pr-2 font-medium text-slate-900 dark:text-slate-100">
-                {group.categoryName}
+                <span>{group.categoryName}</span>
+                <MatchTagBadges tagIds={group.tagIds} tagMap={tagMap} />
               </td>
               <td className="py-2.5 px-2 whitespace-nowrap text-slate-500 dark:text-slate-400">
                 {group.flowLabel}
@@ -397,8 +448,11 @@ function UncategorizedMatchesPanel({
               <td className="py-2 px-2 text-slate-500 dark:text-slate-400 max-w-[150px] truncate">
                 {m.matchedRuleKeyword}
               </td>
-              <td className="py-2 px-2 font-medium text-blue-700 dark:text-blue-300 whitespace-nowrap">
-                {categoryNames.get(m.newCategoryId) ?? "Unknown Category"}
+              <td className="py-2 px-2 font-medium text-blue-700 dark:text-blue-300">
+                <span className="whitespace-nowrap">
+                  {categoryNames.get(m.newCategoryId) ?? "Unknown Category"}
+                </span>
+                <MatchTagBadges tagIds={m.matchedTagIds} tagMap={tagMap} />
               </td>
               <td
                 className={`py-2 pl-2 pr-5 text-right font-mono tabular-nums font-semibold whitespace-nowrap ${
@@ -427,6 +481,7 @@ function DifferingRuleRow({
   group,
   selectedRuleTargetByRuleId,
   categoryNames,
+  tagMap,
   currency,
   canUpdateRule,
   onSelectRuleTarget,
@@ -436,6 +491,7 @@ function DifferingRuleRow({
   group: DifferingRuleSummary;
   selectedRuleTargetByRuleId: Record<string, string>;
   categoryNames: ReadonlyMap<string, string>;
+  tagMap: ReadonlyMap<string, Tag>;
   currency: string;
   canUpdateRule: boolean;
   onSelectRuleTarget: (ruleId: string, categoryId: string) => void;
@@ -467,6 +523,7 @@ function DifferingRuleRow({
         <p className="font-medium text-blue-700 dark:text-blue-300 truncate">
           → {group.targetCategoryName}
         </p>
+        <MatchTagBadges tagIds={group.tagIds} tagMap={tagMap} />
         <p
           className="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate"
           title={group.ruleKeyword}
@@ -475,9 +532,15 @@ function DifferingRuleRow({
         </p>
       </td>
       <td className="py-2.5 px-2 text-slate-600 dark:text-slate-300 max-w-[220px]">
-        <span className="line-clamp-2">
-          {group.previousCategoriesSummary.join(", ")}
-        </span>
+        {group.previousCategoriesSummary.length > 0 ? (
+          <span className="line-clamp-2">
+            {group.previousCategoriesSummary.join(", ")}
+          </span>
+        ) : (
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">
+            Category matches (missing rule tags)
+          </span>
+        )}
       </td>
       <td className="py-2.5 px-2 text-right font-mono tabular-nums font-semibold text-amber-700 dark:text-amber-300">
         {count.toLocaleString()}
@@ -551,6 +614,7 @@ function DifferingTxRow({
   m,
   isChecked,
   categoryNames,
+  tagMap,
   currency,
   canUpdateRule,
   onToggleDiffSelection,
@@ -560,6 +624,7 @@ function DifferingTxRow({
   m: AutoCategorizeMatch;
   isChecked: boolean;
   categoryNames: ReadonlyMap<string, string>;
+  tagMap: ReadonlyMap<string, Tag>;
   currency: string;
   canUpdateRule: boolean;
   onToggleDiffSelection: (txId: string) => void;
@@ -579,6 +644,7 @@ function DifferingTxRow({
     : "Uncategorized";
   const newCat = categoryNames.get(m.newCategoryId) ?? "Unknown Category";
   const prevCatId = m.previousCategoryId;
+  const categoryDiffers = prevCatId !== m.newCategoryId;
 
   return (
     <tr
@@ -606,14 +672,28 @@ function DifferingTxRow({
       </td>
       <td className="py-2 px-2 max-w-[260px]">
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-slate-500 dark:text-slate-400 line-through">
-            {prevCat}
-          </span>
-          <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
-          <span className="font-medium text-blue-700 dark:text-blue-300">
-            {newCat}
-          </span>
+          {categoryDiffers ? (
+            <>
+              <span className="text-slate-500 dark:text-slate-400 line-through">
+                {prevCat}
+              </span>
+              <ArrowRight className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="font-medium text-blue-700 dark:text-blue-300">
+                {newCat}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-blue-700 dark:text-blue-300">
+                {newCat}
+              </span>
+              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                (+ rule tags)
+              </span>
+            </>
+          )}
         </div>
+        <MatchTagBadges tagIds={m.matchedTagIds} tagMap={tagMap} />
         <p
           className="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate"
           title={m.matchedRuleKeyword}
@@ -632,7 +712,7 @@ function DifferingTxRow({
       </td>
       <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
         <div className="inline-flex items-center justify-end gap-1.5">
-          {canUpdateRule && prevCatId && (
+          {canUpdateRule && prevCatId && categoryDiffers && (
             <button
               type="button"
               onClick={() =>
@@ -679,6 +759,7 @@ function DifferingMatchesPanel({
   allDiffSelected,
   selectedRuleTargetByRuleId,
   categoryNames,
+  tagMap,
   currency,
   canUpdateRule,
   safePage,
@@ -699,6 +780,7 @@ function DifferingMatchesPanel({
   allDiffSelected: boolean;
   selectedRuleTargetByRuleId: Record<string, string>;
   categoryNames: ReadonlyMap<string, string>;
+  tagMap: ReadonlyMap<string, Tag>;
   currency: string;
   canUpdateRule: boolean;
   safePage: number;
@@ -723,11 +805,11 @@ function DifferingMatchesPanel({
     return (
       <div className="p-8 text-center space-y-2">
         <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-          No differing category assignments found
+          No differing rule assignments found
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
           Every categorized transaction matched by an active rule already uses
-          that rule&apos;s assigned category.
+          that rule&apos;s assigned category and tags.
         </p>
       </div>
     );
@@ -760,6 +842,7 @@ function DifferingMatchesPanel({
               group={group}
               selectedRuleTargetByRuleId={selectedRuleTargetByRuleId}
               categoryNames={categoryNames}
+              tagMap={tagMap}
               currency={currency}
               canUpdateRule={canUpdateRule}
               onSelectRuleTarget={onSelectRuleTarget}
@@ -804,6 +887,7 @@ function DifferingMatchesPanel({
               m={m}
               isChecked={selectedDiffIds.has(m.transactionId)}
               categoryNames={categoryNames}
+              tagMap={tagMap}
               currency={currency}
               canUpdateRule={canUpdateRule}
               onToggleDiffSelection={onToggleDiffSelection}
@@ -1020,6 +1104,7 @@ export function AutoCategorizeConfirmModal({
   scopeLabel = null,
   rules,
   categories,
+  tags = [],
   currency,
   onClose,
   onUpdateRule,
@@ -1052,6 +1137,8 @@ export function AutoCategorizeConfirmModal({
     () => buildCategoryDisplayNameMap(categories),
     [categories],
   );
+
+  const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
   const targetTransactions = useMemo(() => {
     if (!scopedTransactionIds) return transactions;
@@ -1344,6 +1431,7 @@ export function AutoCategorizeConfirmModal({
             categoryGroups={categoryGroups}
             displayedTransactions={displayedTransactions}
             categoryNames={categoryNames}
+            tagMap={tagMap}
             currency={currency}
             safePage={safePage}
             totalPages={totalPages}
@@ -1361,6 +1449,7 @@ export function AutoCategorizeConfirmModal({
             allDiffSelected={allDiffSelected}
             selectedRuleTargetByRuleId={selectedRuleTargetByRuleId}
             categoryNames={categoryNames}
+            tagMap={tagMap}
             currency={currency}
             canUpdateRule={Boolean(onUpdateRule)}
             safePage={safePage}

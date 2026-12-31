@@ -3,10 +3,12 @@ import { useEffect, useMemo, useState } from "react";
 import type {
   CategorizationRule,
   Category,
+  Tag,
   Transaction,
 } from "../types/finance";
-import { getRuleKeywords } from "../utils/categorizer";
+import { getMissingRuleTagIds, getRuleKeywords } from "../utils/categorizer";
 import { buildCategoryDisplayNameMap, formatCurrency } from "../utils/defaults";
+import { getTagColor } from "../utils/tags";
 import { ModalDialog } from "./ModalDialog";
 import {
   MODAL_CLOSE_BTN,
@@ -24,6 +26,7 @@ interface SingleRuleApplyModalProps {
   matchingRules?: CategorizationRule[];
   rule?: CategorizationRule | null;
   categories: Category[];
+  tags?: Tag[];
   currency: string;
   onClose: () => void;
   onConfirm: (transaction: Transaction, rule: CategorizationRule) => void;
@@ -34,6 +37,12 @@ const MATCH_TYPE_LABELS: Record<CategorizationRule["matchType"], string> = {
   contains: "Contains",
   startsWith: "Starts with",
   regex: "Regex",
+};
+
+const APPLIES_TO_LABELS: Record<CategorizationRule["appliesTo"], string> = {
+  all: "All transactions",
+  expense: "Expenses only",
+  income: "Income only",
 };
 
 function buildKeyedKeywords(keywords: string[]) {
@@ -49,12 +58,85 @@ function buildKeyedKeywords(keywords: string[]) {
   });
 }
 
+function RuleTagBadges({
+  tagIds,
+  tagMap,
+  missingTagIds,
+}: {
+  tagIds?: string[];
+  tagMap: ReadonlyMap<string, Tag>;
+  missingTagIds: Set<string>;
+}) {
+  if (!tagIds || tagIds.length === 0) return null;
+  const resolved = tagIds
+    .map((id) => tagMap.get(id))
+    .filter((tag): tag is Tag => Boolean(tag));
+  if (resolved.length === 0) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+        Tags:
+      </span>
+      {resolved.map((tag) => {
+        const isMissing = missingTagIds.has(tag.id);
+        return (
+          <span
+            key={tag.id}
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-medium border ${
+              isMissing
+                ? "bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-300"
+                : "bg-white dark:bg-[#1B2329] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300"
+            }`}
+          >
+            <span
+              className="w-1.5 h-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: getTagColor(tag) }}
+            />
+            <span>{tag.name}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+function RuleCardStatusBadge({
+  ruleMatchesExact,
+  categoryMatches,
+}: {
+  ruleMatchesExact: boolean;
+  categoryMatches: boolean;
+}) {
+  if (ruleMatchesExact) {
+    return (
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1">
+        <Check className="w-3 h-3" />
+        Matches current
+      </span>
+    );
+  }
+  if (categoryMatches) {
+    return (
+      <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-blue-100 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300">
+        Adds rule tags
+      </span>
+    );
+  }
+  return (
+    <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
+      Differs from current
+    </span>
+  );
+}
+
 function ApplicableRuleCard({
   ruleItem,
   idx,
   totalRules,
   transaction,
   categoryNames,
+  tagMap,
   currentCategoryLabel,
   canUpdateRule,
   onUpdateRule,
@@ -65,6 +147,7 @@ function ApplicableRuleCard({
   totalRules: number;
   transaction: Transaction;
   categoryNames: Map<string, string>;
+  tagMap: ReadonlyMap<string, Tag>;
   currentCategoryLabel: string;
   canUpdateRule: boolean;
   onUpdateRule: (nextRule: CategorizationRule) => void;
@@ -73,8 +156,15 @@ function ApplicableRuleCard({
   const ruleKeywords = buildKeyedKeywords(getRuleKeywords(ruleItem));
   const targetCategoryName =
     categoryNames.get(ruleItem.categoryId) ?? "Unknown Category";
-  const ruleMatchesExact = ruleItem.categoryId === transaction.categoryId;
+  const missingTagIds = getMissingRuleTagIds(
+    transaction.tagIds,
+    ruleItem.tagIds,
+  );
+  const missingTagSet = new Set(missingTagIds);
+  const categoryMatches = ruleItem.categoryId === transaction.categoryId;
+  const ruleMatchesExact = categoryMatches && missingTagIds.length === 0;
   const isWinner = idx === 0 && totalRules > 1;
+  const appliesToLabel = APPLIES_TO_LABELS[ruleItem.appliesTo ?? "all"];
 
   return (
     <div
@@ -85,7 +175,7 @@ function ApplicableRuleCard({
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <span className="font-semibold text-slate-900 dark:text-slate-100">
             Rule #{ruleItem.priority}
           </span>
@@ -97,19 +187,16 @@ function ApplicableRuleCard({
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             ({MATCH_TYPE_LABELS[ruleItem.matchType]})
           </span>
+          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            {appliesToLabel}
+          </span>
         </div>
 
         <div className="flex items-center gap-1.5">
-          {ruleMatchesExact ? (
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1">
-              <Check className="w-3 h-3" />
-              Matches current
-            </span>
-          ) : (
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300">
-              Differs from current
-            </span>
-          )}
+          <RuleCardStatusBadge
+            ruleMatchesExact={ruleMatchesExact}
+            categoryMatches={categoryMatches}
+          />
         </div>
       </div>
 
@@ -129,6 +216,12 @@ function ApplicableRuleCard({
         ))}
       </div>
 
+      <RuleTagBadges
+        tagIds={ruleItem.tagIds}
+        tagMap={tagMap}
+        missingTagIds={missingTagSet}
+      />
+
       {/* Category Assignment Details & Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/60 dark:border-slate-800/70">
         <div className="flex items-center gap-1.5 text-xs">
@@ -136,7 +229,7 @@ function ApplicableRuleCard({
           <span className="font-semibold text-blue-700 dark:text-blue-300">
             {targetCategoryName}
           </span>
-          {!ruleMatchesExact && (
+          {!categoryMatches && (
             <span className="text-[11px] text-slate-400 dark:text-slate-500 inline-flex items-center gap-1 ml-1">
               (<span>{currentCategoryLabel}</span>
               <ArrowRight className="w-3 h-3" />
@@ -146,7 +239,7 @@ function ApplicableRuleCard({
         </div>
 
         <div className="inline-flex items-center gap-1.5 ml-auto">
-          {canUpdateRule && !ruleMatchesExact && transaction.categoryId && (
+          {canUpdateRule && !categoryMatches && transaction.categoryId && (
             <button
               type="button"
               onClick={() => {
@@ -179,33 +272,62 @@ function ApplicableRuleCard({
   );
 }
 
+function resolveSingleRuleHeaderMeta(
+  isUncategorized: boolean,
+  isConflict: boolean,
+  hasMissingTagsOnly: boolean,
+) {
+  if (isUncategorized) {
+    return {
+      iconStyle:
+        "bg-blue-50 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400",
+      titleText: "Apply Automation Rule",
+      subtitleText:
+        "This transaction is uncategorized. Review matching rule(s) and apply.",
+    };
+  }
+  if (isConflict) {
+    return {
+      iconStyle:
+        "bg-amber-50 dark:bg-amber-950/50 border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-400",
+      titleText: "Rule Category Conflict",
+      subtitleText:
+        "This transaction has a category that differs from your matching automation rule.",
+    };
+  }
+  if (hasMissingTagsOnly) {
+    return {
+      iconStyle:
+        "bg-blue-50 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400",
+      titleText: "Missing Rule Tags",
+      subtitleText:
+        "The category already matches, and the rule has additional tags to apply.",
+    };
+  }
+  return {
+    iconStyle:
+      "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300",
+    titleText: "Matching Automation Rule",
+    subtitleText: "This transaction already matches your automation rule.",
+  };
+}
+
 function SingleRuleModalHeader({
   isUncategorized,
   isConflict,
+  hasMissingTagsOnly,
   onClose,
 }: {
   isUncategorized: boolean;
   isConflict: boolean;
+  hasMissingTagsOnly: boolean;
   onClose: () => void;
 }) {
-  let iconStyle =
-    "bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300";
-  let titleText = "Matching Automation Rule";
-  let subtitleText = "This transaction already matches your automation rule.";
-
-  if (isUncategorized) {
-    iconStyle =
-      "bg-blue-50 dark:bg-blue-950/50 border-blue-200/80 dark:border-blue-900/60 text-blue-700 dark:text-blue-400";
-    titleText = "Apply Automation Rule";
-    subtitleText =
-      "This transaction is uncategorized. Review matching rule(s) and apply.";
-  } else if (isConflict) {
-    iconStyle =
-      "bg-amber-50 dark:bg-amber-950/50 border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-400";
-    titleText = "Rule Category Conflict";
-    subtitleText =
-      "This transaction has a category that differs from your matching automation rule.";
-  }
+  const { iconStyle, titleText, subtitleText } = resolveSingleRuleHeaderMeta(
+    isUncategorized,
+    isConflict,
+    hasMissingTagsOnly,
+  );
 
   return (
     <div className={MODAL_HEADER}>
@@ -242,6 +364,7 @@ function SingleRuleModalHeader({
 function SingleRuleStatusBanner({
   isConflict,
   isUncategorized,
+  hasMissingTagsOnly,
   isExact,
   primaryPriority,
   currentCategoryLabel,
@@ -249,6 +372,7 @@ function SingleRuleStatusBanner({
 }: {
   isConflict: boolean;
   isUncategorized: boolean;
+  hasMissingTagsOnly: boolean;
   isExact: boolean;
   primaryPriority: number;
   currentCategoryLabel: string;
@@ -290,6 +414,21 @@ function SingleRuleStatusBanner({
       </div>
     );
   }
+  if (hasMissingTagsOnly) {
+    return (
+      <div className="bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-900/60 rounded-xl p-3 flex items-start gap-2.5">
+        <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+        <div className="text-xs text-blue-900 dark:text-blue-200 space-y-0.5">
+          <p className="font-semibold">Additional Rule Tags Available</p>
+          <p className="text-[11px] text-blue-800 dark:text-blue-300">
+            Category matches{" "}
+            <strong className="font-semibold">{currentCategoryLabel}</strong>,
+            and Rule #{primaryPriority} will add its assigned tags.
+          </p>
+        </div>
+      </div>
+    );
+  }
   if (isExact) {
     return (
       <div className="bg-slate-100/70 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-3 flex items-start gap-2.5">
@@ -317,6 +456,7 @@ export function SingleRuleApplyModal({
   matchingRules,
   rule,
   categories,
+  tags = [],
   currency,
   onClose,
   onConfirm,
@@ -328,6 +468,8 @@ export function SingleRuleApplyModal({
     () => buildCategoryDisplayNameMap(categories),
     [categories],
   );
+
+  const tagMap = useMemo(() => new Map(tags.map((t) => [t.id, t])), [tags]);
 
   const rulesList = useMemo(() => {
     if (matchingRules && matchingRules.length > 0) return matchingRules;
@@ -346,8 +488,13 @@ export function SingleRuleApplyModal({
   const primaryRule = rulesList[0];
   const isConflict =
     !isUncategorized && primaryRule.categoryId !== transaction.categoryId;
-  const isExact =
-    !isUncategorized && primaryRule.categoryId === transaction.categoryId;
+  const primaryMissingTagIds = getMissingRuleTagIds(
+    transaction.tagIds,
+    primaryRule.tagIds,
+  );
+  const hasMissingTagsOnly =
+    !isUncategorized && !isConflict && primaryMissingTagIds.length > 0;
+  const isExact = !isUncategorized && !isConflict && !hasMissingTagsOnly;
 
   const currentCategoryLabel = transaction.categoryId
     ? (categoryNames.get(transaction.categoryId) ?? "Unknown Category")
@@ -365,6 +512,7 @@ export function SingleRuleApplyModal({
       <SingleRuleModalHeader
         isUncategorized={isUncategorized}
         isConflict={isConflict}
+        hasMissingTagsOnly={hasMissingTagsOnly}
         onClose={onClose}
       />
 
@@ -434,6 +582,7 @@ export function SingleRuleApplyModal({
         <SingleRuleStatusBanner
           isConflict={isConflict}
           isUncategorized={isUncategorized}
+          hasMissingTagsOnly={hasMissingTagsOnly}
           isExact={isExact}
           primaryPriority={primaryRule.priority}
           currentCategoryLabel={currentCategoryLabel}
@@ -462,6 +611,7 @@ export function SingleRuleApplyModal({
               totalRules={rulesList.length}
               transaction={transaction}
               categoryNames={categoryNames}
+              tagMap={tagMap}
               currentCategoryLabel={currentCategoryLabel}
               canUpdateRule={Boolean(onUpdateRule)}
               onUpdateRule={(nextRule) => {

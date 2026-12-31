@@ -833,6 +833,7 @@ export function TransactionsMobileList(props: {
             props.preparedRules.length > 0
               ? findAllMatchingRulesForTransaction(
                   tx.description,
+                  tx.amount,
                   props.preparedRules,
                 )
               : [];

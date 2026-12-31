@@ -51,6 +51,7 @@ import type {
   Category,
   DrillDownContext,
   ParsedImportRow,
+  RuleAppliesTo,
   RuleMatchType,
   Tag,
   Transaction,
@@ -92,6 +93,8 @@ import {
   analyzeRulesOnTransactions,
   applyRulesToTransactions,
   getRuleKeywords,
+  mergeRuleTagIds,
+  sanitizeRuleTagIds,
 } from "./utils/categorizer";
 import {
   getDefaultReportPeriod,
@@ -1588,6 +1591,7 @@ export default function App() {
 
     for (let i = 0; i < total; i += 1) {
       const r = rows[i];
+      const suggestedTagIds = sanitizeRuleTagIds(r.suggestedTagIds);
       newTxs[i] = {
         id: generateId("tx"),
         date: r.date,
@@ -1596,6 +1600,9 @@ export default function App() {
         amount: r.amount,
         account: r.account,
         categoryId: r.suggestedCategoryId,
+        ...(suggestedTagIds && suggestedTagIds.length > 0
+          ? { tagIds: suggestedTagIds }
+          : {}),
         notes: "",
         source: r.source,
         importHash: r.importHash,
@@ -1970,7 +1977,9 @@ export default function App() {
   const handleCreateRuleFromTransaction = (
     keyword: string,
     categoryId: string,
+    appliesTo: RuleAppliesTo = "all",
     matchType: RuleMatchType = "contains",
+    tagIds?: string[],
   ) => {
     const maxPriority = ledger.rules.reduce(
       (m, r) => Math.max(m, r.priority),
@@ -1985,12 +1994,15 @@ export default function App() {
             .map((k) => k.trim())
             .filter(Boolean);
     const keywords = rawKeywords.length > 0 ? rawKeywords : [trimmed];
+    const cleanTagIds = sanitizeRuleTagIds(tagIds);
     const newRule: CategorizationRule = {
       id: generateId("rule"),
       keyword: keywords.join(", "),
       keywords,
       matchType,
+      appliesTo,
       categoryId,
+      ...(cleanTagIds && cleanTagIds.length > 0 ? { tagIds: cleanTagIds } : {}),
       priority: maxPriority + 1,
       enabled: true,
     };
@@ -2129,6 +2141,15 @@ export default function App() {
           );
           return { ...tx, tagIds: nextIds };
         }),
+        rules: prev.rules.map((r) => {
+          if (!r.tagIds?.includes(sourceTagId)) return r;
+          const nextIds = Array.from(
+            new Set(
+              r.tagIds.map((id) => (id === sourceTagId ? targetTagId : id)),
+            ),
+          );
+          return { ...r, tagIds: nextIds };
+        }),
       }),
       `Merge tag "${sourceTag?.name ?? sourceTagId}" into "${targetTag?.name ?? targetTagId}"`,
     );
@@ -2153,6 +2174,16 @@ export default function App() {
             return copy;
           }
           return { ...tx, tagIds: nextIds };
+        }),
+        rules: prev.rules.map((r) => {
+          if (!r.tagIds?.includes(tagId)) return r;
+          const nextIds = r.tagIds.filter((id) => id !== tagId);
+          if (nextIds.length === 0) {
+            const copy = { ...r };
+            delete copy.tagIds;
+            return copy;
+          }
+          return { ...r, tagIds: nextIds };
         }),
       }),
       `Delete tag "${existing?.name ?? tagId}"`,
@@ -3299,6 +3330,7 @@ export default function App() {
                       onUpdateCategory={handleUpdateCategory}
                       onDeleteCategory={handleDeleteCategory}
                       onAddTag={handleAddTag}
+                      onCreateTag={handleCreateTagByName}
                       onUpdateTag={handleUpdateTag}
                       onMergeTag={handleMergeTag}
                       onDeleteTag={handleDeleteTag}
@@ -3518,6 +3550,7 @@ export default function App() {
             scopeLabel={autoCatPreviewState.filterLabel}
             rules={ledger.rules}
             categories={ledger.categories}
+            tags={tagsList}
             currency={ledger.currency}
             onClose={() => setAutoCatPreviewState({ open: false })}
             onUpdateRule={handleUpdateRule}
@@ -3545,6 +3578,7 @@ export default function App() {
             transaction={singleRuleApplyState?.tx ?? null}
             matchingRules={singleRuleApplyState?.matchingRules ?? []}
             categories={ledger.categories}
+            tags={tagsList}
             currency={ledger.currency}
             onClose={() => setSingleRuleApplyState(null)}
             onUpdateRule={handleUpdateRule}
@@ -3558,15 +3592,19 @@ export default function App() {
               updateLedger(
                 (prev) => ({
                   ...prev,
-                  transactions: prev.transactions.map((item) =>
-                    item.id === tx.id
-                      ? {
-                          ...item,
-                          categoryId: rule.categoryId,
-                          autoMatchedRuleId: rule.id,
-                        }
-                      : item,
-                  ),
+                  transactions: prev.transactions.map((item) => {
+                    if (item.id !== tx.id) return item;
+                    const mergedTagIds = mergeRuleTagIds(
+                      item.tagIds,
+                      rule.tagIds,
+                    );
+                    return {
+                      ...item,
+                      categoryId: rule.categoryId,
+                      ...(mergedTagIds ? { tagIds: mergedTagIds } : {}),
+                      autoMatchedRuleId: rule.id,
+                    };
+                  }),
                 }),
                 `Apply rule "${ruleLabel}"`,
               );

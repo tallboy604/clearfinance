@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import type {
   CategorizationRule,
   Category,
+  RuleAppliesTo,
   RuleMatchType,
   Tag,
   Transaction,
@@ -49,7 +50,9 @@ interface TransactionEditorModalProps {
   onCreateRuleFromTransaction?: (
     keyword: string,
     categoryId: string,
+    appliesTo: RuleAppliesTo,
     matchType: RuleMatchType,
+    tagIds?: string[],
   ) => void;
 }
 
@@ -93,32 +96,48 @@ function buildInitialEditorState(
 
 interface RuleCreatorSectionProps {
   ruleKeyword: string;
+  ruleAppliesTo: RuleAppliesTo;
   ruleMatchType: RuleMatchType;
   ruleCategoryId: string | null;
+  ruleTagIds: string[];
   draftMatchCount: number;
   categories: Category[];
+  tags: Tag[];
   ruleKeywordId: string;
+  ruleAppliesToId: string;
   ruleMatchTypeId: string;
   ruleCategoryIdInput: string;
+  ruleTagsInputId: string;
   onChangeKeyword: (val: string) => void;
+  onChangeAppliesTo: (val: RuleAppliesTo) => void;
   onChangeMatchType: (val: RuleMatchType) => void;
   onChangeCategoryId: (val: string | null) => void;
+  onChangeTagIds: (val: string[]) => void;
+  onCreateTag?: (name: string) => Tag;
   onClose: () => void;
   onSave: () => void;
 }
 
 function RuleCreatorSection({
   ruleKeyword,
+  ruleAppliesTo,
   ruleMatchType,
   ruleCategoryId,
+  ruleTagIds,
   draftMatchCount,
   categories,
+  tags,
   ruleKeywordId,
+  ruleAppliesToId,
   ruleMatchTypeId,
   ruleCategoryIdInput,
+  ruleTagsInputId,
   onChangeKeyword,
+  onChangeAppliesTo,
   onChangeMatchType,
   onChangeCategoryId,
+  onChangeTagIds,
+  onCreateTag,
   onClose,
   onSave,
 }: RuleCreatorSectionProps) {
@@ -127,7 +146,7 @@ function RuleCreatorSection({
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-900 dark:text-slate-100">
           <Sparkles className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
-          <span>Create Auto-Categorization Rule</span>
+          <span>Create Automation Rule</span>
         </div>
         <button
           type="button"
@@ -169,24 +188,46 @@ function RuleCreatorSection({
         />
       </div>
 
-      <div>
-        <label
-          htmlFor={ruleMatchTypeId}
-          className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-        >
-          Match Mode
-        </label>
-        <select
-          id={ruleMatchTypeId}
-          value={ruleMatchType}
-          onChange={(e) => onChangeMatchType(e.target.value as RuleMatchType)}
-          aria-label="Rule match mode"
-          className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
-        >
-          <option value="contains">Contains</option>
-          <option value="startsWith">Starts with</option>
-          <option value="regex">Regex</option>
-        </select>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div>
+          <label
+            htmlFor={ruleMatchTypeId}
+            className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Match Mode
+          </label>
+          <select
+            id={ruleMatchTypeId}
+            value={ruleMatchType}
+            onChange={(e) => onChangeMatchType(e.target.value as RuleMatchType)}
+            aria-label="Rule match mode"
+            className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
+          >
+            <option value="contains">Contains</option>
+            <option value="startsWith">Starts with</option>
+            <option value="regex">Regex</option>
+          </select>
+        </div>
+
+        <div>
+          <label
+            htmlFor={ruleAppliesToId}
+            className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+          >
+            Applies To
+          </label>
+          <select
+            id={ruleAppliesToId}
+            value={ruleAppliesTo}
+            onChange={(e) => onChangeAppliesTo(e.target.value as RuleAppliesTo)}
+            aria-label="Rule applies to flow"
+            className="w-full min-h-[36px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30 cursor-pointer"
+          >
+            <option value="all">All (Expenses &amp; Income)</option>
+            <option value="expense">Expense / Outflow (-)</option>
+            <option value="income">Income / Inflow (+)</option>
+          </select>
+        </div>
       </div>
 
       <div>
@@ -205,8 +246,28 @@ function RuleCreatorSection({
           className="w-full min-h-[36px] px-2.5 py-1.5 text-xs"
           ariaLabel="Rule category assignment"
         />
+      </div>
+
+      <div>
+        <label
+          htmlFor={ruleTagsInputId}
+          className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+        >
+          Assign Tags (optional)
+        </label>
+        <TagPicker
+          id={ruleTagsInputId}
+          tags={tags}
+          selectedTagIds={ruleTagIds}
+          onChange={onChangeTagIds}
+          onCreateTag={onCreateTag}
+          compact
+          placeholder="Assign tags (optional)…"
+          ariaLabel="Rule tag assignments"
+        />
         <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-          Matching transactions will automatically be assigned to this category.
+          Matching transactions will automatically be assigned this category and
+          any selected tags.
         </p>
       </div>
 
@@ -254,8 +315,10 @@ export function TransactionEditorModal({
   const tagsInputId = useId();
   const notesInputId = useId();
   const ruleKeywordId = useId();
+  const ruleAppliesToId = useId();
   const ruleMatchTypeId = useId();
   const ruleCategoryIdInput = useId();
+  const ruleTagsInputId = useId();
   const [date, setDate] = useState("");
   const [description, setDescription] = useState("");
   const [direction, setDirection] = useState<"expense" | "income">("expense");
@@ -266,8 +329,10 @@ export function TransactionEditorModal({
   const [newAccountName, setNewAccountName] = useState("");
   const [notes, setNotes] = useState("");
   const [ruleKeyword, setRuleKeyword] = useState("");
+  const [ruleAppliesTo, setRuleAppliesTo] = useState<RuleAppliesTo>("all");
   const [ruleMatchType, setRuleMatchType] = useState<RuleMatchType>("contains");
   const [ruleCategoryId, setRuleCategoryId] = useState<string | null>(null);
+  const [ruleTagIds, setRuleTagIds] = useState<string[]>([]);
   const [showRuleCreator, setShowRuleCreator] = useState(false);
   const [ruleFeedback, setRuleFeedback] = useState<string | null>(null);
 
@@ -288,6 +353,8 @@ export function TransactionEditorModal({
     setCategoryId(init.categoryId);
     setTagIds(init.tagIds);
     setRuleCategoryId(init.ruleCategoryId);
+    setRuleTagIds(init.tagIds);
+    setRuleAppliesTo("all");
     setRuleMatchType("contains");
     setSelectedAccountOption(init.selectedAccountOption);
     setNewAccountName(init.newAccountName);
@@ -309,6 +376,7 @@ export function TransactionEditorModal({
       id: "__draft__",
       keyword: rawKeywords.join(", "),
       keywords: rawKeywords,
+      appliesTo: ruleAppliesTo,
       matchType: ruleMatchType,
       categoryId: ruleCategoryId || "",
       priority: 1,
@@ -317,14 +385,15 @@ export function TransactionEditorModal({
     const prep = compileRule(draftRule);
     let count = 0;
     for (let i = 0; i < transactions.length; i += 1) {
-      const descTrimmed = transactions[i].description.trim();
+      const tx = transactions[i];
+      const descTrimmed = tx.description.trim();
       const descLower = descTrimmed.toLowerCase();
-      if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
+      if (doesPreparedRuleMatch(prep, descTrimmed, descLower, tx.amount)) {
         count += 1;
       }
     }
     return count;
-  }, [transactions, ruleKeyword, ruleMatchType, ruleCategoryId]);
+  }, [transactions, ruleKeyword, ruleAppliesTo, ruleMatchType, ruleCategoryId]);
 
   if (!open) return null;
 
@@ -578,7 +647,7 @@ export function TransactionEditorModal({
             />
           </div>
 
-          {/* 1-click Auto-Categorization Rule builder */}
+          {/* 1-click Automation Rule builder */}
           {onCreateRuleFromTransaction && (
             <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800">
               {!showRuleCreator ? (
@@ -587,34 +656,46 @@ export function TransactionEditorModal({
                   onClick={() => {
                     setRuleKeyword(suggestKeywordFromDescription(description));
                     setRuleCategoryId(categoryId);
+                    setRuleTagIds(tagIds);
+                    setRuleAppliesTo("all");
                     setRuleMatchType("contains");
                     setShowRuleCreator(true);
                   }}
                   className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline py-0.5 cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Create auto-categorization rule</span>
+                  <span>Create automation rule</span>
                 </button>
               ) : (
                 <RuleCreatorSection
                   ruleKeyword={ruleKeyword}
+                  ruleAppliesTo={ruleAppliesTo}
                   ruleMatchType={ruleMatchType}
                   ruleCategoryId={ruleCategoryId}
+                  ruleTagIds={ruleTagIds}
                   draftMatchCount={draftMatchCount}
                   categories={categories}
+                  tags={tags}
                   ruleKeywordId={ruleKeywordId}
+                  ruleAppliesToId={ruleAppliesToId}
                   ruleMatchTypeId={ruleMatchTypeId}
                   ruleCategoryIdInput={ruleCategoryIdInput}
+                  ruleTagsInputId={ruleTagsInputId}
                   onChangeKeyword={setRuleKeyword}
+                  onChangeAppliesTo={setRuleAppliesTo}
                   onChangeMatchType={setRuleMatchType}
                   onChangeCategoryId={setRuleCategoryId}
+                  onChangeTagIds={setRuleTagIds}
+                  onCreateTag={onCreateTag}
                   onClose={() => setShowRuleCreator(false)}
                   onSave={() => {
                     if (!ruleKeyword.trim() || !ruleCategoryId) return;
                     onCreateRuleFromTransaction(
                       ruleKeyword.trim(),
                       ruleCategoryId,
+                      ruleAppliesTo,
                       ruleMatchType,
+                      ruleTagIds.length > 0 ? ruleTagIds : undefined,
                     );
                     setRuleFeedback(
                       "Rule saved and applied to matching transactions.",

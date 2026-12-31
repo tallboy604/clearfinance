@@ -199,6 +199,7 @@ export function parseHomeBankXhbCategoriesAndRules(
         keyword: asg.name.trim(),
         matchType: isRegex ? ("regex" as const) : ("contains" as const),
         categoryId: targetCategoryId,
+        appliesTo: "all" as const,
         priority: Number(asg.pos) || index + 1,
         enabled: true,
       };
@@ -220,20 +221,53 @@ function resolveHomeBankAmount(
 
 function resolveOpeCategorySuggestion(
   description: string,
+  amount: number,
   sourceCategoryId: string | null,
   preserveExistingCategories: boolean,
   preparedRules: ReturnType<typeof prepareRules>,
-): { suggestedCategoryId: string | null; matchedRuleId: string | undefined } {
+): {
+  suggestedCategoryId: string | null;
+  suggestedTagIds: string[] | undefined;
+  matchedRuleId: string | undefined;
+} {
   if (sourceCategoryId && preserveExistingCategories) {
-    return { suggestedCategoryId: sourceCategoryId, matchedRuleId: undefined };
+    return {
+      suggestedCategoryId: sourceCategoryId,
+      suggestedTagIds: undefined,
+      matchedRuleId: undefined,
+    };
   }
   const match = matchTransactionAgainstPreparedRules(
     description,
+    amount,
     preparedRules,
   );
   return match
-    ? { suggestedCategoryId: match.categoryId, matchedRuleId: match.id }
-    : { suggestedCategoryId: sourceCategoryId, matchedRuleId: undefined };
+    ? {
+        suggestedCategoryId: match.categoryId,
+        suggestedTagIds:
+          match.tagIds && match.tagIds.length > 0 ? match.tagIds : undefined,
+        matchedRuleId: match.id,
+      }
+    : {
+        suggestedCategoryId: sourceCategoryId,
+        suggestedTagIds: undefined,
+        matchedRuleId: undefined,
+      };
+}
+
+function buildOpeDescriptionFields(
+  ope: Record<string, string>,
+  payeeMap: Map<string, string>,
+): { description: string; originalDescription: string } {
+  const wording = ope.wording?.trim();
+  const payeeName = ope.payee ? payeeMap.get(ope.payee) : undefined;
+  const info = ope.info?.trim();
+  const description = wording || payeeName || info || "HomeBank Transaction";
+  const originalDescription = wording
+    ? `${wording}${payeeName ? ` (${payeeName})` : ""}`
+    : description;
+  return { description, originalDescription };
 }
 
 function buildRowFromOpe(
@@ -255,10 +289,10 @@ function buildRowFromOpe(
   }
 
   const date = gDateToIsoDate(ope.date || "");
-  const wording = ope.wording?.trim();
-  const payeeName = ope.payee ? payeeMap.get(ope.payee) : undefined;
-  const info = ope.info?.trim();
-  const description = wording || payeeName || info || "HomeBank Transaction";
+  const { description, originalDescription } = buildOpeDescriptionFields(
+    ope,
+    payeeMap,
+  );
 
   const matchedCategory = ope.category
     ? catMap.get(`hb_cat_${ope.category}`)
@@ -269,18 +303,17 @@ function buildRowFromOpe(
     acc?.type || "1",
   );
   const sourceCategoryId = matchedCategory ? matchedCategory.id : null;
-  const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
-    description,
-    sourceCategoryId,
-    preserveExistingCategories,
-    preparedRules,
-  );
+  const { suggestedCategoryId, suggestedTagIds, matchedRuleId } =
+    resolveOpeCategorySuggestion(
+      description,
+      amount,
+      sourceCategoryId,
+      preserveExistingCategories,
+      preparedRules,
+    );
 
   const importHash = createImportHash(date, amount, description);
   const isDuplicate = existingHashes.has(importHash);
-  const originalDescription = wording
-    ? `${wording}${payeeName ? ` (${payeeName})` : ""}`
-    : description;
 
   return {
     tempId: generateId("imp"),
@@ -290,6 +323,7 @@ function buildRowFromOpe(
     amount,
     account: acc ? acc.name : "HomeBank Account",
     suggestedCategoryId,
+    ...(suggestedTagIds ? { suggestedTagIds } : {}),
     sourceCategoryId,
     matchedRuleId,
     isDuplicate,
@@ -549,15 +583,18 @@ function recategorizeXhbRow(
     row.sourceCategoryId && validCatIds.has(row.sourceCategoryId)
       ? row.sourceCategoryId
       : null;
-  const { suggestedCategoryId, matchedRuleId } = resolveOpeCategorySuggestion(
-    row.description,
-    sourceCatId,
-    preserveExistingCategories,
-    preparedRules,
-  );
+  const { suggestedCategoryId, suggestedTagIds, matchedRuleId } =
+    resolveOpeCategorySuggestion(
+      row.description,
+      row.amount,
+      sourceCatId,
+      preserveExistingCategories,
+      preparedRules,
+    );
   return {
     ...row,
     suggestedCategoryId,
+    suggestedTagIds,
     matchedRuleId,
   };
 }

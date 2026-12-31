@@ -489,38 +489,58 @@ function resolveCsvRowAmount(
 
 function resolveCsvSuggestedCategory(
   description: string,
+  amount: number,
   rawType: string,
   preparedRules: ReturnType<typeof prepareRules>,
   cashbackCategoryId: string | null,
   excludedCategoryId: string | null,
-): { suggestedCategoryId: string | null; matchedRuleId: string | undefined } {
+): {
+  suggestedCategoryId: string | null;
+  suggestedTagIds: string[] | undefined;
+  matchedRuleId: string | undefined;
+} {
   const matchedRule = matchTransactionAgainstPreparedRules(
     description,
+    amount,
     preparedRules,
   );
   if (matchedRule) {
     return {
       suggestedCategoryId: matchedRule.categoryId,
+      suggestedTagIds:
+        matchedRule.tagIds && matchedRule.tagIds.length > 0
+          ? matchedRule.tagIds
+          : undefined,
       matchedRuleId: matchedRule.id,
     };
   }
   if (!rawType) {
-    return { suggestedCategoryId: null, matchedRuleId: undefined };
+    return {
+      suggestedCategoryId: null,
+      suggestedTagIds: undefined,
+      matchedRuleId: undefined,
+    };
   }
   const upperType = rawType.toUpperCase();
   if (upperType === "CASHBACK" && cashbackCategoryId) {
     return {
       suggestedCategoryId: cashbackCategoryId,
+      suggestedTagIds: undefined,
       matchedRuleId: undefined,
     };
   }
   if (CSV_EXCLUDED_TYPES.has(upperType) && excludedCategoryId) {
     return {
       suggestedCategoryId: excludedCategoryId,
+      suggestedTagIds: undefined,
       matchedRuleId: undefined,
     };
   }
-  return { suggestedCategoryId: null, matchedRuleId: undefined };
+  return {
+    suggestedCategoryId: null,
+    suggestedTagIds: undefined,
+    matchedRuleId: undefined,
+  };
 }
 
 function parseSingleCsvRow(
@@ -546,13 +566,15 @@ function parseSingleCsvRow(
 
   const importHash = createImportHash(date, amount, description);
   const isDuplicate = existingHashes.has(importHash);
-  const { suggestedCategoryId, matchedRuleId } = resolveCsvSuggestedCategory(
-    description,
-    rawType,
-    preparedRules,
-    cashbackCategoryId,
-    excludedCategoryId,
-  );
+  const { suggestedCategoryId, suggestedTagIds, matchedRuleId } =
+    resolveCsvSuggestedCategory(
+      description,
+      amount,
+      rawType,
+      preparedRules,
+      cashbackCategoryId,
+      excludedCategoryId,
+    );
 
   return {
     tempId: generateId("imp"),
@@ -564,6 +586,7 @@ function parseSingleCsvRow(
     source,
     importHash,
     suggestedCategoryId,
+    ...(suggestedTagIds ? { suggestedTagIds } : {}),
     matchedRuleId,
     isDuplicate,
     selected: !isDuplicate,
@@ -753,8 +776,13 @@ function parseSingleQfxBlock(
 
   const matchedRule = matchTransactionAgainstPreparedRules(
     description,
+    amount,
     preparedRules,
   );
+  const suggestedTagIds =
+    matchedRule?.tagIds && matchedRule.tagIds.length > 0
+      ? matchedRule.tagIds
+      : undefined;
 
   return {
     tempId: generateId(source),
@@ -766,6 +794,7 @@ function parseSingleQfxBlock(
     source,
     importHash,
     suggestedCategoryId: matchedRule?.categoryId ?? null,
+    ...(suggestedTagIds ? { suggestedTagIds } : {}),
     matchedRuleId: matchedRule?.id,
     isDuplicate,
     selected: !isDuplicate,

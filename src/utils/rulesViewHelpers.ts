@@ -1,6 +1,7 @@
 import type {
   CategorizationRule,
   Category,
+  RuleAppliesTo,
   RuleMatchType,
   Transaction,
 } from "../types/finance";
@@ -21,6 +22,7 @@ export const MATCHES_PAGE_SIZE = 75;
 export interface NormalizedTransaction {
   trimmed: string;
   lower: string;
+  amount: number;
 }
 
 export type EditMatchStatusFilter =
@@ -28,6 +30,12 @@ export type EditMatchStatusFilter =
 
 export type ConflictScope = "conflicts" | "all";
 export type ConflictViewMode = "groups" | "transactions";
+
+export function formatAppliesToLabel(appliesTo: RuleAppliesTo): string {
+  if (appliesTo === "expense") return "Expense";
+  if (appliesTo === "income") return "Income";
+  return "All";
+}
 
 export function formatMatchTypeLabel(matchType: RuleMatchType): string {
   if (matchType === "contains") return "Contains";
@@ -66,6 +74,7 @@ export function normalizeTransactions(
     return {
       trimmed,
       lower: trimmed.toLowerCase(),
+      amount: tx.amount,
     };
   });
 }
@@ -85,7 +94,7 @@ export function countPreparedMatches(
   let count = 0;
   for (let i = 0; i < normalizedTxs.length; i += 1) {
     const tx = normalizedTxs[i];
-    if (doesPreparedRuleMatch(prep, tx.trimmed, tx.lower)) {
+    if (doesPreparedRuleMatch(prep, tx.trimmed, tx.lower, tx.amount)) {
       count += 1;
     }
   }
@@ -242,7 +251,7 @@ function doesMovedRuleStealTx(
   return movedUpRules.some(
     (prep) =>
       prep.rule.priority > basePriority &&
-      doesPreparedRuleMatch(prep, norm.trimmed, norm.lower),
+      doesPreparedRuleMatch(prep, norm.trimmed, norm.lower, norm.amount),
   );
 }
 
@@ -296,7 +305,11 @@ export function computePriorityShiftImpacts(
   }
   const baselinePrepared = prepareRules(sortedRules, categories);
   const baselineMatches = transactions.map((tx) =>
-    matchTransactionAgainstPreparedRules(tx.description, baselinePrepared),
+    matchTransactionAgainstPreparedRules(
+      tx.description,
+      tx.amount,
+      baselinePrepared,
+    ),
   );
   for (const candidate of consolidationCandidates) {
     const affected = countCandidateShiftImpact(
@@ -333,6 +346,7 @@ export function resolveConsolidationSummary(
 export function computeMatchedTransactionsForRule(
   rule: CategorizationRule,
   cleanedKeywords: string[],
+  appliesTo: RuleAppliesTo,
   matchType: RuleMatchType,
   categoryId: string | null,
   transactions: Transaction[],
@@ -343,6 +357,7 @@ export function computeMatchedTransactionsForRule(
     id: rule.id,
     keyword: cleanedKeywords.join(", "),
     keywords: cleanedKeywords,
+    appliesTo,
     matchType,
     categoryId: categoryId ?? rule.categoryId,
     priority: rule.priority,
@@ -351,7 +366,7 @@ export function computeMatchedTransactionsForRule(
   const matched: Transaction[] = [];
   for (let i = 0; i < transactions.length; i += 1) {
     const norm = normalizedTxs[i];
-    if (doesPreparedRuleMatch(prep, norm.trimmed, norm.lower)) {
+    if (doesPreparedRuleMatch(prep, norm.trimmed, norm.lower, norm.amount)) {
       matched.push(transactions[i]);
     }
   }

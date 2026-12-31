@@ -1,12 +1,14 @@
 import type {
   CategorizationRule,
   Category,
+  RuleAppliesTo,
   RuleMatchType,
   Transaction,
 } from "../types/finance";
 
 export interface PreparedRule {
   rule: CategorizationRule;
+  appliesTo: RuleAppliesTo;
   matchType: "contains" | "startsWith" | "regex";
   regexes?: RegExp[];
   terms?: string[];
@@ -40,13 +42,19 @@ export function compileRule(rule: CategorizationRule): PreparedRule {
         // invalid regex fallback
       }
     }
-    return { rule, matchType: "regex", regexes };
+    return {
+      rule,
+      appliesTo: rule.appliesTo ?? "all",
+      matchType: "regex",
+      regexes,
+    };
   }
 
   const terms = rawKeywords.map((t) => t.toLowerCase());
 
   return {
     rule,
+    appliesTo: rule.appliesTo ?? "all",
     matchType: rule.matchType,
     terms,
   };
@@ -91,11 +99,63 @@ function matchesTermRule(
     : terms.some((term) => descLower.includes(term));
 }
 
+export function sanitizeRuleTagIds(
+  tagIds: string[] | undefined,
+): string[] | undefined {
+  if (!Array.isArray(tagIds) || tagIds.length === 0) return undefined;
+  const unique = Array.from(
+    new Set(tagIds.map((id) => id.trim()).filter(Boolean)),
+  );
+  return unique.length > 0 ? unique : undefined;
+}
+
+export function mergeRuleTagIds(
+  existingTagIds: string[] | undefined,
+  ruleTagIds: string[] | undefined,
+): string[] | undefined {
+  const cleanExisting = existingTagIds?.filter(Boolean) ?? [];
+  const cleanRule = ruleTagIds?.filter(Boolean) ?? [];
+  if (cleanRule.length === 0) {
+    return cleanExisting.length > 0 ? cleanExisting : undefined;
+  }
+  const merged = [...cleanExisting];
+  const seen = new Set(cleanExisting);
+  for (const id of cleanRule) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      merged.push(id);
+    }
+  }
+  return merged.length > 0 ? merged : undefined;
+}
+
+export function getMissingRuleTagIds(
+  txTagIds: string[] | undefined,
+  ruleTagIds: string[] | undefined,
+): string[] {
+  if (!ruleTagIds || ruleTagIds.length === 0) return [];
+  const existing = new Set(txTagIds ?? []);
+  return ruleTagIds.filter((id) => Boolean(id) && !existing.has(id));
+}
+
+export function doesAppliesToMatchAmount(
+  appliesTo: RuleAppliesTo,
+  amount: number | undefined,
+): boolean {
+  if (amount === undefined || appliesTo === "all") return true;
+  if (appliesTo === "expense") return amount < 0;
+  return amount >= 0;
+}
+
 export function doesPreparedRuleMatch(
   prep: PreparedRule,
   descTrimmed: string,
   descLower: string,
+  amount?: number,
 ): boolean {
+  if (!doesAppliesToMatchAmount(prep.appliesTo, amount)) {
+    return false;
+  }
   if (prep.matchType === "regex") {
     return matchesRegexRule(prep.regexes, descTrimmed);
   }
@@ -104,13 +164,14 @@ export function doesPreparedRuleMatch(
 
 export function matchTransactionAgainstPreparedRules(
   description: string,
+  amount: number,
   preparedRules: PreparedRule[],
 ): CategorizationRule | null {
   const descTrimmed = description.trim();
   const descLower = descTrimmed.toLowerCase();
 
   for (const prep of preparedRules) {
-    if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
+    if (doesPreparedRuleMatch(prep, descTrimmed, descLower, amount)) {
       return prep.rule;
     }
   }
@@ -120,6 +181,7 @@ export function matchTransactionAgainstPreparedRules(
 
 export function findAllMatchingRulesForTransaction(
   description: string,
+  amount: number,
   preparedRules: PreparedRule[],
 ): CategorizationRule[] {
   if (preparedRules.length === 0) return [];
@@ -128,7 +190,9 @@ export function findAllMatchingRulesForTransaction(
   const matches: CategorizationRule[] = [];
 
   for (let i = 0; i < preparedRules.length; i += 1) {
-    if (doesPreparedRuleMatch(preparedRules[i], descTrimmed, descLower)) {
+    if (
+      doesPreparedRuleMatch(preparedRules[i], descTrimmed, descLower, amount)
+    ) {
       matches.push(preparedRules[i].rule);
     }
   }
@@ -146,17 +210,23 @@ export function getTransactionRuleMatchStatus(
   if (matchingRules.length === 0) return null;
   if (tx.categoryId === null) return "uncategorized";
   const primary = matchingRules[0];
-  if (primary.categoryId !== tx.categoryId) return "conflict";
+  if (
+    primary.categoryId !== tx.categoryId ||
+    getMissingRuleTagIds(tx.tagIds, primary.tagIds).length > 0
+  ) {
+    return "conflict";
+  }
   return "exact";
 }
 
 export function matchTransactionAgainstRules(
   description: string,
+  amount: number,
   rules: CategorizationRule[],
   categories: Category[],
 ): CategorizationRule | null {
   const prepared = prepareRules(rules, categories);
-  return matchTransactionAgainstPreparedRules(description, prepared);
+  return matchTransactionAgainstPreparedRules(description, amount, prepared);
 }
 
 export interface AutoCategorizeMatch {
@@ -168,6 +238,29 @@ export interface AutoCategorizeMatch {
   newCategoryId: string;
   matchedRuleId: string;
   matchedRuleKeyword: string;
+  matchedTagIds?: string[];
+}
+
+function buildUpdatedTransactionFromRule(
+  tx: Transaction,
+  categoryId: string,
+  matchedRuleId: string,
+  matchedTagIds: string[] | undefined,
+): Transaction {
+  const nextTagIds = mergeRuleTagIds(tx.tagIds, matchedTagIds);
+  if (nextTagIds !== undefined) {
+    return {
+      ...tx,
+      categoryId,
+      autoMatchedRuleId: matchedRuleId,
+      tagIds: nextTagIds,
+    };
+  }
+  return {
+    ...tx,
+    categoryId,
+    autoMatchedRuleId: matchedRuleId,
+  };
 }
 
 export function previewRulesOnTransactions(
@@ -190,9 +283,11 @@ export function previewRulesOnTransactions(
     }
     const matched = matchTransactionAgainstPreparedRules(
       tx.description,
+      tx.amount,
       prepared,
     );
     if (matched) {
+      const matchedTagIds = sanitizeRuleTagIds(matched.tagIds);
       matchedCount += 1;
       matches.push({
         transactionId: tx.id,
@@ -203,12 +298,14 @@ export function previewRulesOnTransactions(
         newCategoryId: matched.categoryId,
         matchedRuleId: matched.id,
         matchedRuleKeyword: getRuleKeywords(matched).join(" OR "),
+        ...(matchedTagIds ? { matchedTagIds } : {}),
       });
-      return {
-        ...tx,
-        categoryId: matched.categoryId,
-        autoMatchedRuleId: matched.id,
-      };
+      return buildUpdatedTransactionFromRule(
+        tx,
+        matched.categoryId,
+        matched.id,
+        matchedTagIds,
+      );
     }
     return tx;
   });
@@ -258,10 +355,12 @@ export function analyzeRulesOnTransactions(
 
     const matched = matchTransactionAgainstPreparedRules(
       tx.description,
+      tx.amount,
       prepared,
     );
     if (!matched) return tx;
 
+    const matchedTagIds = sanitizeRuleTagIds(matched.tagIds);
     const matchEntry: AutoCategorizeMatch = {
       transactionId: tx.id,
       date: tx.date,
@@ -271,18 +370,23 @@ export function analyzeRulesOnTransactions(
       newCategoryId: matched.categoryId,
       matchedRuleId: matched.id,
       matchedRuleKeyword: getRuleKeywords(matched).join(" OR "),
+      ...(matchedTagIds ? { matchedTagIds } : {}),
     };
 
     if (tx.categoryId === null) {
       uncategorizedMatches.push(matchEntry);
-      return {
-        ...tx,
-        categoryId: matched.categoryId,
-        autoMatchedRuleId: matched.id,
-      };
+      return buildUpdatedTransactionFromRule(
+        tx,
+        matched.categoryId,
+        matched.id,
+        matchedTagIds,
+      );
     }
 
-    if (tx.categoryId !== matched.categoryId) {
+    const hasCatDiff = tx.categoryId !== matched.categoryId;
+    const hasMissingTags =
+      getMissingRuleTagIds(tx.tagIds, matchedTagIds).length > 0;
+    if (hasCatDiff || hasMissingTags) {
       differingMatches.push(matchEntry);
     }
 
@@ -302,7 +406,7 @@ export function applySelectedRuleMatches(
   transactions: Transaction[],
   matchesToApply: Pick<
     AutoCategorizeMatch,
-    "transactionId" | "newCategoryId" | "matchedRuleId"
+    "transactionId" | "newCategoryId" | "matchedRuleId" | "matchedTagIds"
   >[],
 ): Transaction[] {
   if (matchesToApply.length === 0) return transactions;
@@ -310,11 +414,12 @@ export function applySelectedRuleMatches(
   return transactions.map((tx) => {
     const match = byTxId.get(tx.id);
     if (!match) return tx;
-    return {
-      ...tx,
-      categoryId: match.newCategoryId,
-      autoMatchedRuleId: match.matchedRuleId,
-    };
+    return buildUpdatedTransactionFromRule(
+      tx,
+      match.newCategoryId,
+      match.matchedRuleId,
+      match.matchedTagIds,
+    );
   });
 }
 
@@ -346,7 +451,9 @@ export function suggestKeywordFromDescription(description: string): string {
 export interface RuleConsolidationCandidate {
   groupKey: string;
   categoryId: string;
+  appliesTo: RuleAppliesTo;
   matchType: RuleMatchType;
+  tagIds?: string[];
   enabled: boolean;
   sourceRules: CategorizationRule[];
   mergedKeywords: string[];
@@ -383,18 +490,23 @@ function buildRuleConsolidationCandidate(
     primary.matchType,
   );
   if (mergedKeywords.length === 0) return null;
+  const cleanTagIds = sanitizeRuleTagIds(primary.tagIds);
 
   return {
     groupKey,
     categoryId: primary.categoryId,
+    appliesTo: primary.appliesTo ?? "all",
     matchType: primary.matchType,
+    ...(cleanTagIds ? { tagIds: cleanTagIds } : {}),
     enabled: primary.enabled,
     sourceRules,
     mergedKeywords,
     mergedRule: {
       ...primary,
+      appliesTo: primary.appliesTo ?? "all",
       keyword: mergedKeywords.join(", "),
       keywords: mergedKeywords,
+      ...(cleanTagIds ? { tagIds: cleanTagIds } : { tagIds: undefined }),
     },
   };
 }
@@ -407,7 +519,10 @@ export function identifyConsolidatableRules(
 
   for (const rule of sorted) {
     if (getRuleKeywords(rule).length === 0) continue;
-    const key = `${rule.categoryId}::${rule.matchType}::${
+    const tagKey = [...(sanitizeRuleTagIds(rule.tagIds) ?? [])]
+      .sort()
+      .join(",");
+    const key = `${rule.categoryId}::${rule.appliesTo ?? "all"}::${rule.matchType}::${tagKey}::${
       rule.enabled ? "1" : "0"
     }`;
     const existing = groups.get(key) ?? [];
@@ -497,7 +612,7 @@ function findTransactionMatchedRules(
 
   const matched: CategorizationRule[] = [];
   for (const prep of prepared) {
-    if (doesPreparedRuleMatch(prep, descTrimmed, descLower)) {
+    if (doesPreparedRuleMatch(prep, descTrimmed, descLower, tx.amount)) {
       matched.push(prep.rule);
     }
   }

@@ -134,7 +134,7 @@ function areRulesModifiedFromDefaults(rules: CategorizationRule[]): boolean {
     list
       .map(
         (r) =>
-          `${r.id}|${r.priority}|${r.matchType}|${r.categoryId}|${Boolean(r.enabled)}|${r.keyword}|${(r.keywords ?? []).join(",")}`,
+          `${r.id}|${r.priority}|${r.appliesTo}|${r.matchType}|${r.categoryId}|${Boolean(r.enabled)}|${r.keyword}|${(r.keywords ?? []).join(",")}|${(r.tagIds ?? []).join(",")}`,
       )
       .join(";;");
   return serialize(rules) !== serialize(DEFAULT_RULES);

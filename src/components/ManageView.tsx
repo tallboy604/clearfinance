@@ -177,6 +177,7 @@ export interface ManageViewProps {
   onUpdateCategory: (category: Category) => void;
   onDeleteCategory: (categoryId: string, reassignToId: string | null) => void;
   onAddTag?: (tag: Tag) => void;
+  onCreateTag?: (name: string) => Tag;
   onUpdateTag?: (tag: Tag) => void;
   onMergeTag?: (sourceTagId: string, targetTagId: string) => void;
   onDeleteTag?: (tagId: string) => void;
@@ -242,6 +243,7 @@ export function ManageView({
   onUpdateCategory,
   onDeleteCategory,
   onAddTag,
+  onCreateTag,
   onUpdateTag,
   onMergeTag,
   onDeleteTag,
@@ -381,8 +383,10 @@ export function ManageView({
           embedded
           rules={rules}
           categories={categories}
+          tags={tags}
           transactions={transactions}
           currency={currency}
+          onCreateTag={onCreateTag}
           onAddRule={onAddRule}
           onUpdateRule={onUpdateRule}
           onDeleteRule={onDeleteRule}

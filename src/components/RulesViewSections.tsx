@@ -23,12 +23,15 @@ import type {
   CategorizationRule,
   Category,
   RuleMatchType,
+  Tag,
 } from "../types/finance";
 import { getRuleKeywords } from "../utils/categorizer";
 import {
   buildKeywordKeys,
+  formatAppliesToLabel,
   formatMatchTypeLabel,
 } from "../utils/rulesViewHelpers";
+import { getTagColor } from "../utils/tags";
 import { CategorySelect } from "./CategorySelect";
 import { TodoBadge } from "./TodoMarker";
 
@@ -627,6 +630,7 @@ export function RuleRow({
   totalRules,
   matchCount,
   categoryName,
+  tagMap,
   isKeywordsExpanded,
   onToggleKeywordsExpanded,
   onUpdateRule,
@@ -639,6 +643,7 @@ export function RuleRow({
   totalRules: number;
   matchCount: number;
   categoryName: string;
+  tagMap?: ReadonlyMap<string, { tag: Tag; index: number }>;
   isKeywordsExpanded: boolean;
   onToggleKeywordsExpanded: (ruleId: string) => void;
   onUpdateRule: (rule: CategorizationRule) => void;
@@ -659,6 +664,20 @@ export function RuleRow({
       : ruleKeywords;
   const disableUp = priorityIndex <= 0;
   const disableDown = priorityIndex === -1 || priorityIndex >= totalRules - 1;
+  const appliesTo = rule.appliesTo ?? "all";
+  const appliesToToneClass =
+    appliesTo === "expense"
+      ? "bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200/80 dark:border-rose-800/70"
+      : appliesTo === "income"
+        ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/80 dark:border-emerald-800/70"
+        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700";
+  const ruleTags: Array<{ tag: Tag; index: number }> = [];
+  if (tagMap && rule.tagIds) {
+    for (const id of rule.tagIds) {
+      const entry = tagMap.get(id);
+      if (entry) ruleTags.push(entry);
+    }
+  }
 
   return (
     <div
@@ -682,6 +701,11 @@ export function RuleRow({
             className="absolute inset-0 z-0 cursor-pointer rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
           />
           <div className="relative pointer-events-none flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 min-w-0 max-w-full">
+            <span
+              className={`px-1.5 py-0.2 rounded border text-[10px] font-medium shrink-0 self-center ${appliesToToneClass}`}
+            >
+              {formatAppliesToLabel(appliesTo)}
+            </span>
             <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
               {formatMatchTypeLabel(rule.matchType)}
             </span>
@@ -710,6 +734,18 @@ export function RuleRow({
             <span className="text-blue-600 dark:text-blue-400 font-medium">
               → {categoryName}
             </span>
+            {ruleTags.map(({ tag, index }) => (
+              <span
+                key={tag.id}
+                className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: getTagColor(tag, index) }}
+                />
+                <span className="truncate max-w-[110px]">{tag.name}</span>
+              </span>
+            ))}
             <span className="font-mono tabular-nums">
               ({matchCount.toLocaleString()}{" "}
               {matchCount === 1 ? "match" : "matches"})

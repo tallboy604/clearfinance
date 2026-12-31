@@ -9,14 +9,22 @@ import {
 } from "lucide-react";
 import type React from "react";
 import { useId } from "react";
-import type { Category, RuleMatchType, Transaction } from "../types/finance";
+import type {
+  Category,
+  RuleAppliesTo,
+  RuleMatchType,
+  Tag,
+  Transaction,
+} from "../types/finance";
 import type { RuleConsolidationCandidate } from "../utils/categorizer";
 import { formatCurrency } from "../utils/defaults";
 import {
   type EditMatchStatusFilter,
+  formatAppliesToLabel,
   formatMatchTypeLabel,
   MATCHES_PAGE_SIZE,
 } from "../utils/rulesViewHelpers";
+import { getTagColor } from "../utils/tags";
 import { CategorySelect } from "./CategorySelect";
 import { ModalDialog } from "./ModalDialog";
 import {
@@ -31,15 +39,22 @@ import {
 } from "./modalStyles";
 import { PaginationControls } from "./PaginationControls";
 import { KeywordListInput, RuleKeywordChips } from "./RulesViewSections";
+import { TagPicker } from "./TagPicker";
 
 export function AddRuleModal({
   keywords,
   onChangeKeywords,
+  appliesTo,
+  onChangeAppliesTo,
   matchType,
   onChangeMatchType,
   categoryId,
   onChangeCategoryId,
+  tagIds,
+  onChangeTagIds,
   categories,
+  tags,
+  onCreateTag,
   previewMatches,
   canSubmit,
   onClose,
@@ -47,18 +62,26 @@ export function AddRuleModal({
 }: {
   keywords: string[];
   onChangeKeywords: (next: string[]) => void;
+  appliesTo: RuleAppliesTo;
+  onChangeAppliesTo: (next: RuleAppliesTo) => void;
   matchType: RuleMatchType;
   onChangeMatchType: (next: RuleMatchType) => void;
   categoryId: string | null;
   onChangeCategoryId: (next: string | null) => void;
+  tagIds: string[];
+  onChangeTagIds: (next: string[]) => void;
   categories: Category[];
+  tags: Tag[];
+  onCreateTag?: (name: string) => Tag;
   previewMatches: number;
   canSubmit: boolean;
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }) {
+  const addAppliesId = useId();
   const addMatchId = useId();
   const addCatId = useId();
+  const addTagsId = useId();
   return (
     <ModalDialog
       open
@@ -93,25 +116,48 @@ export function AddRuleModal({
             autoFocusFirst
           />
 
-          <div>
-            <label
-              htmlFor={addMatchId}
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-            >
-              Match Mode
-            </label>
-            <select
-              id={addMatchId}
-              value={matchType}
-              onChange={(e) =>
-                onChangeMatchType(e.target.value as RuleMatchType)
-              }
-              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-            >
-              <option value="contains">Contains</option>
-              <option value="startsWith">Starts with</option>
-              <option value="regex">Regex</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor={addMatchId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Match Mode
+              </label>
+              <select
+                id={addMatchId}
+                value={matchType}
+                onChange={(e) =>
+                  onChangeMatchType(e.target.value as RuleMatchType)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                <option value="contains">Contains</option>
+                <option value="startsWith">Starts with</option>
+                <option value="regex">Regex</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor={addAppliesId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Applies To
+              </label>
+              <select
+                id={addAppliesId}
+                value={appliesTo}
+                onChange={(e) =>
+                  onChangeAppliesTo(e.target.value as RuleAppliesTo)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                <option value="all">All (Expenses &amp; Income)</option>
+                <option value="expense">Expense / Outflow (-)</option>
+                <option value="income">Income / Inflow (+)</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -129,6 +175,24 @@ export function AddRuleModal({
               includeUncategorized={false}
               className="w-full min-h-[38px] px-2.5 py-1.5"
               ariaLabel="Rule target category"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={addTagsId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Assign Tags (optional)
+            </label>
+            <TagPicker
+              id={addTagsId}
+              tags={tags}
+              selectedTagIds={tagIds}
+              onChange={onChangeTagIds}
+              onCreateTag={onCreateTag}
+              placeholder="Assign tags (optional)…"
+              ariaLabel="Rule target tags"
             />
           </div>
         </div>
@@ -182,13 +246,19 @@ export function EditRuleModal({
   keywords,
   onChangeKeywords,
   keywordMatchCounts,
+  appliesTo,
+  onChangeAppliesTo,
   matchType,
   onChangeMatchType,
   categoryId,
   onChangeCategoryId,
+  tagIds,
+  onChangeTagIds,
   enabled,
   onChangeEnabled,
   categories,
+  tags,
+  onCreateTag,
   previewMatches,
   baselineMatches,
   hasKeywords,
@@ -201,13 +271,19 @@ export function EditRuleModal({
   keywords: string[];
   onChangeKeywords: (next: string[]) => void;
   keywordMatchCounts: number[];
+  appliesTo: RuleAppliesTo;
+  onChangeAppliesTo: (next: RuleAppliesTo) => void;
   matchType: RuleMatchType;
   onChangeMatchType: (next: RuleMatchType) => void;
   categoryId: string | null;
   onChangeCategoryId: (next: string | null) => void;
+  tagIds: string[];
+  onChangeTagIds: (next: string[]) => void;
   enabled: boolean;
   onChangeEnabled: (next: boolean) => void;
   categories: Category[];
+  tags: Tag[];
+  onCreateTag?: (name: string) => Tag;
   previewMatches: number;
   baselineMatches: number;
   hasKeywords: boolean;
@@ -216,8 +292,10 @@ export function EditRuleModal({
   onClose: () => void;
   onSubmit: (e: React.FormEvent) => void;
 }) {
+  const editAppliesId = useId();
   const editMatchId = useId();
   const editCatId = useId();
+  const editTagsId = useId();
   const editEnabledId = useId();
   const canOpenMatches = previewMatches > 0 && hasKeywords;
 
@@ -294,25 +372,48 @@ export function EditRuleModal({
             hideHeaderMatchCount
           />
 
-          <div>
-            <label
-              htmlFor={editMatchId}
-              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
-            >
-              Match Mode
-            </label>
-            <select
-              id={editMatchId}
-              value={matchType}
-              onChange={(e) =>
-                onChangeMatchType(e.target.value as RuleMatchType)
-              }
-              className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-            >
-              <option value="contains">Contains</option>
-              <option value="startsWith">Starts with</option>
-              <option value="regex">Regex</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label
+                htmlFor={editMatchId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Match Mode
+              </label>
+              <select
+                id={editMatchId}
+                value={matchType}
+                onChange={(e) =>
+                  onChangeMatchType(e.target.value as RuleMatchType)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                <option value="contains">Contains</option>
+                <option value="startsWith">Starts with</option>
+                <option value="regex">Regex</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor={editAppliesId}
+                className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+              >
+                Applies To
+              </label>
+              <select
+                id={editAppliesId}
+                value={appliesTo}
+                onChange={(e) =>
+                  onChangeAppliesTo(e.target.value as RuleAppliesTo)
+                }
+                className="w-full min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-xl px-2.5 py-1.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+              >
+                <option value="all">All (Expenses &amp; Income)</option>
+                <option value="expense">Expense / Outflow (-)</option>
+                <option value="income">Income / Inflow (+)</option>
+              </select>
+            </div>
           </div>
 
           <div>
@@ -330,6 +431,24 @@ export function EditRuleModal({
               includeUncategorized={false}
               className="w-full min-h-[38px] px-2.5 py-1.5"
               ariaLabel="Edit rule target category"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor={editTagsId}
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1"
+            >
+              Assign Tags (optional)
+            </label>
+            <TagPicker
+              id={editTagsId}
+              tags={tags}
+              selectedTagIds={tagIds}
+              onChange={onChangeTagIds}
+              onCreateTag={onCreateTag}
+              placeholder="Assign tags (optional)…"
+              ariaLabel="Edit rule target tags"
             />
           </div>
 
@@ -443,6 +562,7 @@ function EditMatchRow({
 
 export function EditRuleMatchesModal({
   aboveConflicts,
+  appliesTo,
   matchType,
   cleanedKeywords,
   categoryId,
@@ -463,6 +583,7 @@ export function EditRuleMatchesModal({
   onClose,
 }: {
   aboveConflicts: boolean;
+  appliesTo: RuleAppliesTo;
   matchType: RuleMatchType;
   cleanedKeywords: string[];
   categoryId: string | null;
@@ -500,6 +621,8 @@ export function EditRuleMatchesModal({
               Matching Transactions
             </h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span>{formatAppliesToLabel(appliesTo)}</span>
+              <span>·</span>
               <span>{formatMatchTypeLabel(matchType)}</span>
               <span className="font-mono text-slate-800 dark:text-slate-200 break-all">
                 {cleanedKeywords.join(" OR ")}
@@ -645,6 +768,7 @@ export function EditRuleMatchesModal({
 function ConsolidationCandidateCard({
   candidate,
   categoryName,
+  tagMap,
   isSelected,
   isExpanded,
   shiftImpact,
@@ -653,6 +777,7 @@ function ConsolidationCandidateCard({
 }: {
   candidate: RuleConsolidationCandidate;
   categoryName: string;
+  tagMap?: ReadonlyMap<string, { tag: Tag; index: number }>;
   isSelected: boolean;
   isExpanded: boolean;
   shiftImpact: number;
@@ -665,6 +790,13 @@ function ConsolidationCandidateCard({
     hasMore && !isExpanded
       ? candidate.mergedKeywords.slice(0, maxPreview)
       : candidate.mergedKeywords;
+  const candidateTags: Array<{ tag: Tag; index: number }> = [];
+  if (tagMap && candidate.tagIds) {
+    for (const id of candidate.tagIds) {
+      const entry = tagMap.get(id);
+      if (entry) candidateTags.push(entry);
+    }
+  }
 
   return (
     <div
@@ -690,8 +822,24 @@ function ConsolidationCandidateCard({
               </span>
               <span className="text-slate-400">·</span>
               <span className="font-medium text-slate-700 dark:text-slate-300">
+                {formatAppliesToLabel(candidate.appliesTo)}
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="font-medium text-slate-700 dark:text-slate-300">
                 {formatMatchTypeLabel(candidate.matchType)}
               </span>
+              {candidateTags.map(({ tag, index }) => (
+                <span
+                  key={tag.id}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-[10px] font-medium text-slate-700 dark:text-slate-200"
+                >
+                  <span
+                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: getTagColor(tag, index) }}
+                  />
+                  <span>{tag.name}</span>
+                </span>
+              ))}
               {!candidate.enabled && (
                 <>
                   <span className="text-slate-400">·</span>
@@ -750,6 +898,7 @@ export function ConsolidateRulesModal({
   priorityShiftImpacts,
   summary,
   categoryDisplayNameMap,
+  tagMap,
   onToggleSelectAll,
   onToggleKey,
   onToggleExpand,
@@ -767,6 +916,7 @@ export function ConsolidateRulesModal({
     resultingRuleCount: number;
   };
   categoryDisplayNameMap: Map<string, string>;
+  tagMap?: ReadonlyMap<string, { tag: Tag; index: number }>;
   onToggleSelectAll: () => void;
   onToggleKey: (groupKey: string) => void;
   onToggleExpand: (groupKey: string) => void;
@@ -808,7 +958,7 @@ export function ConsolidateRulesModal({
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             All automation rules are already consolidated. Multiple rules can be
             combined into a single multi-keyword OR rule when they share the
-            same category, match mode, and status.
+            same category, flow, match mode, tags, and status.
           </p>
         </div>
       ) : (
@@ -820,7 +970,7 @@ export function ConsolidateRulesModal({
                 {candidates.length}
               </span>{" "}
               group{candidates.length === 1 ? "" : "s"} with matching category,
-              mode, and status.
+              flow, mode, tags, and status.
               {summary.mergedInto > 0 && (
                 <span className="ml-1 font-mono tabular-nums text-blue-600 dark:text-blue-400">
                   ({totalRulesCount} → {summary.resultingRuleCount} rules)
@@ -845,6 +995,7 @@ export function ConsolidateRulesModal({
                   categoryDisplayNameMap.get(candidate.categoryId) ??
                   "Uncategorized"
                 }
+                tagMap={tagMap}
                 isSelected={selectedKeys.has(candidate.groupKey)}
                 isExpanded={expandedKeys.has(candidate.groupKey)}
                 shiftImpact={priorityShiftImpacts.get(candidate.groupKey) ?? 0}

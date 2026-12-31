@@ -5,6 +5,7 @@ import type {
   CashflowSetupChecklistState,
   ChecklistButtonPosition,
   LedgerDocument,
+  RuleAppliesTo,
   Tag,
   Transaction,
 } from "../types/finance";
@@ -223,10 +224,35 @@ function finalizeNormalizedLedger(
     tags: normalizedTags,
     rules: Array.isArray(obj.rules)
       ? obj.rules.map((r) => {
-          const { appliesTo: _legacyAppliesTo, ...rest } = r as typeof r & {
-            appliesTo?: unknown;
+          const rawAppliesTo = (r as { appliesTo?: unknown }).appliesTo;
+          const appliesTo: RuleAppliesTo =
+            rawAppliesTo === "expense" || rawAppliesTo === "income"
+              ? rawAppliesTo
+              : "all";
+          const rawTagIds = (r as { tagIds?: unknown }).tagIds;
+          const cleanTagIds = Array.isArray(rawTagIds)
+            ? Array.from(
+                new Set(
+                  rawTagIds
+                    .filter((id): id is string => typeof id === "string")
+                    .map((id) => id.trim())
+                    .filter(Boolean),
+                ),
+              )
+            : [];
+          const normalizedRule = {
+            ...r,
+            appliesTo,
           };
-          return rest;
+          if (cleanTagIds.length > 0) {
+            return { ...normalizedRule, tagIds: cleanTagIds };
+          }
+          if ("tagIds" in normalizedRule) {
+            const clone = { ...normalizedRule };
+            delete clone.tagIds;
+            return clone;
+          }
+          return normalizedRule;
         })
       : fallback.rules,
     transactions: normalizedTransactions,

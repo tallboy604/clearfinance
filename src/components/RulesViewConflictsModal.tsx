@@ -20,6 +20,7 @@ import { formatCurrency } from "../utils/defaults";
 import {
   type ConflictScope,
   type ConflictViewMode,
+  formatAppliesToLabel,
   formatMatchTypeLabel,
   MATCHES_PAGE_SIZE,
 } from "../utils/rulesViewHelpers";
@@ -78,6 +79,10 @@ function ConflictGroupRuleRow({
               Wins
             </span>
           )}
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+            {formatAppliesToLabel(rule.appliesTo ?? "all")}
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
           <span className="text-[11px] text-slate-500 dark:text-slate-400">
             {formatMatchTypeLabel(rule.matchType)}
           </span>

@@ -17,12 +17,16 @@ export interface Tag {
 
 export type RuleMatchType = "contains" | "startsWith" | "regex";
 
+export type RuleAppliesTo = "all" | "expense" | "income";
+
 export interface CategorizationRule {
   id: string;
   keyword: string;
   keywords?: string[];
   matchType: RuleMatchType;
   categoryId: string;
+  appliesTo: RuleAppliesTo;
+  tagIds?: string[];
   priority: number;
   enabled: boolean;
 }
@@ -139,6 +143,7 @@ export interface ParsedImportRow {
   source: TransactionSource;
   importHash: string;
   suggestedCategoryId: string | null;
+  suggestedTagIds?: string[];
   sourceCategoryId?: string | null;
   matchedRuleId?: string;
   isDuplicate: boolean;

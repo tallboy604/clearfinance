@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
   CategorizationRule,
   Category,
+  RuleAppliesTo,
   RuleMatchType,
+  Tag,
   Transaction,
 } from "../types/finance";
 import { expandCategoryIdsWithDescendants } from "../utils/categories";
@@ -53,8 +55,10 @@ import {
 export interface RulesViewProps {
   rules: CategorizationRule[];
   categories: Category[];
+  tags?: Tag[];
   transactions: Transaction[];
   currency?: string;
+  onCreateTag?: (name: string) => Tag;
   onAddRule: (rule: CategorizationRule) => void;
   onUpdateRule: (rule: CategorizationRule) => void;
   onDeleteRule: (ruleId: string) => void;
@@ -139,8 +143,10 @@ function useRuleModalEscapeHandlers(params: {
 export function RulesView({
   rules,
   categories,
+  tags = [],
   transactions,
   currency = "CAD",
+  onCreateTag,
   onAddRule,
   onUpdateRule,
   onDeleteRule,
@@ -162,10 +168,12 @@ export function RulesView({
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [showRulesInfo, setShowRulesInfo] = useState(false);
   const [keywords, setKeywords] = useState<string[]>([""]);
+  const [appliesTo, setAppliesTo] = useState<RuleAppliesTo>("all");
   const [matchType, setMatchType] = useState<RuleMatchType>("contains");
   const [categoryId, setCategoryId] = useState<string | null>(() =>
     resolveDefaultRuleCategoryId(prefillCategoryId, categories),
   );
+  const [tagIds, setTagIds] = useState<string[]>([]);
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [matchModeFilter, setMatchModeFilter] = useState<"all" | RuleMatchType>(
@@ -180,8 +188,10 @@ export function RulesView({
     null,
   );
   const [editKeywords, setEditKeywords] = useState<string[]>([""]);
+  const [editAppliesTo, setEditAppliesTo] = useState<RuleAppliesTo>("all");
   const [editMatchType, setEditMatchType] = useState<RuleMatchType>("contains");
   const [editCategoryId, setEditCategoryId] = useState<string | null>(null);
+  const [editTagIds, setEditTagIds] = useState<string[]>([]);
   const [editEnabled, setEditEnabled] = useState(true);
   const [isEditMatchesOpen, setIsEditMatchesOpen] = useState(false);
   const [matchesSearchQuery, setMatchesSearchQuery] = useState("");
@@ -237,6 +247,9 @@ export function RulesView({
 
   const closeAddModal = useCallback(() => {
     setKeywords([""]);
+    setAppliesTo("all");
+    setMatchType("contains");
+    setTagIds([]);
     setIsAddModalOpen(false);
   }, []);
   const closeEditMatches = useCallback(() => setIsEditMatchesOpen(false), []);
@@ -282,6 +295,10 @@ export function RulesView({
   const categoryDisplayNameMap = useMemo(
     () => buildCategoryDisplayNameMap(categories),
     [categories],
+  );
+  const tagMap = useMemo(
+    () => new Map(tags.map((t, i) => [t.id, { tag: t, index: i }])),
+    [tags],
   );
   const activeCategoryFilter =
     categoryFilter !== "__ALL__" ? categoryFilter : null;
@@ -353,7 +370,11 @@ export function RulesView({
     0;
 
   const countDraftMatches = useCallback(
-    (draftKeywords: string[], ruleMatchType: RuleMatchType): number => {
+    (
+      draftKeywords: string[],
+      ruleAppliesTo: RuleAppliesTo,
+      ruleMatchType: RuleMatchType,
+    ): number => {
       const cleaned = draftKeywords.map((k) => k.trim()).filter(Boolean);
       if (cleaned.length === 0) return 0;
       return countPreparedMatches(
@@ -361,6 +382,7 @@ export function RulesView({
           id: "",
           keyword: cleaned.join(", "),
           keywords: cleaned,
+          appliesTo: ruleAppliesTo,
           matchType: ruleMatchType,
           categoryId: "",
           priority: 0,
@@ -383,18 +405,19 @@ export function RulesView({
   const draftPreviewMatches = useMemo(
     () =>
       categoryId && cleanedAddKeywords.length > 0
-        ? countDraftMatches(cleanedAddKeywords, matchType)
+        ? countDraftMatches(cleanedAddKeywords, appliesTo, matchType)
         : 0,
-    [cleanedAddKeywords, matchType, categoryId, countDraftMatches],
+    [cleanedAddKeywords, appliesTo, matchType, categoryId, countDraftMatches],
   );
   const editPreviewMatches = useMemo(
     () =>
       editingRule && editCategoryId && cleanedEditKeywords.length > 0
-        ? countDraftMatches(cleanedEditKeywords, editMatchType)
+        ? countDraftMatches(cleanedEditKeywords, editAppliesTo, editMatchType)
         : 0,
     [
       editingRule,
       cleanedEditKeywords,
+      editAppliesTo,
       editMatchType,
       editCategoryId,
       countDraftMatches,
@@ -407,10 +430,18 @@ export function RulesView({
     () =>
       editingRule
         ? editKeywords.map((kw) =>
-            kw.trim() ? countDraftMatches([kw.trim()], editMatchType) : 0,
+            kw.trim()
+              ? countDraftMatches([kw.trim()], editAppliesTo, editMatchType)
+              : 0,
           )
         : [],
-    [editingRule, editKeywords, editMatchType, countDraftMatches],
+    [
+      editingRule,
+      editKeywords,
+      editAppliesTo,
+      editMatchType,
+      countDraftMatches,
+    ],
   );
 
   const editMatchedTransactions = useMemo(
@@ -419,6 +450,7 @@ export function RulesView({
         ? computeMatchedTransactionsForRule(
             editingRule,
             cleanedEditKeywords,
+            editAppliesTo,
             editMatchType,
             editCategoryId,
             transactions,
@@ -429,6 +461,7 @@ export function RulesView({
       editingRule,
       isEditMatchesOpen,
       cleanedEditKeywords,
+      editAppliesTo,
       editMatchType,
       editCategoryId,
       transactions,
@@ -485,16 +518,24 @@ export function RulesView({
   const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (cleanedAddKeywords.length === 0 || !categoryId) return;
+    const cleanTags = Array.from(
+      new Set(tagIds.map((id) => id.trim()).filter(Boolean)),
+    );
     onAddRule({
       id: generateId("rule"),
       keyword: cleanedAddKeywords.join(", "),
       keywords: cleanedAddKeywords,
+      appliesTo,
       matchType,
       categoryId,
+      ...(cleanTags.length > 0 ? { tagIds: cleanTags } : {}),
       priority: getNextRulePriority(sortedRules),
       enabled: true,
     });
     setKeywords([""]);
+    setAppliesTo("all");
+    setMatchType("contains");
+    setTagIds([]);
     setApplyFeedback(null);
     setIsAddModalOpen(false);
   };
@@ -516,8 +557,10 @@ export function RulesView({
     const parsed = getRuleKeywords(rule);
     setEditingRule(rule);
     setEditKeywords(parsed.length > 0 ? parsed : [""]);
+    setEditAppliesTo(rule.appliesTo ?? "all");
     setEditMatchType(rule.matchType);
     setEditCategoryId(rule.categoryId);
+    setEditTagIds(rule.tagIds ?? []);
     setEditEnabled(rule.enabled);
     setIsEditMatchesOpen(false);
     setMatchesSearchQuery("");
@@ -530,14 +573,24 @@ export function RulesView({
     if (!editingRule || cleanedEditKeywords.length === 0 || !editCategoryId) {
       return;
     }
-    onUpdateRule({
+    const cleanTags = Array.from(
+      new Set(editTagIds.map((id) => id.trim()).filter(Boolean)),
+    );
+    const baseUpdated: CategorizationRule = {
       ...editingRule,
       keyword: cleanedEditKeywords.join(", "),
       keywords: cleanedEditKeywords,
+      appliesTo: editAppliesTo,
       matchType: editMatchType,
       categoryId: editCategoryId,
       enabled: editEnabled,
-    });
+    };
+    if (cleanTags.length > 0) {
+      baseUpdated.tagIds = cleanTags;
+    } else {
+      delete baseUpdated.tagIds;
+    }
+    onUpdateRule(baseUpdated);
     setIsEditMatchesOpen(false);
     setEditingRule(null);
     setApplyFeedback(null);
@@ -792,6 +845,7 @@ export function RulesView({
                 categoryName={
                   categoryDisplayNameMap.get(rule.categoryId) ?? "Uncategorized"
                 }
+                tagMap={tagMap}
                 isKeywordsExpanded={expandedRuleKeywordIds.has(rule.id)}
                 onToggleKeywordsExpanded={(id) =>
                   setExpandedRuleKeywordIds((prev) =>
@@ -815,11 +869,17 @@ export function RulesView({
         <AddRuleModal
           keywords={keywords}
           onChangeKeywords={setKeywords}
+          appliesTo={appliesTo}
+          onChangeAppliesTo={setAppliesTo}
           matchType={matchType}
           onChangeMatchType={setMatchType}
           categoryId={categoryId}
           onChangeCategoryId={setCategoryId}
+          tagIds={tagIds}
+          onChangeTagIds={setTagIds}
           categories={categories}
+          tags={tags}
+          onCreateTag={onCreateTag}
           previewMatches={draftPreviewMatches}
           canSubmit={cleanedAddKeywords.length > 0 && Boolean(categoryId)}
           onClose={closeAddModal}
@@ -833,13 +893,19 @@ export function RulesView({
           keywords={editKeywords}
           onChangeKeywords={setEditKeywords}
           keywordMatchCounts={editKeywordMatchCounts}
+          appliesTo={editAppliesTo}
+          onChangeAppliesTo={setEditAppliesTo}
           matchType={editMatchType}
           onChangeMatchType={setEditMatchType}
           categoryId={editCategoryId}
           onChangeCategoryId={setEditCategoryId}
+          tagIds={editTagIds}
+          onChangeTagIds={setEditTagIds}
           enabled={editEnabled}
           onChangeEnabled={setEditEnabled}
           categories={categories}
+          tags={tags}
+          onCreateTag={onCreateTag}
           previewMatches={editPreviewMatches}
           baselineMatches={editBaselineMatches}
           hasKeywords={cleanedEditKeywords.length > 0}
@@ -862,6 +928,7 @@ export function RulesView({
       {editingRule && isEditMatchesOpen && (
         <EditRuleMatchesModal
           aboveConflicts={isConflictsModalOpen}
+          appliesTo={editAppliesTo}
           matchType={editMatchType}
           cleanedKeywords={cleanedEditKeywords}
           categoryId={editCategoryId}
@@ -894,6 +961,7 @@ export function RulesView({
           priorityShiftImpacts={priorityShiftImpacts}
           summary={selectedConsolidationSummary}
           categoryDisplayNameMap={categoryDisplayNameMap}
+          tagMap={tagMap}
           onToggleSelectAll={() =>
             setSelectedConsolidationKeys((prev) =>
               prev.size === consolidationCandidates.length
