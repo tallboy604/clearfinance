@@ -1,4 +1,5 @@
 import type { Category, FlowType, Transaction } from "../types/finance";
+import { compareIsoDateDesc, compareLocaleStrings } from "./sortHelpers";
 
 export interface DuplicateGroup {
   key: string;
@@ -107,7 +108,8 @@ function extractBucketDuplicateGroups(
 
     component.sort(
       (a, b) =>
-        a.description.localeCompare(b.description) || a.id.localeCompare(b.id),
+        compareLocaleStrings(a.description, b.description) ||
+        compareLocaleStrings(a.id, b.id),
     );
     const first = component[0];
     groups.push({
@@ -136,9 +138,9 @@ export function findDuplicateGroups(
 
   groups.sort(
     (a, b) =>
-      b.date.localeCompare(a.date) ||
+      compareIsoDateDesc(a.date, b.date) ||
       Math.abs(b.amount) - Math.abs(a.amount) ||
-      a.key.localeCompare(b.key),
+      compareLocaleStrings(a.key, b.key),
   );
 
   return groups;

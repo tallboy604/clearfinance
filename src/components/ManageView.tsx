@@ -18,6 +18,7 @@ import type {
 import type { ManageSubTab } from "../utils/urlRouting";
 import { AccountsSettingsPanel } from "./AccountsSettingsPanel";
 import { CategoriesSettingsPanel } from "./CategoriesSettingsPanel";
+import { KeepAliveTabs } from "./KeepAliveTabs";
 import { RulesView } from "./RulesView";
 import { SubpageTabs } from "./SubpageTabs";
 import { TagsSettingsPanel } from "./TagsSettingsPanel";
@@ -346,86 +347,88 @@ export function ManageView({
         />
       </div>
 
-      {currentSubTab === "categories" && (
-        <CategoriesSettingsPanel
-          categories={categories}
-          rules={rules}
-          transactions={transactions}
-          onAddCategory={onAddCategory}
-          onUpdateCategory={onUpdateCategory}
-          onDeleteCategory={onDeleteCategory}
-          onOpenRulesForCategory={openRulesForCategory}
-          onDrillDown={onDrillDown}
-          isAddModalOpen={isAddCategoryOpen}
-          onCloseAddModal={() => setIsAddCategoryOpen(false)}
-          showReviewTodo={Boolean(todoSections?.categories)}
-          onMarkReviewed={onMarkCategoriesReviewed}
-        />
-      )}
-
-      {currentSubTab === "tags" && (
-        <TagsSettingsPanel
-          tags={tags}
-          transactions={transactions}
-          onAddTag={onAddTag ?? (() => {})}
-          onUpdateTag={onUpdateTag ?? (() => {})}
-          onMergeTag={onMergeTag}
-          onDeleteTag={onDeleteTag ?? (() => {})}
-          onDrillDown={onDrillDown}
-          isAddModalOpen={isAddTagOpen}
-          onOpenAddModal={() => setIsAddTagOpen(true)}
-          onCloseAddModal={() => setIsAddTagOpen(false)}
-        />
-      )}
-
-      {currentSubTab === "rules" && (
-        <RulesView
-          embedded
-          rules={rules}
-          categories={categories}
-          tags={tags}
-          transactions={transactions}
-          currency={currency}
-          onCreateTag={onCreateTag}
-          onAddRule={onAddRule}
-          onUpdateRule={onUpdateRule}
-          onDeleteRule={onDeleteRule}
-          onMoveRule={onMoveRule}
-          onMoveRuleBefore={onMoveRuleBefore}
-          onApplyRules={onApplyRules}
-          onOpenAutoCategorize={onOpenAutoCategorize}
-          applicableRuleCount={applicableRuleCount}
-          uncategorizedRuleMatchCount={uncategorizedRuleMatchCount}
-          onConsolidateRules={onConsolidateRules}
-          onRestoreDefaults={onRestoreDefaults}
-          prefillCategoryId={rulePrefillCategoryId}
-          filterCategoryId={ruleFilterCategoryId}
-          onClearCategoryFilter={() => setRuleFilterCategoryId(null)}
-          showReviewTodo={Boolean(todoSections?.rules)}
-          onMarkReviewed={onMarkRulesReviewed}
-        />
-      )}
-
-      {currentSubTab === "accounts" && (
-        <AccountsSettingsPanel
-          allAccounts={allAccounts}
-          transactions={transactions}
-          closedAccounts={closedAccounts}
-          accountTypes={accountTypes}
-          accountNumbers={accountNumbers}
-          onAddAccount={onAddAccount}
-          onUpdateAccount={onUpdateAccount}
-          onDeleteAccount={onDeleteAccount}
-          onRenameAccount={onRenameAccount}
-          onSetAccountType={onSetAccountType}
-          onToggleAccountClosed={onToggleAccountClosed}
-          onDrillDown={onDrillDown}
-          isAddModalOpen={isAddAccountOpen}
-          onOpenAddModal={() => setIsAddAccountOpen(true)}
-          onCloseAddModal={() => setIsAddAccountOpen(false)}
-          showAddAccountTodo={Boolean(todoSections?.accounts)}
-        />
-      )}
+      <KeepAliveTabs
+        active={currentSubTab}
+        renderers={{
+          categories: () => (
+            <CategoriesSettingsPanel
+              categories={categories}
+              rules={rules}
+              transactions={transactions}
+              onAddCategory={onAddCategory}
+              onUpdateCategory={onUpdateCategory}
+              onDeleteCategory={onDeleteCategory}
+              onOpenRulesForCategory={openRulesForCategory}
+              onDrillDown={onDrillDown}
+              isAddModalOpen={isAddCategoryOpen}
+              onCloseAddModal={() => setIsAddCategoryOpen(false)}
+              showReviewTodo={Boolean(todoSections?.categories)}
+              onMarkReviewed={onMarkCategoriesReviewed}
+            />
+          ),
+          tags: () => (
+            <TagsSettingsPanel
+              tags={tags}
+              transactions={transactions}
+              onAddTag={onAddTag ?? (() => {})}
+              onUpdateTag={onUpdateTag ?? (() => {})}
+              onMergeTag={onMergeTag}
+              onDeleteTag={onDeleteTag ?? (() => {})}
+              onDrillDown={onDrillDown}
+              isAddModalOpen={isAddTagOpen}
+              onOpenAddModal={() => setIsAddTagOpen(true)}
+              onCloseAddModal={() => setIsAddTagOpen(false)}
+            />
+          ),
+          rules: () => (
+            <RulesView
+              embedded
+              rules={rules}
+              categories={categories}
+              tags={tags}
+              transactions={transactions}
+              currency={currency}
+              onCreateTag={onCreateTag}
+              onAddRule={onAddRule}
+              onUpdateRule={onUpdateRule}
+              onDeleteRule={onDeleteRule}
+              onMoveRule={onMoveRule}
+              onMoveRuleBefore={onMoveRuleBefore}
+              onApplyRules={onApplyRules}
+              onOpenAutoCategorize={onOpenAutoCategorize}
+              applicableRuleCount={applicableRuleCount}
+              uncategorizedRuleMatchCount={uncategorizedRuleMatchCount}
+              onConsolidateRules={onConsolidateRules}
+              onRestoreDefaults={onRestoreDefaults}
+              prefillCategoryId={rulePrefillCategoryId}
+              filterCategoryId={ruleFilterCategoryId}
+              onClearCategoryFilter={() => setRuleFilterCategoryId(null)}
+              showReviewTodo={Boolean(todoSections?.rules)}
+              onMarkReviewed={onMarkRulesReviewed}
+            />
+          ),
+          accounts: () => (
+            <AccountsSettingsPanel
+              allAccounts={allAccounts}
+              transactions={transactions}
+              closedAccounts={closedAccounts}
+              accountTypes={accountTypes}
+              accountNumbers={accountNumbers}
+              onAddAccount={onAddAccount}
+              onUpdateAccount={onUpdateAccount}
+              onDeleteAccount={onDeleteAccount}
+              onRenameAccount={onRenameAccount}
+              onSetAccountType={onSetAccountType}
+              onToggleAccountClosed={onToggleAccountClosed}
+              onDrillDown={onDrillDown}
+              isAddModalOpen={isAddAccountOpen}
+              onOpenAddModal={() => setIsAddAccountOpen(true)}
+              onCloseAddModal={() => setIsAddAccountOpen(false)}
+              showAddAccountTodo={Boolean(todoSections?.accounts)}
+            />
+          ),
+        }}
+      />
     </div>
   );
 }

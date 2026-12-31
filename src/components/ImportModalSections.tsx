@@ -3,7 +3,6 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   FileUp,
-  Loader2,
 } from "lucide-react";
 import type React from "react";
 import type { Category, ParsedImportRow } from "../types/finance";
@@ -11,6 +10,7 @@ import { formatCurrency } from "../utils/defaults";
 import type { HomeBankParsedFile } from "../utils/homebank";
 import type { CsvColumnMapping, CsvParseResult } from "../utils/importers";
 import { CategorySelect } from "./CategorySelect";
+import { CoinSpinner } from "./CoinSpinner";
 import {
   MODAL_FOOTER,
   MODAL_PRIMARY_BTN,
@@ -746,7 +746,7 @@ export function ImportModalFooter({
         >
           {isCommitting ? (
             <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <CoinSpinner size="sm" />
               Importing…
             </>
           ) : (

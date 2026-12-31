@@ -106,9 +106,73 @@ html.privacy-mode input[inputmode="decimal"]:not([data-no-privacy]) {
   animation: cta-gradient-flow 6s ease-in-out infinite;
 }
 
+@keyframes coin-spin {
+  0% {
+    transform: perspective(240px) rotateY(0deg);
+  }
+  100% {
+    transform: perspective(240px) rotateY(360deg);
+  }
+}
+
+.animate-coin-spin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: coin-spin 1.15s steps(12, end) infinite;
+  will-change: transform;
+  transform-style: preserve-3d;
+}
+
+@keyframes tab-slide-from-right {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tab-slide-from-left {
+  0% {
+    opacity: 0.72;
+    transform: translate3d(-18px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-tab-slide-right {
+  animation: tab-slide-from-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.animate-tab-slide-left {
+  animation: tab-slide-from-left 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.tab-indicator-slide {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-flame-bounce,
-  .animate-cta-gradient {
+  .animate-cta-gradient,
+  .animate-coin-spin,
+  .animate-tab-slide-right,
+  .animate-tab-slide-left {
     animation: none;
+  }
+
+  .tab-indicator-slide {
+    transition: none;
   }
 }

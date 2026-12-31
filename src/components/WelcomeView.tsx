@@ -87,7 +87,7 @@ const HOW_TO_USE_STEPS = [
 ];
 
 export function StorageLoadingSpinner() {
-  return <StorageLoadingScreen message="Loading your local ledger…" />;
+  return <StorageLoadingScreen message="Counting your pennies…" />;
 }
 
 export function WelcomeView({

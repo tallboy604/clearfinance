@@ -32,6 +32,7 @@ import { FireSettingsView } from "./components/FireSettingsView";
 import { FireUseCaseWelcomeModal } from "./components/FireUseCaseWelcomeModal";
 import { FireWelcomeView } from "./components/FireWelcomeView";
 import { ImportModal } from "./components/ImportModal";
+import { KeepAliveTabs } from "./components/KeepAliveTabs";
 import { type ManageSubTab, ManageView } from "./components/ManageView";
 import { type SettingsSubTab, SettingsView } from "./components/SettingsView";
 import { SingleRuleApplyModal } from "./components/SingleRuleApplyModal";
@@ -640,7 +641,7 @@ function TabSwitch<T extends string>({
   return (
     <>
       {error && <AppErrorBanner message={error} onDismiss={onDismissError} />}
-      {renderers[active]()}
+      <KeepAliveTabs active={active} renderers={renderers} />
     </>
   );
 }

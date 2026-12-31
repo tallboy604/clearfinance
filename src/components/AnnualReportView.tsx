@@ -27,6 +27,7 @@ import {
 } from "../utils/dateRange";
 import { buildCategoryDisplayNameMap, formatCurrency } from "../utils/defaults";
 import { exportOverviewPdf } from "../utils/reportPdfExport";
+import { compareIsoDateDesc } from "../utils/sortHelpers";
 import {
   downloadCsvRows,
   serializeDelimitedRows,
@@ -41,6 +42,7 @@ import {
 import { CashflowMatrixView } from "./CashflowMatrixView";
 import { CategoryAveragesComparisonView } from "./CategoryAveragesComparisonView";
 import { CategoryPieChart } from "./CategoryPieChart";
+import { KeepAliveTabs } from "./KeepAliveTabs";
 import { OverviewLargestTransactions } from "./OverviewLargestTransactions";
 import { OverviewMonthlyStackedBarChart } from "./OverviewMonthlyStackedBarChart";
 import { ReportActionsBar } from "./ReportActionsBar";
@@ -200,7 +202,8 @@ function collectLargeFlowTransactions(
   }
 
   const byLargest = (a: Transaction, b: Transaction) =>
-    Math.abs(b.amount) - Math.abs(a.amount) || b.date.localeCompare(a.date);
+    Math.abs(b.amount) - Math.abs(a.amount) ||
+    compareIsoDateDesc(a.date, b.date);
 
   inc.sort(byLargest);
   exp.sort(byLargest);
@@ -529,17 +532,18 @@ export function AnnualReportView({
     selectedMonths,
   ]);
 
+  const annualCashflow = useMemo(
+    () =>
+      computeAnnualCashflow(tagFilteredTransactions, categories, monthSlots),
+    [tagFilteredTransactions, categories, monthSlots],
+  );
   const {
     incomeRows: yearCatIncomeRows,
     expenseRows: yearCatExpenseRows,
     incomeMonthTotals,
     expenseMonthTotals,
     netMonthTotals,
-  } = useMemo(
-    () =>
-      computeAnnualCashflow(tagFilteredTransactions, categories, monthSlots),
-    [tagFilteredTransactions, categories, monthSlots],
-  );
+  } = annualCashflow;
 
   const overviewUncategorizedCount = useMemo(() => {
     let count = 0;
@@ -557,8 +561,17 @@ export function AnnualReportView({
     topIncomeCategories,
     topExpenseCategories,
   } = useMemo(
-    () => computeAnnualCashflow(overviewTransactions, categories, monthSlots),
-    [overviewTransactions, categories, monthSlots],
+    () =>
+      overviewTransactions === tagFilteredTransactions
+        ? annualCashflow
+        : computeAnnualCashflow(overviewTransactions, categories, monthSlots),
+    [
+      annualCashflow,
+      categories,
+      monthSlots,
+      overviewTransactions,
+      tagFilteredTransactions,
+    ],
   );
 
   const incomeTxCount = useMemo(
@@ -892,200 +905,201 @@ export function AnnualReportView({
         </div>
       )}
 
-      {currentSubTab === "category-month" && (
-        <CashflowMatrixView
-          yearTransactions={effectivePeriodTransactions}
-          hasTransactions={hasTransactions}
-          availableYears={availableYears}
-          selectedYear={activeYear}
-          onSelectYear={onSelectYear}
-          period={reportPeriod}
-          onChangePeriod={onChangeReportPeriod}
-          monthSlots={monthSlots}
-          periodLabel={periodLabel}
-          periodSlug={periodSlug}
-          categories={categories}
-          currency={currency}
-          onDrillDown={onDrillDown}
-          onOpenImport={onOpenImport}
-          onGoToUncategorized={onGoToUncategorized}
-          hideTitle={true}
-        />
-      )}
+      <KeepAliveTabs
+        active={currentSubTab}
+        renderers={{
+          overview: () => (
+            <div className="space-y-3">
+              <ReportActionsBar
+                year={activeYear}
+                availableYears={availableYears}
+                hideScopeSelector
+                yearAriaLabel="Select overview report date range"
+                transactionCount={overviewTransactions.length}
+                uncategorizedCount={overviewUncategorizedCount}
+                onGoToUncategorized={onGoToUncategorized}
+                summary={<span>{activePeriodLabel}</span>}
+                copiedTsv={copiedTsv}
+                onCopyTsv={handleCopyTsv}
+                onExportCsv={handleDownloadCsv}
+                onExportPdf={handleExportPdf}
+              />
 
-      {currentSubTab === "tag-month" && (
-        <TagsCashflowView
-          yearTransactions={effectivePeriodTransactions}
-          hasTransactions={hasTransactions}
-          availableYears={availableYears}
-          selectedYear={activeYear}
-          onSelectYear={onSelectYear}
-          period={reportPeriod}
-          onChangePeriod={onChangeReportPeriod}
-          monthSlots={monthSlots}
-          periodLabel={periodLabel}
-          periodSlug={periodSlug}
-          tags={tags}
-          categories={categories}
-          currency={currency}
-          onDrillDown={onDrillDown}
-          onOpenImport={onOpenImport}
-          onGoToUncategorized={onGoToUncategorized}
-          onGoToTagsSettings={onGoToTagsSettings}
-          hideTitle={true}
-        />
-      )}
+              <AnnualOverviewFilterButtons
+                monthSlots={monthSlots}
+                reportPeriod={reportPeriod}
+                onChangeReportPeriod={onChangeReportPeriod}
+                availableYears={availableYears}
+                periodLabel={periodLabel}
+                categories={categories}
+                selectedCategoryIds={selectedCategoryIds}
+                onChangeCategoryIds={setSelectedCategoryIds}
+                tags={tags}
+                selectedTagIds={selectedTagIds}
+                onChangeTagIds={setSelectedTagIds}
+                selectedMonths={selectedMonths}
+                onChangeMonths={setSelectedMonths}
+                transactionCount={overviewTransactions.length}
+                hasExcludedInFilter={hasExcludedInFilter}
+              />
 
-      {currentSubTab === "account-month" && (
-        <AccountSummaryView
-          yearTransactions={effectivePeriodTransactions}
-          allAccounts={allAccounts}
-          closedAccounts={closedAccounts}
-          accountTypes={accountTypes}
-          categories={categories}
-          hasTransactions={hasTransactions}
-          availableYears={availableYears}
-          selectedYear={activeYear}
-          onSelectYear={onSelectYear}
-          period={reportPeriod}
-          onChangePeriod={onChangeReportPeriod}
-          monthSlots={monthSlots}
-          periodLabel={periodLabel}
-          periodSlug={periodSlug}
-          currency={currency}
-          onDrillDown={onDrillDown}
-          onOpenImport={onOpenImport}
-          onGoToUncategorized={onGoToUncategorized}
-          hideTitle={true}
-        />
-      )}
+              <AnnualReportKpiStrip
+                activePeriodLabel={activePeriodLabel}
+                monthSlots={monthSlots}
+                selectedMonthsArray={selectedMonthsArray}
+                effectiveActiveMonthCount={effectiveActiveMonthCount}
+                totalIncome={totalIncome}
+                totalExpenses={totalExpenses}
+                netCashflow={netCashflow}
+                savingsRate={savingsRate}
+                incomeTxCount={incomeTxCount}
+                expenseTxCount={expenseTxCount}
+                netTxCount={netTxCount}
+                fmt={fmt}
+                onDrillDownFlow={openMonthFlowDrillDown}
+              />
 
-      {currentSubTab === "comparison" && (
-        <CategoryAveragesComparisonView
-          transactionsByYear={transactionsByYear}
-          availableYears={availableYears}
-          selectedYear={activeYear}
-          onSelectYear={onSelectYear}
-          categories={categories}
-          currency={currency}
-          onDrillDown={onDrillDown}
-          onOpenImport={onOpenImport}
-          onGoToUncategorized={onGoToUncategorized}
-          initialPriorYear={comparisonPriorYear}
-          initialAmountMode={comparisonAmountMode}
-          onComparisonSettingsChange={onComparisonSettingsChange}
-        />
-      )}
+              {/* Income & Expense Top-Level Category Pie Charts */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                <CategoryPieChart
+                  title="Income by Category"
+                  subtitle={`Top-level income distribution in ${activePeriodLabel} · Click slice to inspect`}
+                  rows={topIncomeCategories}
+                  total={totalIncome}
+                  currency={currency}
+                  emptyText={`No categorized income in ${activePeriodLabel} yet.`}
+                  palette="income"
+                  onSelectCategory={(row) => openCellDrillDown(row, null)}
+                />
+                <CategoryPieChart
+                  title="Expenses by Category"
+                  subtitle={`Top-level expense distribution in ${activePeriodLabel} · Click slice to inspect`}
+                  rows={topExpenseCategories}
+                  total={totalExpenses}
+                  currency={currency}
+                  emptyText={`No categorized expenses in ${activePeriodLabel} yet.`}
+                  palette="expense"
+                  onSelectCategory={(row) => openCellDrillDown(row, null)}
+                />
+              </div>
 
-      {currentSubTab === "overview" && (
-        <>
-          <ReportActionsBar
-            year={activeYear}
-            availableYears={availableYears}
-            hideScopeSelector
-            yearAriaLabel="Select overview report date range"
-            transactionCount={overviewTransactions.length}
-            uncategorizedCount={overviewUncategorizedCount}
-            onGoToUncategorized={onGoToUncategorized}
-            summary={<span>{activePeriodLabel}</span>}
-            copiedTsv={copiedTsv}
-            onCopyTsv={handleCopyTsv}
-            onExportCsv={handleDownloadCsv}
-            onExportPdf={handleExportPdf}
-          />
+              {/* Income and Expenses by Month */}
+              <OverviewMonthlyStackedBarChart
+                year={activeYear}
+                periodLabel={periodLabel}
+                monthSlots={monthSlots}
+                incomeRows={yearCatIncomeRows}
+                expenseRows={yearCatExpenseRows}
+                currency={currency}
+                selectedMonths={selectedMonths}
+                onSelectCategory={(row, mIdx) => openCellDrillDown(row, mIdx)}
+              />
 
-          <AnnualOverviewFilterButtons
-            monthSlots={monthSlots}
-            reportPeriod={reportPeriod}
-            onChangeReportPeriod={onChangeReportPeriod}
-            availableYears={availableYears}
-            periodLabel={periodLabel}
-            categories={categories}
-            selectedCategoryIds={selectedCategoryIds}
-            onChangeCategoryIds={setSelectedCategoryIds}
-            tags={tags}
-            selectedTagIds={selectedTagIds}
-            onChangeTagIds={setSelectedTagIds}
-            selectedMonths={selectedMonths}
-            onChangeMonths={setSelectedMonths}
-            transactionCount={overviewTransactions.length}
-            hasExcludedInFilter={hasExcludedInFilter}
-          />
-
-          <AnnualReportKpiStrip
-            activePeriodLabel={activePeriodLabel}
-            monthSlots={monthSlots}
-            selectedMonthsArray={selectedMonthsArray}
-            effectiveActiveMonthCount={effectiveActiveMonthCount}
-            totalIncome={totalIncome}
-            totalExpenses={totalExpenses}
-            netCashflow={netCashflow}
-            savingsRate={savingsRate}
-            incomeTxCount={incomeTxCount}
-            expenseTxCount={expenseTxCount}
-            netTxCount={netTxCount}
-            fmt={fmt}
-            onDrillDownFlow={openMonthFlowDrillDown}
-          />
-
-          {/* Income & Expense Top-Level Category Pie Charts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-            <CategoryPieChart
-              title="Income by Category"
-              subtitle={`Top-level income distribution in ${activePeriodLabel} · Click slice to inspect`}
-              rows={topIncomeCategories}
-              total={totalIncome}
+              <OverviewLargestTransactions
+                activePeriodLabel={activePeriodLabel}
+                currency={currency}
+                minAmountInput={minAmountInput}
+                onChangeMinAmountInput={setMinAmountInput}
+                minLargeThreshold={minLargeThreshold}
+                includeExcludedLarge={includeExcludedLarge}
+                onChangeIncludeExcludedLarge={setIncludeExcludedLarge}
+                topIncomeTransactions={topIncomeTransactions}
+                topExpenseTransactions={topExpenseTransactions}
+                categories={categories}
+                tags={tags}
+                rules={rules}
+                categoryMap={categoryMap}
+                categoryDisplayNames={categoryDisplayNames}
+                onQuickCategorize={onQuickCategorize}
+                onEditTransaction={onEditTransaction}
+                onApplyRuleForTransaction={onApplyRuleForTransaction}
+                onOpenRuleModal={onOpenRuleModal}
+              />
+            </div>
+          ),
+          "category-month": () => (
+            <CashflowMatrixView
+              yearTransactions={effectivePeriodTransactions}
+              hasTransactions={hasTransactions}
+              availableYears={availableYears}
+              selectedYear={activeYear}
+              onSelectYear={onSelectYear}
+              period={reportPeriod}
+              onChangePeriod={onChangeReportPeriod}
+              monthSlots={monthSlots}
+              periodLabel={periodLabel}
+              periodSlug={periodSlug}
+              categories={categories}
               currency={currency}
-              emptyText={`No categorized income in ${activePeriodLabel} yet.`}
-              palette="income"
-              onSelectCategory={(row) => openCellDrillDown(row, null)}
+              onDrillDown={onDrillDown}
+              onOpenImport={onOpenImport}
+              onGoToUncategorized={onGoToUncategorized}
+              hideTitle={true}
             />
-            <CategoryPieChart
-              title="Expenses by Category"
-              subtitle={`Top-level expense distribution in ${activePeriodLabel} · Click slice to inspect`}
-              rows={topExpenseCategories}
-              total={totalExpenses}
+          ),
+          "tag-month": () => (
+            <TagsCashflowView
+              yearTransactions={effectivePeriodTransactions}
+              hasTransactions={hasTransactions}
+              availableYears={availableYears}
+              selectedYear={activeYear}
+              onSelectYear={onSelectYear}
+              period={reportPeriod}
+              onChangePeriod={onChangeReportPeriod}
+              monthSlots={monthSlots}
+              periodLabel={periodLabel}
+              periodSlug={periodSlug}
+              tags={tags}
+              categories={categories}
               currency={currency}
-              emptyText={`No categorized expenses in ${activePeriodLabel} yet.`}
-              palette="expense"
-              onSelectCategory={(row) => openCellDrillDown(row, null)}
+              onDrillDown={onDrillDown}
+              onOpenImport={onOpenImport}
+              onGoToUncategorized={onGoToUncategorized}
+              onGoToTagsSettings={onGoToTagsSettings}
+              hideTitle={true}
             />
-          </div>
-
-          {/* Income and Expenses by Month */}
-          <OverviewMonthlyStackedBarChart
-            year={activeYear}
-            periodLabel={periodLabel}
-            monthSlots={monthSlots}
-            incomeRows={yearCatIncomeRows}
-            expenseRows={yearCatExpenseRows}
-            currency={currency}
-            selectedMonths={selectedMonths}
-            onSelectCategory={(row, mIdx) => openCellDrillDown(row, mIdx)}
-          />
-
-          <OverviewLargestTransactions
-            activePeriodLabel={activePeriodLabel}
-            currency={currency}
-            minAmountInput={minAmountInput}
-            onChangeMinAmountInput={setMinAmountInput}
-            minLargeThreshold={minLargeThreshold}
-            includeExcludedLarge={includeExcludedLarge}
-            onChangeIncludeExcludedLarge={setIncludeExcludedLarge}
-            topIncomeTransactions={topIncomeTransactions}
-            topExpenseTransactions={topExpenseTransactions}
-            categories={categories}
-            tags={tags}
-            rules={rules}
-            categoryMap={categoryMap}
-            categoryDisplayNames={categoryDisplayNames}
-            onQuickCategorize={onQuickCategorize}
-            onEditTransaction={onEditTransaction}
-            onApplyRuleForTransaction={onApplyRuleForTransaction}
-            onOpenRuleModal={onOpenRuleModal}
-          />
-        </>
-      )}
+          ),
+          "account-month": () => (
+            <AccountSummaryView
+              yearTransactions={effectivePeriodTransactions}
+              allAccounts={allAccounts}
+              closedAccounts={closedAccounts}
+              accountTypes={accountTypes}
+              categories={categories}
+              hasTransactions={hasTransactions}
+              availableYears={availableYears}
+              selectedYear={activeYear}
+              onSelectYear={onSelectYear}
+              period={reportPeriod}
+              onChangePeriod={onChangeReportPeriod}
+              monthSlots={monthSlots}
+              periodLabel={periodLabel}
+              periodSlug={periodSlug}
+              currency={currency}
+              onDrillDown={onDrillDown}
+              onOpenImport={onOpenImport}
+              onGoToUncategorized={onGoToUncategorized}
+              hideTitle={true}
+            />
+          ),
+          comparison: () => (
+            <CategoryAveragesComparisonView
+              transactionsByYear={transactionsByYear}
+              availableYears={availableYears}
+              selectedYear={activeYear}
+              onSelectYear={onSelectYear}
+              categories={categories}
+              currency={currency}
+              onDrillDown={onDrillDown}
+              onOpenImport={onOpenImport}
+              onGoToUncategorized={onGoToUncategorized}
+              initialPriorYear={comparisonPriorYear}
+              initialAmountMode={comparisonAmountMode}
+              onComparisonSettingsChange={onComparisonSettingsChange}
+            />
+          ),
+        }}
+      />
     </div>
   );
 }

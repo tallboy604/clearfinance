@@ -7,18 +7,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-export function StorageLoadingScreen({
-  message,
-  spinnerClassName = "border-blue-600/20 border-t-blue-700 dark:border-blue-400/20 dark:border-t-blue-400",
-}: {
-  message: string;
-  spinnerClassName?: string;
-}) {
+import { CoinSpinner } from "./CoinSpinner";
+
+export function StorageLoadingScreen({ message }: { message: string }) {
   return (
     <div className="min-h-screen flex flex-col items-center justify-center bg-[#F6F8F9] dark:bg-[#0D1114] px-6">
-      <div
-        className={`w-10 h-10 rounded-full border-2 animate-spin ${spinnerClassName}`}
-      />
+      <CoinSpinner size="lg" />
       <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-400">
         {message}
       </p>

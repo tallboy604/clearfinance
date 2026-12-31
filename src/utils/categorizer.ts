@@ -5,6 +5,7 @@ import type {
   RuleMatchType,
   Transaction,
 } from "../types/finance";
+import { compareIsoDateDesc } from "./sortHelpers";
 
 export interface PreparedRule {
   rule: CategorizationRule;
@@ -621,7 +622,8 @@ function findTransactionMatchedRules(
 
 function compareConflictTxDateDesc(a: Transaction, b: Transaction): number {
   return (
-    b.date.localeCompare(a.date) || Math.abs(b.amount) - Math.abs(a.amount)
+    compareIsoDateDesc(a.date, b.date) ||
+    Math.abs(b.amount) - Math.abs(a.amount)
   );
 }
 

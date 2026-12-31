@@ -19,6 +19,11 @@ import {
   formatCurrency,
   normalizePageSize,
 } from "../utils/defaults";
+import {
+  compareIsoDateAsc,
+  compareIsoDateDesc,
+  compareLocaleStrings,
+} from "../utils/sortHelpers";
 import { PaginationControls } from "./PaginationControls";
 import { SideDrawer } from "./SideDrawer";
 import { TransactionRowItem } from "./TransactionRowItem";
@@ -64,34 +69,34 @@ function compareDrillDownTransactions(
       const diff = Math.abs(b.amount) - Math.abs(a.amount);
       if (Math.abs(diff) > 0.0001) return diff;
       if (b.amount !== a.amount) return b.amount - a.amount;
-      return b.date.localeCompare(a.date);
+      return compareIsoDateDesc(a.date, b.date);
     }
     case "amount:asc": {
       // Primary: smallest magnitude first; tie-breakers: oldest date
       const diff = Math.abs(a.amount) - Math.abs(b.amount);
       if (Math.abs(diff) > 0.0001) return diff;
       if (a.amount !== b.amount) return a.amount - b.amount;
-      return b.date.localeCompare(a.date);
+      return compareIsoDateDesc(a.date, b.date);
     }
     case "date:desc": {
-      const cmp = b.date.localeCompare(a.date);
+      const cmp = compareIsoDateDesc(a.date, b.date);
       if (cmp !== 0) return cmp;
       return Math.abs(b.amount) - Math.abs(a.amount);
     }
     case "date:asc": {
-      const cmp = a.date.localeCompare(b.date);
+      const cmp = compareIsoDateAsc(a.date, b.date);
       if (cmp !== 0) return cmp;
       return Math.abs(b.amount) - Math.abs(a.amount);
     }
     case "description:asc": {
-      const cmp = a.description.localeCompare(b.description);
+      const cmp = compareLocaleStrings(a.description, b.description);
       if (cmp !== 0) return cmp;
-      return b.date.localeCompare(a.date);
+      return compareIsoDateDesc(a.date, b.date);
     }
     case "description:desc": {
-      const cmp = b.description.localeCompare(a.description);
+      const cmp = compareLocaleStrings(b.description, a.description);
       if (cmp !== 0) return cmp;
-      return b.date.localeCompare(a.date);
+      return compareIsoDateDesc(a.date, b.date);
     }
     default:
       return 0;

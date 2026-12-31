@@ -1,4 +1,5 @@
 import type { LucideIcon } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { TodoBadge } from "./TodoMarker";
 
 export interface SubpageTabItem<T extends string> {
@@ -17,18 +18,55 @@ interface SubpageTabsProps<T extends string> {
   onSelect: (id: T) => void;
 }
 
+interface IndicatorState {
+  left: number;
+  width: number;
+  ready: boolean;
+}
+
 export function SubpageTabs<T extends string>({
   ariaLabel,
   tabs,
   activeId,
   onSelect,
 }: SubpageTabsProps<T>) {
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Partial<Record<T, HTMLButtonElement | null>>>({});
+  const [indicator, setIndicator] = useState<IndicatorState>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const measureActiveTab = useCallback(() => {
+    const activeEl = tabRefs.current[activeId];
+    if (!activeEl || activeEl.offsetWidth === 0) return;
+    setIndicator({
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+      ready: true,
+    });
+  }, [activeId]);
+
+  useLayoutEffect(() => {
+    measureActiveTab();
+  }, [measureActiveTab]);
+
+  useLayoutEffect(() => {
+    const listEl = listRef.current;
+    if (!listEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measureActiveTab);
+    observer.observe(listEl);
+    return () => observer.disconnect();
+  }, [measureActiveTab]);
+
   return (
     <div className="relative border-b border-slate-200 dark:border-slate-800 -mx-3 px-3 sm:mx-0 sm:px-0">
       <div
+        ref={listRef}
         aria-label={ariaLabel}
         role="tablist"
-        className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar pr-6 sm:pr-0"
+        className="relative flex items-center gap-0.5 sm:gap-1 overflow-x-auto no-scrollbar pr-6 sm:pr-0"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -36,14 +74,19 @@ export function SubpageTabs<T extends string>({
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={isActive}
               aria-current={isActive ? "page" : undefined}
               onClick={() => onSelect(tab.id)}
-              className={`min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 -mb-px border-b-2 text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`min-h-[40px] sm:min-h-[38px] px-2.5 sm:px-3.5 py-2 border-b-2 text-xs sm:text-[13px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 isActive
-                  ? "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-semibold"
+                  ? indicator.ready
+                    ? "border-transparent text-blue-600 dark:text-blue-400 font-semibold"
+                    : "border-blue-600 text-blue-600 dark:border-blue-400 dark:text-blue-400 font-semibold"
                   : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:border-slate-300 dark:hover:border-slate-700"
               }`}
             >
@@ -62,6 +105,16 @@ export function SubpageTabs<T extends string>({
             </button>
           );
         })}
+        {indicator.ready && (
+          <span
+            aria-hidden="true"
+            className="tab-indicator-slide pointer-events-none absolute bottom-0 left-0 h-0.5 bg-blue-600 dark:bg-blue-400 rounded-full"
+            style={{
+              width: `${indicator.width}px`,
+              transform: `translate3d(${indicator.left}px, 0, 0)`,
+            }}
+          />
+        )}
       </div>
       <div
         aria-hidden="true"

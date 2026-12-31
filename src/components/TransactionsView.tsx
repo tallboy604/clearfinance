@@ -871,10 +871,45 @@ export function TransactionsView({
     ],
   );
 
+  const isDefaultDateRange =
+    startYm === defaultRange.startYm && endYm === defaultRange.endYm;
+
+  const isDateNarrowed = isValidYearMonth(startYm) || isValidYearMonth(endYm);
+
+  const hasMinFilter = minAmount.trim() !== "";
+  const hasMaxFilter = maxAmount.trim() !== "";
+
+  const hasNonDateFilters =
+    search.trim() !== "" ||
+    flowFilter !== "all" ||
+    categoryFilter !== "__ALL__" ||
+    tagFilter !== "__ALL__" ||
+    accountFilter !== "all" ||
+    hasMinFilter ||
+    hasMaxFilter;
+
+  const hasActiveFilters = hasNonDateFilters || !isDefaultDateRange;
+
   const filteredRuleAnalysis = useMemo(() => {
     if (!rules) return null;
+    if (
+      !hasNonDateFilters &&
+      !isDateNarrowed &&
+      applicableRuleCount !== undefined &&
+      uncategorizedRuleMatchCount !== undefined
+    ) {
+      return null;
+    }
     return analyzeRulesOnTransactions(filteredTransactions, rules, categories);
-  }, [filteredTransactions, rules, categories]);
+  }, [
+    filteredTransactions,
+    rules,
+    categories,
+    hasNonDateFilters,
+    isDateNarrowed,
+    applicableRuleCount,
+    uncategorizedRuleMatchCount,
+  ]);
 
   const filteredTotals = useMemo(
     () => computeTransactionTotals(filteredTransactions),
@@ -885,24 +920,6 @@ export function TransactionsView({
     () => computeTransactionTotals(transactions, selectedIds),
     [transactions, selectedIds],
   );
-
-  const isDefaultDateRange =
-    startYm === defaultRange.startYm && endYm === defaultRange.endYm;
-
-  const isDateNarrowed = isValidYearMonth(startYm) || isValidYearMonth(endYm);
-
-  const hasMinFilter = minAmount.trim() !== "";
-  const hasMaxFilter = maxAmount.trim() !== "";
-
-  const hasActiveFilters =
-    search.trim() !== "" ||
-    flowFilter !== "all" ||
-    categoryFilter !== "__ALL__" ||
-    tagFilter !== "__ALL__" ||
-    !isDefaultDateRange ||
-    accountFilter !== "all" ||
-    hasMinFilter ||
-    hasMaxFilter;
 
   const filterSummary = useMemo(
     () =>

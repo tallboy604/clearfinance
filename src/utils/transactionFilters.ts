@@ -9,6 +9,7 @@ import {
   type getPresetPeriod,
   isValidYearMonth,
 } from "./dateRange";
+import { compareIsoDateAsc, compareLocaleStrings } from "./sortHelpers";
 import { getTransactionTagIds } from "./tags";
 import type { TxSortField, TxUrlFilters } from "./urlRouting";
 
@@ -222,14 +223,17 @@ function compareTransactionsByField(
 ): number {
   switch (sortField) {
     case "date": {
-      const byDate = a.date.localeCompare(b.date);
+      const byDate = compareIsoDateAsc(a.date, b.date);
       if (byDate !== 0) return byDate;
-      return a.description.localeCompare(b.description) || a.amount - b.amount;
+      return (
+        compareLocaleStrings(a.description, b.description) ||
+        a.amount - b.amount
+      );
     }
     case "description":
-      return a.description.localeCompare(b.description);
+      return compareLocaleStrings(a.description, b.description);
     case "account":
-      return a.account.localeCompare(b.account);
+      return compareLocaleStrings(a.account, b.account);
     case "amount":
       return a.amount - b.amount;
     case "category":

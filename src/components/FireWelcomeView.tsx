@@ -310,12 +310,7 @@ export function FireWelcomeView({
   const [previewTab, setPreviewTab] = useState<FirePreviewTab>("projection");
 
   if (isHydratingStorage) {
-    return (
-      <StorageLoadingScreen
-        message="Loading your ClearFIRE plan…"
-        spinnerClassName="border-emerald-600/20 border-t-emerald-600 dark:border-emerald-400/20 dark:border-t-emerald-400"
-      />
-    );
+    return <StorageLoadingScreen message="Loading your ClearFIRE plan…" />;
   }
 
   return (

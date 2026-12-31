@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { getAssetUrl } from "../utils/urlRouting";
+import { CoinSpinner } from "./CoinSpinner";
 import { ClearFireLogo, SUITE_APP_SUBTITLES } from "./SuiteAppSwitcher";
 
 interface SuiteSplashViewProps {
@@ -41,7 +42,7 @@ export function SuiteSplashView({
   if (isHydrating) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-[#F6F8F9] dark:bg-[#0D1114] px-6">
-        <div className="w-10 h-10 rounded-full border-2 border-blue-600/20 border-t-blue-700 dark:border-blue-400/20 dark:border-t-blue-400 animate-spin" />
+        <CoinSpinner size="lg" />
         <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-400">
           Loading ClearFinance…
         </p>

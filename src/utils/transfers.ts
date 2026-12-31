@@ -1,4 +1,5 @@
 import type { Category, Transaction } from "../types/finance";
+import { compareIsoDateDesc, compareLocaleStrings } from "./sortHelpers";
 
 export interface TransferPair {
   key: string;
@@ -25,19 +26,19 @@ interface TransferBucket {
 
 function compareTransferTransactions(a: Transaction, b: Transaction): number {
   return (
-    a.account.localeCompare(b.account) ||
-    a.description.localeCompare(b.description) ||
-    a.id.localeCompare(b.id)
+    compareLocaleStrings(a.account, b.account) ||
+    compareLocaleStrings(a.description, b.description) ||
+    compareLocaleStrings(a.id, b.id)
   );
 }
 
 function compareTransferPairs(a: TransferPair, b: TransferPair): number {
   return (
-    b.date.localeCompare(a.date) ||
+    compareIsoDateDesc(a.date, b.date) ||
     b.amount - a.amount ||
-    a.debit.account.localeCompare(b.debit.account) ||
-    a.credit.account.localeCompare(b.credit.account) ||
-    a.key.localeCompare(b.key)
+    compareLocaleStrings(a.debit.account, b.debit.account) ||
+    compareLocaleStrings(a.credit.account, b.credit.account) ||
+    compareLocaleStrings(a.key, b.key)
   );
 }
 

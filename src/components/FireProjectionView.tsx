@@ -60,6 +60,7 @@ import {
   type ProjectionModelInfoKey,
 } from "./FireProjectionInfoModals";
 import { FireProjectionOverviewTab } from "./FireProjectionOverviewTab";
+import { KeepAliveTabs } from "./KeepAliveTabs";
 import { type SubpageTabItem, SubpageTabs } from "./SubpageTabs";
 
 const PROJECTION_TABS: ReadonlyArray<SubpageTabItem<FireProjectionSubTab>> = [
@@ -1135,104 +1136,128 @@ export function FireProjectionView({
         onSelect={handleSelectSubTab}
       />
 
-      {activeSubTab === "overview" && (
-        <FireProjectionOverviewTab
-          isEmptyPlan={isEmptyPlan}
-          isReal={isReal}
-          currency={currency}
-          currentYear={currentYear}
-          displayedHorizonAge={displayedHorizonAge}
-          horizonYear={horizonYear}
-          depletionYear={depletionYear}
-          isFiReachedNow={isFiReachedNow}
-          safeWithdrawalRatePct={effectiveAssumptions.safeWithdrawalRatePct}
-          projection={projection}
-          basicMetrics={basicMetrics}
-          trinity={trinity}
-          monteCarlo={monteCarlo}
-          historical={historical}
-          snapshotYearOptions={snapshotYearOptions}
-          snapshotSwrStatusByYear={snapshotSwrStatusByYear}
-          activeSnapshotYear={activeSnapshotYear}
-          currentYearSnapshot={currentYearSnapshot}
-          currentYearPeopleAges={currentYearPeopleAges}
-          people={householdPeople}
-          fmt={fmt}
-          onSelectSnapshotYear={setSelectedSnapshotYear}
-          onCelebrate={triggerCelebration}
-          onOpenModelInfo={setActiveModelInfo}
-          onSelectSubTab={handleSelectSubTab}
-          onDrillDown={handleDrillDown}
-          onGoToPortfolio={onGoToPortfolio}
-          onGoToPeopleAccounts={onGoToPeopleAccounts}
-          onGoToIncome={onGoToIncome}
-          onGoToExpenses={onGoToExpenses}
-        />
-      )}
-
-      {activeSubTab === "basic" && (
-        <FireProjectionBasicTab
-          fireDoc={fireDoc}
-          effectiveAssumptions={effectiveAssumptions}
-          sources={sources}
-          projection={projection}
-          basicMetrics={basicMetrics}
-          chartData={chartData}
-          barChartData={barChartData}
-          xTickIndices={xTickIndices}
-          activeRow={activeRow}
-          hoveredIdx={hoveredIdx}
-          showScenarioBand={showScenarioBand}
-          capBarChartYAxis={capBarChartYAxis}
-          isEmptyPlan={isEmptyPlan}
-          isReal={isReal}
-          currency={currency}
-          currentYear={currentYear}
-          displayedHorizonAge={displayedHorizonAge}
-          horizonYear={horizonYear}
-          depletionYear={depletionYear}
-          isFiReachedNow={isFiReachedNow}
-          yearsUntilFi={yearsUntilFi}
-          primaryPerson={primaryPerson}
-          spousePerson={spousePerson}
-          householdPeople={householdPeople}
-          fmt={fmt}
-          fmtNum={fmtNum}
-          onCelebrate={triggerCelebration}
-          onToggleScenarioBand={setShowScenarioBand}
-          onToggleCapYAxis={setCapBarChartYAxis}
-          onHoverIdx={setHoveredIdx}
-          onDrillDown={handleDrillDown}
-          onEditYear={handleOpenYearOverride}
-          onUpdateAssumptions={onUpdateAssumptions}
-          onUpdateIncomeWorksheet={onUpdateIncomeWorksheet}
-          onGoToPortfolio={onGoToPortfolio}
-          onGoToIncome={onGoToIncome}
-          onGoToExpenses={onGoToExpenses}
-        />
-      )}
-
-      {(activeSubTab === "montecarlo" || activeSubTab === "backtesting") && (
-        <FireModelingTab
-          mode={activeSubTab}
-          fireDoc={fireDoc}
-          effectiveAssumptions={effectiveAssumptions}
-          effectiveStartingPortfolio={effectiveStartingPortfolio}
-          deterministicProjection={projection}
-          baseYear={currentYear}
-          precomputedDerivedMix={derivedMix}
-          precomputedMonteCarlo={monteCarlo}
-          precomputedHistorical={historical}
-          onUpdateModelingSettings={onUpdateModelingSettings}
-          onOpenProjectionParameters={openProjectionParameters}
-          onGoToPortfolio={() => onGoToPortfolio("assets")}
-          onGoToIncome={
-            onGoToIncome ? () => onGoToIncome("employment") : undefined
-          }
-          onGoToExpenses={onGoToExpenses}
-          onCelebrate={triggerCelebration}
-        />
-      )}
+      <KeepAliveTabs
+        active={activeSubTab}
+        renderers={{
+          overview: () => (
+            <FireProjectionOverviewTab
+              isEmptyPlan={isEmptyPlan}
+              isReal={isReal}
+              currency={currency}
+              currentYear={currentYear}
+              displayedHorizonAge={displayedHorizonAge}
+              horizonYear={horizonYear}
+              depletionYear={depletionYear}
+              isFiReachedNow={isFiReachedNow}
+              safeWithdrawalRatePct={effectiveAssumptions.safeWithdrawalRatePct}
+              projection={projection}
+              basicMetrics={basicMetrics}
+              trinity={trinity}
+              monteCarlo={monteCarlo}
+              historical={historical}
+              snapshotYearOptions={snapshotYearOptions}
+              snapshotSwrStatusByYear={snapshotSwrStatusByYear}
+              activeSnapshotYear={activeSnapshotYear}
+              currentYearSnapshot={currentYearSnapshot}
+              currentYearPeopleAges={currentYearPeopleAges}
+              people={householdPeople}
+              fmt={fmt}
+              onSelectSnapshotYear={setSelectedSnapshotYear}
+              onCelebrate={triggerCelebration}
+              onOpenModelInfo={setActiveModelInfo}
+              onSelectSubTab={handleSelectSubTab}
+              onDrillDown={handleDrillDown}
+              onGoToPortfolio={onGoToPortfolio}
+              onGoToPeopleAccounts={onGoToPeopleAccounts}
+              onGoToIncome={onGoToIncome}
+              onGoToExpenses={onGoToExpenses}
+            />
+          ),
+          basic: () => (
+            <FireProjectionBasicTab
+              fireDoc={fireDoc}
+              effectiveAssumptions={effectiveAssumptions}
+              sources={sources}
+              projection={projection}
+              basicMetrics={basicMetrics}
+              chartData={chartData}
+              barChartData={barChartData}
+              xTickIndices={xTickIndices}
+              activeRow={activeRow}
+              hoveredIdx={hoveredIdx}
+              showScenarioBand={showScenarioBand}
+              capBarChartYAxis={capBarChartYAxis}
+              isEmptyPlan={isEmptyPlan}
+              isReal={isReal}
+              currency={currency}
+              currentYear={currentYear}
+              displayedHorizonAge={displayedHorizonAge}
+              horizonYear={horizonYear}
+              depletionYear={depletionYear}
+              isFiReachedNow={isFiReachedNow}
+              yearsUntilFi={yearsUntilFi}
+              primaryPerson={primaryPerson}
+              spousePerson={spousePerson}
+              householdPeople={householdPeople}
+              fmt={fmt}
+              fmtNum={fmtNum}
+              onCelebrate={triggerCelebration}
+              onToggleScenarioBand={setShowScenarioBand}
+              onToggleCapYAxis={setCapBarChartYAxis}
+              onHoverIdx={setHoveredIdx}
+              onDrillDown={handleDrillDown}
+              onEditYear={handleOpenYearOverride}
+              onUpdateAssumptions={onUpdateAssumptions}
+              onUpdateIncomeWorksheet={onUpdateIncomeWorksheet}
+              onGoToPortfolio={onGoToPortfolio}
+              onGoToIncome={onGoToIncome}
+              onGoToExpenses={onGoToExpenses}
+            />
+          ),
+          montecarlo: () => (
+            <FireModelingTab
+              mode="montecarlo"
+              fireDoc={fireDoc}
+              effectiveAssumptions={effectiveAssumptions}
+              effectiveStartingPortfolio={effectiveStartingPortfolio}
+              deterministicProjection={projection}
+              baseYear={currentYear}
+              precomputedDerivedMix={derivedMix}
+              precomputedMonteCarlo={monteCarlo}
+              precomputedHistorical={historical}
+              onUpdateModelingSettings={onUpdateModelingSettings}
+              onOpenProjectionParameters={openProjectionParameters}
+              onGoToPortfolio={() => onGoToPortfolio("assets")}
+              onGoToIncome={
+                onGoToIncome ? () => onGoToIncome("employment") : undefined
+              }
+              onGoToExpenses={onGoToExpenses}
+              onCelebrate={triggerCelebration}
+            />
+          ),
+          backtesting: () => (
+            <FireModelingTab
+              mode="backtesting"
+              fireDoc={fireDoc}
+              effectiveAssumptions={effectiveAssumptions}
+              effectiveStartingPortfolio={effectiveStartingPortfolio}
+              deterministicProjection={projection}
+              baseYear={currentYear}
+              precomputedDerivedMix={derivedMix}
+              precomputedMonteCarlo={monteCarlo}
+              precomputedHistorical={historical}
+              onUpdateModelingSettings={onUpdateModelingSettings}
+              onOpenProjectionParameters={openProjectionParameters}
+              onGoToPortfolio={() => onGoToPortfolio("assets")}
+              onGoToIncome={
+                onGoToIncome ? () => onGoToIncome("employment") : undefined
+              }
+              onGoToExpenses={onGoToExpenses}
+              onCelebrate={triggerCelebration}
+            />
+          ),
+        }}
+      />
 
       <FireProjectionDrillDownSheet
         row={drillDownRow}

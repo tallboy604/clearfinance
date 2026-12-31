@@ -1,5 +1,5 @@
-import { Loader2 } from "lucide-react";
 import type React from "react";
+import { CoinSpinner } from "./CoinSpinner";
 import { ModalDialog } from "./ModalDialog";
 
 export interface TaskProgressUpdate {
@@ -38,7 +38,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
     <div className={`space-y-2 ${className}`}>
       <div className="flex items-center justify-between gap-3 text-xs">
         <span className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 min-w-0 truncate">
-          <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-blue-600 dark:text-blue-400" />
+          <CoinSpinner size="sm" />
           <span className="truncate">{phase}</span>
         </span>
         {!isIndeterminate && (

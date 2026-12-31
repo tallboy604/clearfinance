@@ -1,4 +1,5 @@
 import type { Category, FlowType } from "../types/finance";
+import { compareBaseStrings, compareLocaleStrings } from "./sortHelpers";
 
 const CATEGORY_EMOJI_REGEX =
   /[\p{Extended_Pictographic}\p{Emoji_Presentation}\p{Emoji_Modifier}\p{Regional_Indicator}]|\uFE0E|\uFE0F|\u200D|\u20E3/gu;
@@ -8,13 +9,14 @@ export function normalizeCategorySortKey(name: string): string {
 }
 
 export function compareCategoryNames(a: string, b: string): number {
+  if (a === b) return 0;
   const cleanA = normalizeCategorySortKey(a);
   const cleanB = normalizeCategorySortKey(b);
   return (
-    cleanA.localeCompare(cleanB, undefined, { sensitivity: "base" }) ||
-    cleanA.localeCompare(cleanB) ||
-    a.localeCompare(b, undefined, { sensitivity: "base" }) ||
-    a.localeCompare(b)
+    compareBaseStrings(cleanA, cleanB) ||
+    compareLocaleStrings(cleanA, cleanB) ||
+    compareBaseStrings(a, b) ||
+    compareLocaleStrings(a, b)
   );
 }
 
