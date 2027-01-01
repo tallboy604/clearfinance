@@ -1014,13 +1014,7 @@ function ScheduleRowAgeCell({
               <span>{r.age}</span>
             </span>
             {r.spouseAge !== null && (
-              <span className="inline-flex items-center gap-0.5">
-                <span
-                  className="text-slate-300 dark:text-slate-600"
-                  aria-hidden="true"
-                >
-                  /
-                </span>
+              <span className="inline-flex items-center gap-0.5 ml-0.5">
                 <PersonIcon
                   person={spousePerson}
                   people={householdPeople}

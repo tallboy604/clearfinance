@@ -466,3 +466,28 @@ export function buildAnnualExpenseTimeline(
 
   return points;
 }
+
+export function moveAnnualExpenseToPeriodic(
+  prev: FireExpenseWorksheet,
+  item: FireAnnualExpenseItem,
+  startingYear: number = new Date().getFullYear() + 1,
+): FireExpenseWorksheet {
+  const periodic: FirePeriodicExpenseItem = {
+    id: generateId("exp_per"),
+    name: item.name,
+    estimatedCost: Math.max(
+      0,
+      Math.round(item.projectedAnnualAmount || item.historical12mAmount),
+    ),
+    isRecurring: false,
+    frequencyYears: 1,
+    startingYear,
+    occurrences: 1,
+    notes: item.notes,
+  };
+  return {
+    ...prev,
+    annualItems: prev.annualItems.filter((a) => a.id !== item.id),
+    periodicItems: [...prev.periodicItems, periodic],
+  };
+}

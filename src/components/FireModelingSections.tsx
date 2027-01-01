@@ -1793,13 +1793,7 @@ function HistoricalCohortRow({
                 <span>{meta.fiPrimaryAge}</span>
               </span>
               {meta.fiSpouseAge !== null && partners.spousePerson && (
-                <span className="inline-flex items-center gap-0.5">
-                  <span
-                    className="text-slate-300 dark:text-slate-600"
-                    aria-hidden="true"
-                  >
-                    /
-                  </span>
+                <span className="inline-flex items-center gap-0.5 ml-0.5">
                   <PersonIcon
                     person={partners.spousePerson}
                     people={partners.people}

@@ -9,7 +9,7 @@ import type {
   FirePeriodicExpenseItem,
 } from "../types/fire";
 import { formatPeriodLabel } from "../utils/dateRange";
-import { formatCurrency, generateId } from "../utils/defaults";
+import { formatCurrency } from "../utils/defaults";
 import {
   buildAnnualExpensesFromCashflow,
   buildAnnualExpenseTimeline,
@@ -18,6 +18,7 @@ import {
   computePeriodicLifetimeStats,
   getLatest12LedgerMonthsPeriod,
   getPrevious12FullMonthsPeriod,
+  moveAnnualExpenseToPeriodic,
   summarizeExpenseWorksheet,
 } from "../utils/fireExpenseWorksheet";
 import { resolveProjectionInputs } from "../utils/fireProjection";
@@ -505,25 +506,8 @@ export function FireExpenseWorksheetView({
   };
 
   const handleMoveToPeriodic = (item: FireAnnualExpenseItem) => {
-    const periodic: FirePeriodicExpenseItem = {
-      id: generateId("exp_per"),
-      name: item.name,
-      estimatedCost: Math.max(
-        0,
-        Math.round(item.projectedAnnualAmount || item.historical12mAmount),
-      ),
-      isRecurring: false,
-      frequencyYears: 1,
-      startingYear: new Date().getFullYear() + 1,
-      occurrences: 1,
-      notes: item.notes,
-    };
     onUpdateWorksheet(
-      (prev) => ({
-        ...prev,
-        annualItems: prev.annualItems.filter((a) => a.id !== item.id),
-        periodicItems: [...prev.periodicItems, periodic],
-      }),
+      (prev) => moveAnnualExpenseToPeriodic(prev, item),
       `Move "${item.name}" to infrequent expenses`,
     );
   };

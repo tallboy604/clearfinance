@@ -14,9 +14,13 @@ import { formatCurrency, generateId } from "../utils/defaults";
 import { createEmptyIncomeWorksheet } from "../utils/fireDefaults";
 import {
   buildAnnualIncomeTimeline,
+  buildGovPensionPatch,
   calculateAgeFromBirthYear,
   ensureAdultPensions,
   getAdultPeople,
+  parseCustomPensionDraft,
+  parseEmploymentDraft,
+  parseWindfallDraft,
   summarizeIncomeWorksheet,
 } from "../utils/fireIncomeWorksheet";
 import type {
@@ -162,134 +166,6 @@ function formatHouseholdAgeLabel(
     return `Ages ${pAge} / ${sAge}`;
   }
   return `Age ${pAge}`;
-}
-
-function buildGovPensionPatch(
-  type: "cpp" | "oas",
-  rawAmount: string,
-  rawStartAge: string,
-  rawNotes: string,
-): Partial<FirePensionPlan> {
-  const amount = Math.max(0, Number(rawAmount) || 0);
-  const trimmedNotes = rawNotes.trim();
-  const parsedAge = Math.round(Number(rawStartAge) || 65);
-  if (type === "cpp") {
-    return {
-      cppAnnualAmount: amount,
-      cppStartAge: Math.min(85, Math.max(50, parsedAge)),
-      cppNotes: trimmedNotes || undefined,
-    };
-  }
-  return {
-    oasAnnualAmount: amount,
-    oasStartAge: Math.min(85, Math.max(55, parsedAge)),
-    oasNotes: trimmedNotes || undefined,
-  };
-}
-
-function parseEmploymentDraft(fields: {
-  label: string;
-  personId: string;
-  amount: string;
-  growth: string;
-  inflationIndexed: boolean;
-  startYear: number | null;
-  endYear: number | null;
-  continueInRetirement: boolean;
-  notes: string;
-}): Omit<FireEmploymentIncomeItem, "id"> | null {
-  const label = fields.label.trim();
-  if (!label) return null;
-  const parsedAmount = Number(fields.amount);
-  const annualAmount = Number.isFinite(parsedAmount)
-    ? Math.max(0, parsedAmount)
-    : 0;
-  const parsedGrowth = Number(fields.growth);
-  const annualGrowthPct = Number.isFinite(parsedGrowth)
-    ? Math.min(50, Math.max(-20, parsedGrowth))
-    : 0;
-  const startYear = fields.startYear;
-  const endYear =
-    fields.endYear != null && startYear != null && fields.endYear < startYear
-      ? startYear
-      : fields.endYear;
-  return {
-    label,
-    personId: fields.personId || null,
-    annualAmount,
-    annualGrowthPct,
-    inflationIndexed: fields.inflationIndexed,
-    startYear,
-    endYear,
-    continueInRetirement: fields.continueInRetirement,
-    notes: fields.notes.trim(),
-  };
-}
-
-function parseCustomPensionDraft(fields: {
-  name: string;
-  personId: string;
-  fallbackPersonId: string;
-  amount: string;
-  startAge: string;
-  endAge: string;
-  inflationIndexed: boolean;
-  notes: string;
-}): Omit<FireCustomPensionItem, "id"> | null {
-  const name = fields.name.trim();
-  const personId = fields.personId || fields.fallbackPersonId;
-  if (!name || !personId) return null;
-  const annualAmount = Math.max(0, Number(fields.amount) || 0);
-  const startAge = Math.min(
-    100,
-    Math.max(18, Math.round(Number(fields.startAge) || 65)),
-  );
-  const trimmedEnd = fields.endAge.trim();
-  const parsedEnd = trimmedEnd === "" ? null : Number(trimmedEnd);
-  const endAge =
-    parsedEnd !== null && Number.isFinite(parsedEnd)
-      ? Math.min(120, Math.max(startAge, Math.round(parsedEnd)))
-      : null;
-  const notes = fields.notes.trim();
-  return {
-    personId,
-    name,
-    annualAmount,
-    startAge,
-    endAge,
-    inflationIndexed: fields.inflationIndexed,
-    notes: notes || undefined,
-  };
-}
-
-function parseWindfallDraft(
-  fields: {
-    name: string;
-    personId: string;
-    year: number;
-    amount: string;
-    inflationIndexed: boolean;
-    notes: string;
-  },
-  currentYear: number,
-): Omit<FireWindfallIncomeItem, "id"> | null {
-  const name = fields.name.trim();
-  if (!name) return null;
-  const parsedAmount = Number(fields.amount);
-  const amount = Number.isFinite(parsedAmount) ? Math.max(0, parsedAmount) : 0;
-  const year = Math.min(
-    2200,
-    Math.max(1950, Math.round(fields.year || currentYear)),
-  );
-  const notes = fields.notes.trim();
-  return {
-    name,
-    personId: fields.personId || null,
-    year,
-    amount,
-    inflationIndexed: fields.inflationIndexed,
-    notes: notes || undefined,
-  };
 }
 
 function getDefaultNewEmploymentDraft(

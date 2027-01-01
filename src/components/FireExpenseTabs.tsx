@@ -110,7 +110,7 @@ function OverviewTimelineRow({
         </span>
         <span
           title={ageTooltip}
-          className="ml-1.5 inline-flex items-center gap-1 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
+          className="ml-1.5 inline-flex items-center gap-1.5 text-[11px] font-mono tabular-nums text-slate-400 dark:text-slate-500"
         >
           <span className="inline-flex items-center gap-0.5">
             <PersonIcon
@@ -125,12 +125,6 @@ function OverviewTimelineRow({
           </span>
           {spouseBirthYear !== null && (
             <span className="inline-flex items-center gap-0.5">
-              <span
-                className="text-slate-300 dark:text-slate-600"
-                aria-hidden="true"
-              >
-                /
-              </span>
               <PersonIcon
                 person={spousePerson}
                 people={householdPeople}

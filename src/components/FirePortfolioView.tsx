@@ -24,7 +24,6 @@ import {
   buildAnnualPortfolioSeries,
   buildSecurityByIdMap,
   buildValuationTimeline,
-  computeSecurityHoldingValue,
   resolveEffectiveAssetAllocations,
   sortValuationsAsc,
   summarizePortfolio,
@@ -40,8 +39,11 @@ import {
   buildValViewAssetsInfo,
   buildValViewFiGroups,
   computeDraftValuationTotal,
+  computePortfolioCompareDelta,
+  computePortfolioGrowthStats,
   type PendingDeleteSnapshot,
   removeAssetFromValuation,
+  resolveInlineBalanceEdit,
   toggleSetItem,
   updateValuationAssetBalance,
   updateValuationSecurityPriceInSnapshot,
@@ -284,44 +286,6 @@ function usePortfolioDerivedTimeline(
     compareCandidates,
     compareValuationPoint,
     valuationSortedAssets,
-  };
-}
-
-function computeGrowthStats(
-  fullTimeline: ReturnType<typeof buildValuationTimeline>,
-) {
-  const latestPoint =
-    fullTimeline.length > 0 ? fullTimeline[fullTimeline.length - 1] : null;
-  const firstPoint = fullTimeline.length > 0 ? fullTimeline[0] : null;
-  const totalGrowthAmount =
-    firstPoint && latestPoint && fullTimeline.length > 1
-      ? latestPoint.totalBalance - firstPoint.totalBalance
-      : null;
-  const totalGrowthPct =
-    totalGrowthAmount !== null && firstPoint && firstPoint.totalBalance > 0
-      ? (totalGrowthAmount / firstPoint.totalBalance) * 100
-      : null;
-  return { firstPoint, totalGrowthAmount, totalGrowthPct };
-}
-
-function computeCompareDelta(
-  selected: { totalBalance: number } | null,
-  compare: { id: string; totalBalance: number } | null,
-  prev: { id: string } | null,
-) {
-  const isComparingToPrior =
-    Boolean(compare) && Boolean(prev) && compare?.id === prev?.id;
-  const amount =
-    selected && compare ? selected.totalBalance - compare.totalBalance : null;
-  const pct =
-    compare && compare.totalBalance > 0 && amount !== null
-      ? (amount / compare.totalBalance) * 100
-      : null;
-  return {
-    isComparingToPrior,
-    selectedCompareDeltaAmount: amount,
-    selectedCompareDeltaPct: pct,
-    compareSelectValue: compare ? compare.id : "__none__",
   };
 }
 
@@ -733,8 +697,8 @@ export function FirePortfolioView({
   const fmtNum = (n: number) =>
     formatCurrency(n, currency, { wholeDollars: true, omitSymbol: true });
 
-  const growthStats = computeGrowthStats(fullTimeline);
-  const compareDelta = computeCompareDelta(
+  const growthStats = computePortfolioGrowthStats(fullTimeline);
+  const compareDelta = computePortfolioCompareDelta(
     selectedValuationPoint,
     compareValuationPoint,
     prevValuationPoint,
@@ -907,20 +871,11 @@ export function FirePortfolioView({
       ? (securityById.get(targetAsset.securityId) ?? null)
       : null;
 
-    let nextVal = 0;
-    let nextUnits: number | undefined;
-    if (linkedSec) {
-      const units = Number.isFinite(raw)
-        ? Math.max(0, Math.round(raw * 1e6) / 1e6)
-        : 0;
-      const snapPrice =
-        selectedValuationRaw.securityPrices?.[linkedSec.id] ??
-        linkedSec.unitPrice;
-      nextUnits = units;
-      nextVal = computeSecurityHoldingValue(units, snapPrice);
-    } else {
-      nextVal = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
-    }
+    const { nextVal, nextUnits } = resolveInlineBalanceEdit({
+      rawValue: raw,
+      linkedSecurity: linkedSec,
+      valuation: selectedValuationRaw,
+    });
 
     const targetId = selectedValuationRaw.id;
     const targetDate = selectedValuationRaw.date;

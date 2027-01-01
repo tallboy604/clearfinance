@@ -73,12 +73,23 @@ import {
   applyAddAccountToLedger,
   applyConfigRemapToLedger,
   applyDeleteAccountFromLedger,
+  applyDeleteCategoryFromLedger,
+  applyDeleteTagFromLedger,
   applyFireExpenseWorksheetUpdate,
   applyFireInstitutionDelete,
   applyFireInstitutionRange,
   applyFireInstitutionRename,
+  applyMergeTagToLedger,
   applyRenameAccountToLedger,
+  applyTagUpdateToTransaction,
+  applyUpdateAccountInLedger,
   areTxFiltersEqual,
+  computeCashflowAnnualSummary,
+  deriveAccountsList,
+  deriveLedgerAccounts,
+  groupTransactionsByYear,
+  moveRuleBefore,
+  reorderRulesByDirection,
   resetChecklistChecksState,
   toggleChecklistItemState,
 } from "./utils/appStateHelpers";
@@ -162,87 +173,6 @@ import {
   type TxUrlFilters,
   updateBrowserUrl,
 } from "./utils/urlRouting";
-
-function reorderRulesByDirection(
-  rules: CategorizationRule[],
-  ruleId: string,
-  direction: "up" | "down" | "top" | "bottom",
-): CategorizationRule[] | null {
-  const sorted = [...rules].sort((a, b) => a.priority - b.priority);
-  const idx = sorted.findIndex((r) => r.id === ruleId);
-  if (idx < 0) return null;
-
-  if (direction === "top") {
-    if (idx === 0) return null;
-    const [item] = sorted.splice(idx, 1);
-    sorted.unshift(item);
-  } else if (direction === "bottom") {
-    if (idx === sorted.length - 1) return null;
-    const [item] = sorted.splice(idx, 1);
-    sorted.push(item);
-  } else {
-    const targetIdx = direction === "up" ? idx - 1 : idx + 1;
-    if (targetIdx < 0 || targetIdx >= sorted.length) return null;
-    [sorted[idx], sorted[targetIdx]] = [sorted[targetIdx], sorted[idx]];
-  }
-  return sorted.map((r, i) => ({ ...r, priority: i + 1 }));
-}
-
-function applyTagUpdateToTransaction(
-  tx: Transaction,
-  targetTagIds: string[],
-  targetSet: Set<string>,
-  mode: "add" | "replace" | "remove",
-): Transaction {
-  const current = tx.tagIds ?? [];
-  let nextIds: string[];
-  if (mode === "add") {
-    nextIds = Array.from(new Set([...current, ...targetTagIds]));
-  } else if (mode === "replace") {
-    nextIds = Array.from(new Set(targetTagIds));
-  } else {
-    nextIds = current.filter((id) => !targetSet.has(id));
-  }
-  if (nextIds.length === 0) {
-    if (!tx.tagIds || tx.tagIds.length === 0) return tx;
-    const copy = { ...tx };
-    delete copy.tagIds;
-    return copy;
-  }
-  return { ...tx, tagIds: nextIds };
-}
-
-function renameAccountInTransactions(
-  transactions: Transaction[],
-  oldName: string,
-  newName: string,
-): { nextTxs: Transaction[]; affectedCount: number } {
-  let affectedCount = 0;
-  const nextTxs = transactions.map((tx) => {
-    const acct = tx.account?.trim() || "Uncategorized Account";
-    if (acct !== oldName) return tx;
-    affectedCount += 1;
-    return { ...tx, account: newName };
-  });
-  return { nextTxs, affectedCount };
-}
-
-function updateRecordKey<T>(
-  record: Record<string, T> | undefined,
-  oldName: string,
-  newName: string,
-  isRenaming: boolean,
-  hasUpdate: boolean,
-  nextValue: T | null | undefined,
-): Record<string, T> {
-  const next: Record<string, T> = { ...(record ?? {}) };
-  if (isRenaming) delete next[oldName];
-  if (hasUpdate) {
-    if (nextValue) next[newName] = nextValue;
-    else delete next[newName];
-  }
-  return next;
-}
 
 function getChecklistButtonPosClass(
   position: ChecklistButtonPosition,
@@ -456,84 +386,6 @@ function getInitialAppNavState(urlState: ReturnType<typeof parseUrlState>) {
     txFilters: urlState.txFilters ?? {},
     drillDown: urlState.drillDown ?? null,
   };
-}
-
-function deriveAccountsList(
-  transactions: Transaction[],
-  customAccounts?: string[],
-): string[] {
-  const set = new Set<string>();
-  for (const tx of transactions) {
-    if (tx.account?.trim()) set.add(tx.account.trim());
-  }
-  for (const acct of customAccounts ?? []) {
-    if (acct.trim()) set.add(acct.trim());
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
-}
-
-function deriveLedgerAccounts(
-  transactions: Transaction[],
-  customAccounts?: string[],
-): string[] {
-  const set = new Set<string>();
-  for (let i = 0; i < transactions.length; i += 1) {
-    set.add(transactions[i].account?.trim() || "Uncategorized Account");
-  }
-  for (const acct of customAccounts ?? []) {
-    if (acct.trim()) set.add(acct.trim());
-  }
-  return Array.from(set).sort((a, b) => a.localeCompare(b));
-}
-
-function computeCashflowAnnualSummary(
-  transactions: Transaction[],
-  categories: Category[],
-  availableYears: number[],
-  transactionsByYear: Map<number, Transaction[]>,
-) {
-  if (transactions.length === 0) return null;
-  const catTypeMap = new Map(categories.map((c) => [c.id, c.type]));
-  const targetYear = availableYears[0];
-  const yearTxs = transactionsByYear.get(targetYear) ?? [];
-  if (yearTxs.length === 0) return null;
-  let income = 0;
-  let expenses = 0;
-  for (const tx of yearTxs) {
-    const cType = tx.categoryId ? catTypeMap.get(tx.categoryId) : undefined;
-    if (cType === "excluded") continue;
-    if (tx.amount >= 0) {
-      income += tx.amount;
-    } else {
-      expenses += Math.abs(tx.amount);
-    }
-  }
-  return {
-    year: targetYear,
-    income,
-    expenses,
-    txCount: yearTxs.length,
-  };
-}
-
-function groupTransactionsByYear(transactions: Transaction[]) {
-  const byYear = new Map<number, Transaction[]>();
-  for (let i = 0; i < transactions.length; i += 1) {
-    const tx = transactions[i];
-    const y = Number(tx.date.slice(0, 4));
-    if (Number.isNaN(y) || y <= 0) continue;
-    let bucket = byYear.get(y);
-    if (!bucket) {
-      bucket = [];
-      byYear.set(y, bucket);
-    }
-    bucket.push(tx);
-  }
-  const years = Array.from(byYear.keys()).sort((a, b) => b - a);
-  if (years.length === 0) {
-    years.push(new Date().getFullYear());
-  }
-  return { availableYears: years, transactionsByYear: byYear };
 }
 
 function getLastUndoLabel(stack: { label: string }[]): string | undefined {
@@ -1912,19 +1764,8 @@ export default function App() {
   const handleMoveRuleBefore = (ruleId: string, targetRuleId: string) => {
     if (ruleId === targetRuleId) return;
     updateLedger((prev) => {
-      const sorted = [...prev.rules].sort((a, b) => a.priority - b.priority);
-      const fromIdx = sorted.findIndex((r) => r.id === ruleId);
-      const targetIdx = sorted.findIndex((r) => r.id === targetRuleId);
-      if (fromIdx < 0 || targetIdx < 0 || fromIdx <= targetIdx) return prev;
-
-      const [moved] = sorted.splice(fromIdx, 1);
-      const nextTargetIdx = sorted.findIndex((r) => r.id === targetRuleId);
-      sorted.splice(nextTargetIdx, 0, moved);
-
-      return {
-        ...prev,
-        rules: sorted.map((r, i) => ({ ...r, priority: i + 1 })),
-      };
+      const nextRules = moveRuleBefore(prev.rules, ruleId, targetRuleId);
+      return nextRules ? { ...prev, rules: nextRules } : prev;
     }, "Reorder automation rules");
     showToast("Automation rule priority updated", true);
   };
@@ -2051,28 +1892,10 @@ export default function App() {
     categoryId: string,
     reassignToId: string | null,
   ) => {
-    updateLedger((prev) => {
-      const childIds = new Set(
-        prev.categories
-          .filter((c) => c.parentId === categoryId)
-          .map((c) => c.id),
-      );
-      return {
-        ...prev,
-        categories: prev.categories.filter(
-          (c) => c.id !== categoryId && !childIds.has(c.id),
-        ),
-        transactions: prev.transactions.map((tx) =>
-          tx.categoryId === categoryId ||
-          (tx.categoryId && childIds.has(tx.categoryId))
-            ? { ...tx, categoryId: reassignToId }
-            : tx,
-        ),
-        rules: prev.rules.filter(
-          (r) => r.categoryId !== categoryId && !childIds.has(r.categoryId),
-        ),
-      };
-    }, "Delete category");
+    updateLedger(
+      (prev) => applyDeleteCategoryFromLedger(prev, categoryId, reassignToId),
+      "Delete category",
+    );
     showToast("Category removed", true);
   };
 
@@ -2130,28 +1953,7 @@ export default function App() {
     const targetTag = list.find((t) => t.id === targetTagId);
 
     updateLedger(
-      (prev) => ({
-        ...prev,
-        tags: (prev.tags ?? []).filter((t) => t.id !== sourceTagId),
-        transactions: prev.transactions.map((tx) => {
-          if (!tx.tagIds?.includes(sourceTagId)) return tx;
-          const nextIds = Array.from(
-            new Set(
-              tx.tagIds.map((id) => (id === sourceTagId ? targetTagId : id)),
-            ),
-          );
-          return { ...tx, tagIds: nextIds };
-        }),
-        rules: prev.rules.map((r) => {
-          if (!r.tagIds?.includes(sourceTagId)) return r;
-          const nextIds = Array.from(
-            new Set(
-              r.tagIds.map((id) => (id === sourceTagId ? targetTagId : id)),
-            ),
-          );
-          return { ...r, tagIds: nextIds };
-        }),
-      }),
+      (prev) => applyMergeTagToLedger(prev, sourceTagId, targetTagId),
       `Merge tag "${sourceTag?.name ?? sourceTagId}" into "${targetTag?.name ?? targetTagId}"`,
     );
     showToast(
@@ -2163,30 +1965,7 @@ export default function App() {
   const handleDeleteTag = (tagId: string) => {
     const existing = (ledger.tags ?? []).find((t) => t.id === tagId);
     updateLedger(
-      (prev) => ({
-        ...prev,
-        tags: (prev.tags ?? []).filter((t) => t.id !== tagId),
-        transactions: prev.transactions.map((tx) => {
-          if (!tx.tagIds?.includes(tagId)) return tx;
-          const nextIds = tx.tagIds.filter((id) => id !== tagId);
-          if (nextIds.length === 0) {
-            const copy = { ...tx };
-            delete copy.tagIds;
-            return copy;
-          }
-          return { ...tx, tagIds: nextIds };
-        }),
-        rules: prev.rules.map((r) => {
-          if (!r.tagIds?.includes(tagId)) return r;
-          const nextIds = r.tagIds.filter((id) => id !== tagId);
-          if (nextIds.length === 0) {
-            const copy = { ...r };
-            delete copy.tagIds;
-            return copy;
-          }
-          return { ...r, tagIds: nextIds };
-        }),
-      }),
+      (prev) => applyDeleteTagFromLedger(prev, tagId),
       `Delete tag "${existing?.name ?? tagId}"`,
     );
     showToast(`Removed tag "${existing?.name ?? "tag"}"`, true);
@@ -2381,50 +2160,11 @@ export default function App() {
     const isRenaming = trimmed !== oldName;
 
     let affectedCount = 0;
-    const hasNumberUpdate = updates.accountNumber !== undefined;
-    const trimmedNumber = updates.accountNumber?.trim() || "";
     updateLedger(
       (prev) => {
-        const renamed = isRenaming
-          ? renameAccountInTransactions(prev.transactions, oldName, trimmed)
-          : { nextTxs: prev.transactions, affectedCount: 0 };
-        affectedCount = renamed.affectedCount;
-        const nextCustom = Array.from(
-          new Set(
-            (prev.customAccounts ?? []).map((a) =>
-              a === oldName ? trimmed : a,
-            ),
-          ),
-        );
-        const nextTypes = updateRecordKey(
-          prev.accountTypes,
-          oldName,
-          trimmed,
-          isRenaming,
-          true,
-          updates.type,
-        );
-        const nextNumbers = updateRecordKey(
-          prev.accountNumbers,
-          oldName,
-          trimmed,
-          isRenaming,
-          hasNumberUpdate,
-          trimmedNumber || null,
-        );
-        const closedSet = new Set(prev.closedAccounts ?? []);
-        if (isRenaming) closedSet.delete(oldName);
-        if (updates.closed) closedSet.add(trimmed);
-        else closedSet.delete(trimmed);
-
-        return {
-          ...prev,
-          transactions: renamed.nextTxs,
-          customAccounts: nextCustom,
-          accountTypes: nextTypes,
-          accountNumbers: nextNumbers,
-          closedAccounts: Array.from(closedSet),
-        };
+        const result = applyUpdateAccountInLedger(prev, oldName, updates);
+        affectedCount = result.affectedCount;
+        return result.ledger;
       },
       isRenaming
         ? `Update account "${oldName}" to "${trimmed}"`

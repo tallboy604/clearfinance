@@ -20,6 +20,7 @@ import {
   ensureAdultPensions,
   getAdultPeople,
   getPersonRoleLabel,
+  removePersonFromIncomeWorksheet,
   summarizeIncomeWorksheet,
 } from "../utils/fireIncomeWorksheet";
 import type { FireIncomeSubTab } from "../utils/urlRouting";
@@ -399,25 +400,10 @@ export function FirePeopleAccountsView({
   };
 
   const handleRemovePerson = (personId: string) => {
-    onUpdateIncomeWorksheet((prev) => {
-      const nextPeople = prev.people.filter((p) => p.id !== personId);
-      const nextPensions = prev.pensions.filter(
-        (pen) => pen.personId !== personId,
-      );
-      const nextCustomPensions = (prev.customPensions ?? []).filter(
-        (cp) => cp.personId !== personId,
-      );
-      const nextEmployment = prev.employmentItems.map((item) =>
-        item.personId === personId ? { ...item, personId: null } : item,
-      );
-      return {
-        ...prev,
-        people: nextPeople,
-        pensions: nextPensions,
-        customPensions: nextCustomPensions,
-        employmentItems: nextEmployment,
-      };
-    }, "Remove household member");
+    onUpdateIncomeWorksheet(
+      (prev) => removePersonFromIncomeWorksheet(prev, personId),
+      "Remove household member",
+    );
   };
 
   const draftCalculatedAge =

@@ -9,6 +9,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "test:ci": "vitest run --reporter=default --reporter=github-actions --reporter=junit --outputFile.junit=test-results/junit.xml",
     "biome:lint": "biome lint .",
     "biome:summary": "biome lint --reporter=summary .",
     "biome:check": "biome check .",
@@ -38,6 +40,7 @@
     "autoprefixer": "^10.4.21",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

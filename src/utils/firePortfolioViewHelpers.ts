@@ -1207,3 +1207,68 @@ export function removeAssetFromValuation(
       : { assetUnits: undefined }),
   };
 }
+
+export function computePortfolioGrowthStats<T extends { totalBalance: number }>(
+  fullTimeline: ReadonlyArray<T>,
+): {
+  firstPoint: T | null;
+  totalGrowthAmount: number | null;
+  totalGrowthPct: number | null;
+} {
+  const latestPoint =
+    fullTimeline.length > 0 ? fullTimeline[fullTimeline.length - 1] : null;
+  const firstPoint = fullTimeline.length > 0 ? fullTimeline[0] : null;
+  const totalGrowthAmount =
+    firstPoint && latestPoint && fullTimeline.length > 1
+      ? latestPoint.totalBalance - firstPoint.totalBalance
+      : null;
+  const totalGrowthPct =
+    totalGrowthAmount !== null && firstPoint && firstPoint.totalBalance > 0
+      ? (totalGrowthAmount / firstPoint.totalBalance) * 100
+      : null;
+  return { firstPoint, totalGrowthAmount, totalGrowthPct };
+}
+
+export function computePortfolioCompareDelta(
+  selected: { totalBalance: number } | null,
+  compare: { id: string; totalBalance: number } | null,
+  prev: { id: string } | null,
+) {
+  const isComparingToPrior =
+    Boolean(compare) && Boolean(prev) && compare?.id === prev?.id;
+  const amount =
+    selected && compare ? selected.totalBalance - compare.totalBalance : null;
+  const pct =
+    compare && compare.totalBalance > 0 && amount !== null
+      ? (amount / compare.totalBalance) * 100
+      : null;
+  return {
+    isComparingToPrior,
+    selectedCompareDeltaAmount: amount,
+    selectedCompareDeltaPct: pct,
+    compareSelectValue: compare ? compare.id : "__none__",
+  };
+}
+
+export function resolveInlineBalanceEdit(params: {
+  rawValue: number;
+  linkedSecurity: FireSecurity | null;
+  valuation: FirePortfolioValuation;
+}): { nextVal: number; nextUnits: number | undefined } {
+  const { rawValue, linkedSecurity, valuation } = params;
+  if (linkedSecurity) {
+    const units = Number.isFinite(rawValue)
+      ? Math.max(0, Math.round(rawValue * 1e6) / 1e6)
+      : 0;
+    const snapPrice =
+      valuation.securityPrices?.[linkedSecurity.id] ?? linkedSecurity.unitPrice;
+    return {
+      nextUnits: units,
+      nextVal: computeSecurityHoldingValue(units, snapPrice),
+    };
+  }
+  return {
+    nextUnits: undefined,
+    nextVal: Number.isFinite(rawValue) ? Math.max(0, Math.round(rawValue)) : 0,
+  };
+}

@@ -655,3 +655,164 @@ export function computeCategoryMultiYearComparison(
       .slice(0, 5),
   };
 }
+
+export type ComparisonSortBy = "spend" | "diff_asc" | "diff_desc" | "name";
+
+export function filterComparisonRowsBySearch(
+  allRows: CategoryComparisonRow[],
+  filtered: CategoryComparisonRow[],
+  searchQuery: string,
+): CategoryComparisonRow[] {
+  const q = searchQuery.toLowerCase().trim();
+  if (!q) return filtered;
+  const matchingIds = new Set<string>();
+  for (const r of allRows) {
+    if (r.name.toLowerCase().includes(q)) {
+      matchingIds.add(r.id);
+      if (r.parentId) matchingIds.add(r.parentId);
+    }
+  }
+  return filtered.filter((r) => matchingIds.has(r.id));
+}
+
+export function rowPassesComparisonThresholds(
+  r: CategoryComparisonRow,
+  tableMinDiff: number,
+  tableMinPct: number,
+): boolean {
+  const passesDiff =
+    tableMinDiff <= 0 ||
+    (r.diffVsPrevYear !== null && Math.abs(r.diffVsPrevYear) >= tableMinDiff);
+  const passesPct =
+    tableMinPct <= 0 ||
+    (r.percentChangeVsPrevYear !== null
+      ? Math.abs(r.percentChangeVsPrevYear) >= tableMinPct
+      : r.diffVsPrevYear !== null && r.diffVsPrevYear > 0);
+  return passesDiff && passesPct;
+}
+
+export function filterComparisonRowsByThresholds(
+  filtered: CategoryComparisonRow[],
+  immediatePrior: number | null,
+  tableMinDiff: number,
+  tableMinPct: number,
+): CategoryComparisonRow[] {
+  if (immediatePrior === null || (tableMinDiff <= 0 && tableMinPct <= 0)) {
+    return filtered;
+  }
+  const matchingIds = new Set<string>();
+  for (const r of filtered) {
+    if (rowPassesComparisonThresholds(r, tableMinDiff, tableMinPct)) {
+      matchingIds.add(r.id);
+      if (r.parentId) matchingIds.add(r.parentId);
+    }
+  }
+  return filtered.filter((r) => matchingIds.has(r.id));
+}
+
+export function sortComparisonRowsHierarchy(
+  filtered: CategoryComparisonRow[],
+  sortBy: ComparisonSortBy,
+  collapsedParents: Set<string>,
+): CategoryComparisonRow[] {
+  if (sortBy === "name") return filtered;
+
+  const comparator = (a: CategoryComparisonRow, b: CategoryComparisonRow) => {
+    if (sortBy === "spend") return b.focusYearAvg - a.focusYearAvg;
+    if (sortBy === "diff_desc")
+      return (b.diffVsPrevYear ?? 0) - (a.diffVsPrevYear ?? 0);
+    return (a.diffVsPrevYear ?? 0) - (b.diffVsPrevYear ?? 0);
+  };
+
+  const topLevel = filtered.filter((r) => !r.isChild).sort(comparator);
+  const reordered: CategoryComparisonRow[] = [];
+  for (const parent of topLevel) {
+    reordered.push(parent);
+    if (parent.isParent && !collapsedParents.has(parent.id)) {
+      const children = filtered
+        .filter((r) => r.parentId === parent.id)
+        .sort(comparator);
+      for (const c of children) reordered.push(c);
+    }
+  }
+  return reordered;
+}
+
+export function filterAndSortComparisonRows(
+  rows: CategoryComparisonRow[],
+  options: {
+    showInactive: boolean;
+    searchQuery: string;
+    collapsedParents: Set<string>;
+    sortBy: ComparisonSortBy;
+    immediatePrior: number | null;
+    tableMinDiff: number;
+    tableMinPct: number;
+  },
+): CategoryComparisonRow[] {
+  let filtered = options.showInactive
+    ? rows
+    : rows.filter((r) => r.hasActivityAnyYear);
+  filtered = filterComparisonRowsBySearch(rows, filtered, options.searchQuery);
+  filtered = filterComparisonRowsByThresholds(
+    filtered,
+    options.immediatePrior,
+    options.tableMinDiff,
+    options.tableMinPct,
+  );
+  filtered = filtered.filter(
+    (r) =>
+      !(r.isChild && r.parentId && options.collapsedParents.has(r.parentId)),
+  );
+  return sortComparisonRowsHierarchy(
+    filtered,
+    options.sortBy,
+    options.collapsedParents,
+  );
+}
+
+export function parsePositiveThreshold(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+export function rowPassesChartThresholds(
+  r: CategoryComparisonRow,
+  immediatePrior: number | null,
+  dollarThreshold: number,
+  pctThreshold: number,
+): boolean {
+  if (immediatePrior === null) return true;
+  if (
+    dollarThreshold > 0 &&
+    (r.diffVsPrevYear === null || Math.abs(r.diffVsPrevYear) <= dollarThreshold)
+  ) {
+    return false;
+  }
+  if (pctThreshold > 0) {
+    const passesPct =
+      r.percentChangeVsPrevYear !== null
+        ? Math.abs(r.percentChangeVsPrevYear) > pctThreshold
+        : r.diffVsPrevYear !== null && r.diffVsPrevYear > 0;
+    if (!passesPct) return false;
+  }
+  return true;
+}
+
+export function computeMaxComparisonChartBar(
+  rows: CategoryComparisonRow[],
+  activeComparedYears: number[],
+  isAnnual: boolean,
+): number {
+  let max = 100;
+  for (const cat of rows) {
+    for (const y of activeComparedYears) {
+      const stat = cat.byYear.get(y);
+      const val = isAnnual ? (stat?.total ?? 0) : (stat?.monthlyAvg ?? 0);
+      if (val > max) max = val;
+    }
+  }
+  return max;
+}
