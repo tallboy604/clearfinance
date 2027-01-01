@@ -6,6 +6,7 @@ import type {
   FirePerson,
   FirePortfolioAsset,
   FirePortfolioAssetType,
+  FireSecurity,
 } from "../types/fire";
 import { generateId, maskAccountNumber } from "./defaults";
 import {
@@ -16,11 +17,13 @@ import {
   STANDARD_GEOGRAPHIES,
 } from "./fireDefaults";
 import {
+  buildSecurityByIdMap,
   getActiveRangeStatus,
   getEffectiveAccountActiveStatus,
   getInstitutionActiveRange,
   getInstitutionKey,
   getOwnerDisplayName,
+  resolveEffectiveAssetAllocations,
 } from "./firePortfolio";
 
 export type HierarchyStatusFilter = "active" | "all" | "inactive";
@@ -82,8 +85,13 @@ function matchesOwnerFilter(
   return normalized === null && Boolean(jointOwnerIds?.includes(filterOwner));
 }
 
-function matchesClassOrGeoQuery(asset: FirePortfolioAsset, q: string): boolean {
-  const classMatch = (asset.allocations ?? []).some((al) => {
+function matchesClassOrGeoQuery(
+  asset: FirePortfolioAsset,
+  q: string,
+  securityById: ReadonlyMap<string, FireSecurity>,
+): boolean {
+  const resolved = resolveEffectiveAssetAllocations(asset, securityById);
+  const classMatch = (resolved.allocations ?? []).some((al) => {
     const ac = STANDARD_ASSET_CLASSES.find((c) => c.id === al.assetClassId);
     return (
       ac?.name.toLowerCase().includes(q) ||
@@ -91,7 +99,7 @@ function matchesClassOrGeoQuery(asset: FirePortfolioAsset, q: string): boolean {
     );
   });
   if (classMatch) return true;
-  return (asset.geographyAllocations ?? []).some((geo) => {
+  return (resolved.geographyAllocations ?? []).some((geo) => {
     const def = STANDARD_GEOGRAPHIES.find((g) => g.id === geo.geographyId);
     return (
       def?.name.toLowerCase().includes(q) ||
@@ -107,6 +115,7 @@ function assetMatchesFilters(
     filterType: "__ALL__" | FirePortfolioAssetType;
     q: string;
     people: FirePerson[];
+    securityById: ReadonlyMap<string, FireSecurity>;
   },
 ): boolean {
   if (
@@ -124,12 +133,17 @@ function assetMatchesFilters(
     asset.ownerId === null ? asset.jointOwnerIds : undefined,
   ).toLowerCase();
   const typeLabel = getPortfolioAssetTypeLabel(asset.type).toLowerCase();
+  const sec = asset.securityId
+    ? params.securityById.get(asset.securityId)
+    : undefined;
   return (
     asset.name.toLowerCase().includes(params.q) ||
     asset.institution.toLowerCase().includes(params.q) ||
     ownerName.includes(params.q) ||
     typeLabel.includes(params.q) ||
-    matchesClassOrGeoQuery(asset, params.q)
+    Boolean(sec?.symbol.toLowerCase().includes(params.q)) ||
+    Boolean(sec?.name.toLowerCase().includes(params.q)) ||
+    matchesClassOrGeoQuery(asset, params.q, params.securityById)
   );
 }
 
@@ -244,6 +258,7 @@ function buildAccountNode(
     filterType: "__ALL__" | FirePortfolioAssetType;
     q: string;
     people: FirePerson[];
+    securityById: ReadonlyMap<string, FireSecurity>;
   },
 ) {
   const activeStatus = getEffectiveAccountActiveStatus(
@@ -296,6 +311,7 @@ function buildInstitutionNode(
     filterType: "__ALL__" | FirePortfolioAssetType;
     q: string;
     people: FirePerson[];
+    securityById: ReadonlyMap<string, FireSecurity>;
   },
 ) {
   const instKey = getInstitutionKey(instName);
@@ -372,6 +388,7 @@ export function buildHierarchyTree(params: {
   allInstitutions: string[];
   accounts: FireAccount[];
   assets: FirePortfolioAsset[];
+  securities?: FireSecurity[];
   people: FirePerson[];
   searchQuery: string;
   filterOwner: string;
@@ -386,6 +403,7 @@ export function buildHierarchyTree(params: {
     params.filterOwner !== "__ALL__" ||
     params.filterType !== "__ALL__";
   const accountIdSet = new Set(params.accounts.map((a) => a.id));
+  const securityById = buildSecurityByIdMap(params.securities);
   const assetsByAccountId = new Map<string, FirePortfolioAsset[]>();
   const unlinked: FirePortfolioAsset[] = [];
 
@@ -408,6 +426,7 @@ export function buildHierarchyTree(params: {
     filterType: params.filterType,
     q,
     people: params.people,
+    securityById,
   };
 
   const hierarchyNodes = params.allInstitutions

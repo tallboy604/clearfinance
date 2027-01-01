@@ -1,15 +1,28 @@
-import { Building2, Eye, Info, Plus, Users, Wallet, X } from "lucide-react";
-import type { FirePortfolioAsset } from "../types/fire";
+import {
+  Building2,
+  Eye,
+  Info,
+  Layers,
+  Plus,
+  Users,
+  Wallet,
+  X,
+} from "lucide-react";
+import type { FirePortfolioAsset, FireSecurity } from "../types/fire";
 import { HierarchyAssetCard } from "./FirePortfolioHierarchySections";
 
 export function HierarchyHeaderBar({
   hasActiveNode,
+  viewMode,
+  onChangeViewMode,
   onGoToPeople,
   onOpenAddInstitution,
   onOpenAddAccount,
   onOpenAddAsset,
 }: {
   hasActiveNode: boolean;
+  viewMode: "account" | "security";
+  onChangeViewMode: (next: "account" | "security") => void;
   onGoToPeople: () => void;
   onOpenAddInstitution: () => void;
   onOpenAddAccount: () => void;
@@ -18,12 +31,46 @@ export function HierarchyHeaderBar({
   return (
     <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
       <div className="min-w-0">
-        <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-          Assets
-        </h2>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          Select a financial institution to view and manage its accounts and
-          assets.
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
+            Assets
+          </h2>
+          <fieldset
+            aria-label="Asset grouping"
+            className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-900/60 p-0.5"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeViewMode("account")}
+              aria-pressed={viewMode === "account"}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                viewMode === "account"
+                  ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              <Building2 className="w-3 h-3 shrink-0" />
+              <span>By Account</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeViewMode("security")}
+              aria-pressed={viewMode === "security"}
+              className={`px-2 py-0.5 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors cursor-pointer ${
+                viewMode === "security"
+                  ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              <Layers className="w-3 h-3 shrink-0" />
+              <span>By Stock / ETF</span>
+            </button>
+          </fieldset>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+          {viewMode === "security"
+            ? "View shared Stocks & ETFs grouped across accounts alongside manual holdings."
+            : "Select a financial institution to view and manage its accounts and assets."}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 self-start lg:self-auto">
@@ -188,12 +235,14 @@ export function HierarchyFilteredEmptyState({
 
 export function UnassignedAssetsPanel({
   assets,
+  securityById,
   totalBalance,
   fmt,
   onOpenEditAsset,
   onDeleteAsset,
 }: {
   assets: FirePortfolioAsset[];
+  securityById?: ReadonlyMap<string, FireSecurity>;
   totalBalance: number;
   fmt: (val: number) => string;
   onOpenEditAsset: (asset: FirePortfolioAsset) => void;
@@ -218,6 +267,7 @@ export function UnassignedAssetsPanel({
           <HierarchyAssetCard
             key={asset.id}
             asset={asset}
+            securityById={securityById}
             totalBalance={totalBalance}
             fmt={fmt}
             onOpenEditAsset={onOpenEditAsset}

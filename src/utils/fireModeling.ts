@@ -11,6 +11,10 @@ import {
   STANDARD_GEOGRAPHIES,
 } from "./fireDefaults";
 import { periodicItemOccursInYear } from "./fireExpenseWorksheet";
+import {
+  buildSecurityByIdMap,
+  resolveEffectiveAssetAllocations,
+} from "./firePortfolio";
 import { resolveProjectionInputs } from "./fireProjection";
 import { computeAnnualTax, computeRetirementNeedToday } from "./fireTax";
 import {
@@ -204,12 +208,17 @@ function accumulateAssetClassMixForAsset(
   asset: FirePortfolio["assets"][number],
   val: number,
   seenClasses: Set<string>,
+  securityById: ReadonlyMap<
+    string,
+    NonNullable<FirePortfolio["securities"]>[number]
+  >,
 ): { equityAmt: number; bondAmt: number; fallbackAmt: number } {
   let equityAmt = 0;
   let bondAmt = 0;
   let allocatedPct = 0;
+  const resolved = resolveEffectiveAssetAllocations(asset, securityById);
 
-  for (const alloc of asset.allocations ?? []) {
+  for (const alloc of resolved.allocations ?? []) {
     if (!isStandardAssetClassId(alloc.assetClassId)) continue;
     const usablePct = computeUsableAllocPct(alloc.percentage, allocatedPct);
     if (usablePct <= 0) continue;
@@ -234,10 +243,15 @@ function accumulateGeographyMixForAsset(
   asset: FirePortfolio["assets"][number],
   val: number,
   geoAmounts: Record<FireGeographyId, number>,
+  securityById: ReadonlyMap<
+    string,
+    NonNullable<FirePortfolio["securities"]>[number]
+  >,
 ): number {
   let geoAllocPct = 0;
   let added = 0;
-  for (const geo of asset.geographyAllocations ?? []) {
+  const resolved = resolveEffectiveAssetAllocations(asset, securityById);
+  for (const geo of resolved.geographyAllocations ?? []) {
     if (!isStandardGeographyId(geo.geographyId)) continue;
     const pct = Number.isFinite(geo.percentage)
       ? Math.max(0, Math.min(100, geo.percentage))
@@ -273,6 +287,7 @@ export function derivePortfolioAssetMix(
   portfolio: FirePortfolio | undefined,
 ): DerivedPortfolioMix {
   const assets = portfolio?.assets ?? [];
+  const securityById = buildSecurityByIdMap(portfolio?.securities);
 
   let equityAmt = 0;
   let bondAmt = 0;
@@ -291,11 +306,21 @@ export function derivePortfolioAssetMix(
     const val = Number.isFinite(asset.value) ? Math.max(0, asset.value) : 0;
     if (val <= 0) continue;
     totalPortfolioValue += val;
-    const classMix = accumulateAssetClassMixForAsset(asset, val, seenClasses);
+    const classMix = accumulateAssetClassMixForAsset(
+      asset,
+      val,
+      seenClasses,
+      securityById,
+    );
     equityAmt += classMix.equityAmt;
     bondAmt += classMix.bondAmt;
     usedTypeFallbackAmount += classMix.fallbackAmt;
-    geoTotalAmt += accumulateGeographyMixForAsset(asset, val, geoAmounts);
+    geoTotalAmt += accumulateGeographyMixForAsset(
+      asset,
+      val,
+      geoAmounts,
+      securityById,
+    );
   }
 
   if (totalPortfolioValue <= 0) {

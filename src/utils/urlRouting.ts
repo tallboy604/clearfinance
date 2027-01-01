@@ -17,7 +17,8 @@ export type FireNavTab =
   | "settings";
 export type FireProjectionSubTab =
   "overview" | "basic" | "montecarlo" | "backtesting";
-export type FirePortfolioSubTab = "overview" | "assets" | "valuations";
+export type FirePortfolioSubTab =
+  "overview" | "assets" | "securities" | "valuations";
 export type FireIncomeSubTab =
   "overview" | "employment" | "pensions" | "windfalls";
 export type FireExpenseSubTab = "overview" | "regular" | "infrequent" | "tax";
@@ -71,7 +72,7 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|manage(?:\/(?:categories|tags|rules|accounts))?|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|securities|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|manage(?:\/(?:categories|tags|rules|accounts))?|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
 
 const REDIRECT_ROUTE_PARAM = "__route";
 
@@ -359,7 +360,9 @@ function applyFirePortfolioSubTab(tertiary: string, tabs: ParsedNavTabs): void {
   tabs.fireTab = "portfolio";
   if (tertiary === "asset-classes") {
     tabs.firePortfolioSubTab = "assets";
-  } else if (["overview", "assets", "valuations"].includes(tertiary)) {
+  } else if (
+    ["overview", "assets", "securities", "valuations"].includes(tertiary)
+  ) {
     tabs.firePortfolioSubTab = tertiary as FirePortfolioSubTab;
   }
 }
@@ -943,6 +946,7 @@ const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
   },
   portfolio: {
     assets: "Assets",
+    securities: "Stocks & ETFs",
     valuations: "Valuations",
     overview: "Overview",
   },

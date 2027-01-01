@@ -5,6 +5,7 @@ import {
   ChevronRight,
   Globe,
   Landmark,
+  LineChart,
   PiggyBank,
   Plus,
   RotateCcw,
@@ -12,20 +13,25 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import type {
   FireAccount,
   FireActiveDateRange,
   FirePerson,
   FirePortfolioAssetType,
+  FireSecurity,
 } from "../types/fire";
-import { maskAccountNumber } from "../utils/defaults";
+import { generateId, maskAccountNumber } from "../utils/defaults";
 import {
   getPortfolioAssetTypeLabel,
+  getTodayIsoDate,
   mapAccountToPortfolioAssetType,
   STANDARD_ASSET_CLASSES,
   STANDARD_GEOGRAPHIES,
 } from "../utils/fireDefaults";
 import {
+  computeSecurityHoldingValue,
+  formatSecurityUnits,
   getEffectiveAccountActiveStatus,
   getOwnerDisplayName,
 } from "../utils/firePortfolio";
@@ -33,6 +39,7 @@ import {
   ASSET_CLASS_ALLOCATION_PRESETS,
   type DraftAssetValuationEntry,
   formatInactiveAccountStatusLabel,
+  parseNonNegUnits,
 } from "../utils/portfolioAssetModalHelpers";
 import { NumericInput } from "./NumericInput";
 import { PersonBadge } from "./PersonBadge";
@@ -411,12 +418,15 @@ function ExistingValuationDateLabel({
 
 interface AssetValuationDraftRowProps {
   row: DraftAssetValuationEntry;
+  linkedSecurity: FireSecurity | null;
+  fmt?: (n: number) => string;
   matchesExisting: boolean;
   isCurrentSnapshot: boolean;
   isOutOfRange: boolean;
   highlightedRowRef?: React.RefObject<HTMLDivElement | null>;
   onChangeDate: (key: string, nextDate: string) => void;
   onChangeAmount: (key: string, nextAmount: string) => void;
+  onChangeUnits?: (key: string, nextUnits: string) => void;
   onRemoveNew: (key: string) => void;
   onToggleDelete: (key: string) => void;
 }
@@ -474,14 +484,112 @@ function ValuationRowActionButton({
   );
 }
 
+function formatLinkedUnitsHint(
+  row: DraftAssetValuationEntry,
+  computedSecurityVal: number,
+  fmt: (n: number) => string,
+): string {
+  if (row.units.trim() !== "") return `= ${fmt(computedSecurityVal)}`;
+  if (row.amount.trim() !== "")
+    return `Legacy: ${fmt(Number(row.amount) || 0)}`;
+  return "—";
+}
+
+function AssetValuationLinkedUnitsCell({
+  row,
+  linkedSecurity,
+  fmt,
+  isDeleted,
+  isCurrentSnapshot,
+  onChangeUnits,
+}: {
+  row: DraftAssetValuationEntry;
+  linkedSecurity: FireSecurity;
+  fmt?: (n: number) => string;
+  isDeleted: boolean;
+  isCurrentSnapshot: boolean;
+  onChangeUnits: (key: string, nextUnits: string) => void;
+}) {
+  const priceOnDate = row.unitPriceOnDate ?? linkedSecurity.unitPrice;
+  const parsedUnits = row.units.trim() === "" ? 0 : parseNonNegUnits(row.units);
+  const computedSecurityVal = computeSecurityHoldingValue(
+    parsedUnits,
+    priceOnDate,
+  );
+
+  return (
+    <div className="flex flex-col items-end">
+      <div className="relative w-24 sm:w-28">
+        <NumericInput
+          value={row.units.trim() === "" ? null : Number(row.units)}
+          min={0}
+          step="any"
+          disabled={isDeleted}
+          allowEmpty
+          onEmpty={() => onChangeUnits(row.key, "")}
+          onChange={(n) => onChangeUnits(row.key, String(n))}
+          ariaLabel={`Units for ${row.date || "new valuation"}`}
+          placeholder="units"
+          className="w-full"
+          inputClassName={getValuationInputClassName(
+            isDeleted,
+            isCurrentSnapshot,
+          )}
+        />
+      </div>
+      {!isDeleted && fmt && (
+        <span className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight mt-0.5">
+          {formatLinkedUnitsHint(row, computedSecurityVal, fmt)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function AssetValuationManualCell({
+  row,
+  isDeleted,
+  isCurrentSnapshot,
+  onChangeAmount,
+}: {
+  row: DraftAssetValuationEntry;
+  isDeleted: boolean;
+  isCurrentSnapshot: boolean;
+  onChangeAmount: (key: string, nextAmount: string) => void;
+}) {
+  return (
+    <div className="relative w-24 sm:w-28">
+      <NumericInput
+        value={row.amount.trim() === "" ? null : Number(row.amount)}
+        min={0}
+        step={1}
+        disabled={isDeleted}
+        allowEmpty
+        onEmpty={() => onChangeAmount(row.key, "")}
+        onChange={(n) => onChangeAmount(row.key, String(Math.round(n)))}
+        ariaLabel={`Balance for ${row.date || "new valuation"}`}
+        placeholder={row.isRecorded ? "0" : "—"}
+        className="w-full"
+        inputClassName={getValuationInputClassName(
+          isDeleted,
+          isCurrentSnapshot,
+        )}
+      />
+    </div>
+  );
+}
+
 function AssetValuationDraftRow({
   row,
+  linkedSecurity,
+  fmt,
   matchesExisting,
   isCurrentSnapshot,
   isOutOfRange,
   highlightedRowRef,
   onChangeDate,
   onChangeAmount,
+  onChangeUnits,
   onRemoveNew,
   onToggleDelete,
 }: AssetValuationDraftRowProps) {
@@ -518,24 +626,23 @@ function AssetValuationDraftRow({
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
-        <div className="relative w-24 sm:w-28">
-          <NumericInput
-            value={row.amount.trim() === "" ? null : Number(row.amount)}
-            min={0}
-            step={1}
-            disabled={isDeleted}
-            allowEmpty
-            onEmpty={() => onChangeAmount(row.key, "")}
-            onChange={(n) => onChangeAmount(row.key, String(Math.round(n)))}
-            ariaLabel={`Balance for ${row.date || "new valuation"}`}
-            placeholder={row.isRecorded ? "0" : "—"}
-            className="w-full"
-            inputClassName={getValuationInputClassName(
-              isDeleted,
-              isCurrentSnapshot,
-            )}
+        {linkedSecurity && onChangeUnits ? (
+          <AssetValuationLinkedUnitsCell
+            row={row}
+            linkedSecurity={linkedSecurity}
+            fmt={fmt}
+            isDeleted={isDeleted}
+            isCurrentSnapshot={isCurrentSnapshot}
+            onChangeUnits={onChangeUnits}
           />
-        </div>
+        ) : (
+          <AssetValuationManualCell
+            row={row}
+            isDeleted={isDeleted}
+            isCurrentSnapshot={isCurrentSnapshot}
+            onChangeAmount={onChangeAmount}
+          />
+        )}
         <ValuationRowActionButton
           row={row}
           isOutOfRange={isOutOfRange}
@@ -549,6 +656,8 @@ function AssetValuationDraftRow({
 
 interface ValuationsHistorySectionProps {
   rows: DraftAssetValuationEntry[];
+  linkedSecurity?: FireSecurity | null;
+  fmt?: (n: number) => string;
   highlightedValuationId: string | null;
   highlightedRowRef: React.RefObject<HTMLDivElement | null>;
   selectedDraftAccount: FireAccount | null;
@@ -556,12 +665,15 @@ interface ValuationsHistorySectionProps {
   onAddRow: () => void;
   onChangeDate: (key: string, nextDate: string) => void;
   onChangeAmount: (key: string, nextAmount: string) => void;
+  onChangeUnits?: (key: string, nextUnits: string) => void;
   onRemoveNew: (key: string) => void;
   onToggleDelete: (key: string) => void;
 }
 
 export function ValuationsHistorySection({
   rows,
+  linkedSecurity = null,
+  fmt,
   highlightedValuationId,
   highlightedRowRef,
   selectedDraftAccount,
@@ -569,6 +681,7 @@ export function ValuationsHistorySection({
   onAddRow,
   onChangeDate,
   onChangeAmount,
+  onChangeUnits,
   onRemoveNew,
   onToggleDelete,
 }: ValuationsHistorySectionProps) {
@@ -576,7 +689,9 @@ export function ValuationsHistorySection({
     <div className="pt-1.5 border-t border-slate-200 dark:border-slate-800 space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Valuations ({rows.length})
+          {linkedSecurity
+            ? `Unit History (${rows.length})`
+            : `Valuations (${rows.length})`}
         </span>
         <button
           type="button"
@@ -614,17 +729,282 @@ export function ValuationsHistorySection({
             <AssetValuationDraftRow
               key={row.key}
               row={row}
+              linkedSecurity={linkedSecurity}
+              fmt={fmt}
               matchesExisting={matchesExisting}
               isCurrentSnapshot={isCurrentSnapshot}
               isOutOfRange={isOutOfRange}
               highlightedRowRef={highlightedRowRef}
               onChangeDate={onChangeDate}
               onChangeAmount={onChangeAmount}
+              onChangeUnits={onChangeUnits}
               onRemoveNew={onRemoveNew}
               onToggleDelete={onToggleDelete}
             />
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+export function SecurityPickerSection({
+  securities,
+  selectedSecurityId,
+  unitsStr,
+  currency,
+  defaultDate,
+  fmt,
+  onSelectSecurity,
+  onChangeUnits,
+  onCreateInlineSecurity,
+}: {
+  securities: FireSecurity[];
+  selectedSecurityId: string;
+  unitsStr: string;
+  currency: string;
+  defaultDate: string;
+  fmt: (n: number) => string;
+  onSelectSecurity: (id: string) => void;
+  onChangeUnits: (nextUnits: string) => void;
+  onCreateInlineSecurity: (sec: FireSecurity) => void;
+}) {
+  const [showQuickCreate, setShowQuickCreate] = useState(
+    securities.length === 0,
+  );
+  const [quickSymbol, setQuickSymbol] = useState("");
+  const [quickName, setQuickName] = useState("");
+  const [quickPrice, setQuickPrice] = useState("");
+
+  const selectedSec =
+    securities.find((s) => s.id === selectedSecurityId) ?? null;
+  const safeUnits = unitsStr.trim() === "" ? 0 : parseNonNegUnits(unitsStr);
+  const computedValue = selectedSec
+    ? computeSecurityHoldingValue(safeUnits, selectedSec.unitPrice)
+    : 0;
+
+  const sortedSecurities = [...securities].sort((a, b) =>
+    a.symbol.localeCompare(b.symbol, undefined, { sensitivity: "base" }),
+  );
+
+  const handleQuickCreate = () => {
+    const cleanSymbol = quickSymbol.trim().toUpperCase();
+    const cleanName = quickName.trim();
+    if (!cleanSymbol || !cleanName) return;
+    const rawPrice = Number(quickPrice);
+    const cleanPrice = Number.isFinite(rawPrice)
+      ? Math.max(0, Math.round(rawPrice * 1e6) / 1e6)
+      : 0;
+    const created: FireSecurity = {
+      id: generateId("sec"),
+      symbol: cleanSymbol,
+      name: cleanName,
+      unitPrice: cleanPrice,
+      priceAsOfDate: defaultDate || getTodayIsoDate(),
+    };
+    onCreateInlineSecurity(created);
+    setQuickSymbol("");
+    setQuickName("");
+    setQuickPrice("");
+    setShowQuickCreate(false);
+  };
+
+  return (
+    <div className="rounded-xl border border-slate-200 dark:border-slate-700/90 bg-white dark:bg-[#161D22] p-2.5 sm:p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[10.5px] sm:text-[11px] font-semibold text-slate-700 dark:text-slate-200">
+          <LineChart className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+          <span>Tracked Stock / ETF</span>
+        </span>
+        {securities.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowQuickCreate((prev) => !prev)}
+            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer"
+          >
+            {showQuickCreate ? (
+              <>
+                <X className="w-3 h-3" />
+                Cancel new
+              </>
+            ) : (
+              <>
+                <Plus className="w-3 h-3" />
+                New Stock / ETF
+              </>
+            )}
+          </button>
+        )}
+      </div>
+
+      {securities.length > 0 && (
+        <select
+          aria-label="Select tracked Stock or ETF"
+          value={selectedSecurityId}
+          onChange={(e) => onSelectSecurity(e.target.value)}
+          className="w-full min-h-[34px] sm:min-h-[36px] bg-slate-50 dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+        >
+          <option value="">Choose a Stock or ETF…</option>
+          {sortedSecurities.map((sec) => (
+            <option key={sec.id} value={sec.id}>
+              {sec.symbol} — {sec.name} ({currency} {sec.unitPrice.toFixed(2)})
+            </option>
+          ))}
+        </select>
+      )}
+
+      {showQuickCreate && (
+        <div className="rounded-lg border border-blue-200/80 dark:border-blue-900/70 bg-blue-50/40 dark:bg-blue-950/20 p-2.5 space-y-2">
+          <p className="text-[10.5px] font-semibold text-blue-900 dark:text-blue-200">
+            Quick Add Stock / ETF
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+            <input
+              type="text"
+              value={quickSymbol}
+              onChange={(e) => setQuickSymbol(e.target.value)}
+              placeholder="Ticker (e.g. XEQT.TO)"
+              aria-label="New ticker symbol"
+              className="min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs font-mono uppercase text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+            <input
+              type="text"
+              value={quickName}
+              onChange={(e) => setQuickName(e.target.value)}
+              placeholder="Name"
+              aria-label="New security name"
+              className="min-h-[32px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+            />
+            <NumericInput
+              value={quickPrice.trim() === "" ? null : Number(quickPrice)}
+              min={0}
+              step={0.01}
+              allowEmpty
+              onEmpty={() => setQuickPrice("")}
+              onChange={(n) => setQuickPrice(String(n))}
+              placeholder={`Price (${currency})`}
+              ariaLabel="New security unit price"
+              className="w-full"
+              inputClassName="min-h-[32px] rounded-lg px-2 py-1 text-xs text-right"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={!quickSymbol.trim() || !quickName.trim()}
+              onClick={handleQuickCreate}
+              className="min-h-[28px] px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-45 text-white text-[11px] font-medium cursor-pointer"
+            >
+              Create & Select
+            </button>
+          </div>
+        </div>
+      )}
+
+      {selectedSec && (
+        <div className="grid grid-cols-1 sm:grid-cols-[150px_minmax(0,1fr)] gap-2 items-center pt-0.5">
+          <div>
+            <label
+              htmlFor="linked-asset-units-input"
+              className="block text-[10.5px] font-medium text-slate-600 dark:text-slate-400 mb-0.5"
+            >
+              Shares / Units Held
+            </label>
+            <NumericInput
+              id="linked-asset-units-input"
+              value={unitsStr.trim() === "" ? null : Number(unitsStr)}
+              min={0}
+              step="any"
+              allowEmpty
+              onEmpty={() => onChangeUnits("")}
+              onChange={(n) => onChangeUnits(String(n))}
+              placeholder="0"
+              className="w-full"
+              inputClassName="min-h-[34px] rounded-lg px-2.5 py-1 text-xs sm:text-sm text-right"
+            />
+          </div>
+
+          <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-800 px-2.5 py-1.5 text-right sm:text-left">
+            <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Calculated Holding Value
+            </p>
+            <p className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50">
+              {fmt(computedValue)}
+            </p>
+            <p className="font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400">
+              {formatSecurityUnits(safeUnits)} × {currency}{" "}
+              {selectedSec.unitPrice.toFixed(2)} ({selectedSec.priceAsOfDate})
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function InheritedAllocationsBanner({
+  security,
+  overrideAllocations,
+  onToggleOverride,
+}: {
+  security: FireSecurity;
+  overrideAllocations: boolean;
+  onToggleOverride: (override: boolean) => void;
+}) {
+  const classLabels = (security.allocations ?? [])
+    .map((a) => {
+      const def = STANDARD_ASSET_CLASSES.find((c) => c.id === a.assetClassId);
+      return def ? `${def.shortName} ${a.percentage}%` : null;
+    })
+    .filter(Boolean);
+  const geoLabels = (security.geographyAllocations ?? [])
+    .map((g) => {
+      const def = STANDARD_GEOGRAPHIES.find((c) => c.id === g.geographyId);
+      return def ? `${def.shortName} ${g.percentage}%` : null;
+    })
+    .filter(Boolean);
+
+  return (
+    <div className="pt-1.5 sm:pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] px-3 py-2 space-y-1.5">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <span className="text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+            Allocations (
+            {overrideAllocations
+              ? "Custom Override"
+              : `Inherited from ${security.symbol}`}
+            )
+          </span>
+          <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-blue-600 dark:text-blue-400 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={overrideAllocations}
+              onChange={(e) => onToggleOverride(e.target.checked)}
+              className="rounded border-slate-300 dark:border-slate-600 text-blue-600 focus:ring-blue-500"
+            />
+            <span>Override for this holding</span>
+          </label>
+        </div>
+        {!overrideAllocations && (
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 space-y-0.5">
+            <p>
+              Asset Class:{" "}
+              <span className="font-mono text-slate-700 dark:text-slate-300">
+                {classLabels.length > 0
+                  ? classLabels.join(" · ")
+                  : "Unallocated"}
+              </span>
+            </p>
+            {geoLabels.length > 0 && (
+              <p>
+                Geography:{" "}
+                <span className="font-mono text-slate-700 dark:text-slate-300">
+                  {geoLabels.join(" · ")}
+                </span>
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

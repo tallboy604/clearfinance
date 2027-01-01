@@ -70,6 +70,24 @@ export interface FireGeographyAllocation {
   percentage: number; // 0..100
 }
 
+export interface FireSecurity {
+  id: string;
+  /** Ticker or short identifier, e.g. "XEQT.TO", "VTI", "VFV.TO" */
+  symbol: string;
+  /** Descriptive name, e.g. "iShares Core Equity ETF Portfolio" */
+  name: string;
+  /** Latest unit / share price in plan currency */
+  unitPrice: number;
+  /** Optional YYYY-MM-DD date when unitPrice was recorded */
+  priceAsOfDate?: string;
+  /** Optional note */
+  notes?: string;
+  /** Shared Asset Class allocations inherited by linked assets unless overridden */
+  allocations?: FireAssetClassAllocation[];
+  /** Shared Geography allocations inherited by linked assets unless overridden */
+  geographyAllocations?: FireGeographyAllocation[];
+}
+
 export interface FirePortfolioAsset {
   id: string;
   /** Linked FireAccount id; institution, ownerId, jointOwnerIds, and type are derived from this account */
@@ -81,6 +99,12 @@ export interface FirePortfolioAsset {
   name: string;
   type: FirePortfolioAssetType;
   value: number;
+  /** Optional linked FireSecurity id; when set, value = units * security.unitPrice */
+  securityId?: string | null;
+  /** Number of shares/units held when linked to a FireSecurity */
+  units?: number;
+  /** When true alongside securityId, use this asset's own allocations instead of inheriting from the Security */
+  overrideSecurityAllocations?: boolean;
   allocations?: FireAssetClassAllocation[];
   geographyAllocations?: FireGeographyAllocation[];
 }
@@ -91,12 +115,18 @@ export interface FirePortfolioValuation {
   values: Record<string, number>; // assetId -> dollar value
   /** Optional per-asset valuation dates (YYYY-MM-DD) when carried forward vs updated on date */
   assetDates?: Record<string, string>;
+  /** Optional shared Stock/ETF unit prices recorded on this valuation date (securityId -> unitPrice) */
+  securityPrices?: Record<string, number>;
+  /** Optional per-asset share/unit counts recorded on this valuation date (assetId -> units) */
+  assetUnits?: Record<string, number>;
   note?: string;
 }
 
 export interface FirePortfolio {
   asOfDate: string; // YYYY-MM-DD (synced with latest valuation date)
   assets: FirePortfolioAsset[];
+  /** Shared Stocks & ETFs used to centralize valuation prices and allocations across accounts */
+  securities?: FireSecurity[];
   /** @deprecated Legacy custom asset classes; replaced by standard retirement asset classes */
   assetClasses?: FireAssetClass[];
   valuations?: FirePortfolioValuation[];

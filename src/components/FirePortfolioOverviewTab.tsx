@@ -824,7 +824,7 @@ function AnnualTableAccountRow({
               <>
                 <span
                   aria-hidden="true"
-                  className="text-[10px] text-slate-400 dark:text-slate-500"
+                  className="hidden sm:inline text-[10px] text-slate-400 dark:text-slate-500"
                 >
                   ·
                 </span>
@@ -833,8 +833,10 @@ function AnnualTableAccountRow({
                   people={people}
                   jointOwnerIds={sub.jointOwnerIds}
                   iconClassName="w-2.5 h-2.5 shrink-0"
-                  className="text-[10px] font-medium px-1.5 py-0.5 rounded"
+                  className="text-[10px] font-medium p-1 sm:px-1.5 sm:py-0.5 rounded"
                   showJointIcon
+                  hideLabelOnMobile
+                  title={sub.ownerLabel}
                 >
                   {sub.ownerLabel}
                 </PersonBadge>

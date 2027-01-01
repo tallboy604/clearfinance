@@ -5,6 +5,7 @@ import type {
   FirePortfolio,
   FirePortfolioAsset,
   FirePortfolioValuation,
+  FireSecurity,
 } from "../types/fire";
 import { generateId } from "./defaults";
 import {
@@ -15,6 +16,8 @@ import {
   STANDARD_GEOGRAPHIES,
 } from "./fireDefaults";
 import {
+  buildSecurityByIdMap,
+  computeSecurityHoldingValue,
   type EffectiveActiveStatus,
   formatShortActiveStatusLabel,
   getEffectiveAccountActiveStatus,
@@ -22,6 +25,7 @@ import {
   isAccountActiveOnDate,
   isAssetActiveOnDate,
   type PortfolioValuationPoint,
+  resolveEffectiveAssetAllocations,
   sortValuationsAsc,
 } from "./firePortfolio";
 
@@ -67,6 +71,9 @@ export interface InstitutionGroup extends SubtotalBucket {
 
 export interface ValAssetRow {
   asset: FirePortfolioAsset;
+  security: FireSecurity | null;
+  snapshotUnits: number | null;
+  snapshotUnitPrice: number | null;
   val: number;
   prevVal: number | null;
   diff: number | null;
@@ -222,14 +229,17 @@ function computeAllocationSplit(
 export function buildSelectedYearAssetRows(
   assets: FirePortfolioAsset[],
   selectedAnnualPoint: PortfolioValuationPoint | null,
+  securities?: FireSecurity[],
 ): SelectedYearAssetRow[] {
   if (!selectedAnnualPoint) return [];
+  const securityById = buildSecurityByIdMap(securities);
 
   return assets.map((asset) => {
     const val = Math.max(0, selectedAnnualPoint.assetValues[asset.id] ?? 0);
+    const resolved = resolveEffectiveAssetAllocations(asset, securityById);
     const classSplit = computeAllocationSplit(
       STANDARD_ASSET_CLASSES,
-      (asset.allocations ?? []).map((a) => ({
+      (resolved.allocations ?? []).map((a) => ({
         id: a.assetClassId,
         percentage: a.percentage,
       })),
@@ -237,7 +247,7 @@ export function buildSelectedYearAssetRows(
     );
     const geoSplit = computeAllocationSplit(
       STANDARD_GEOGRAPHIES,
-      (asset.geographyAllocations ?? []).map((g) => ({
+      (resolved.geographyAllocations ?? []).map((g) => ({
         id: g.geographyId,
         percentage: g.percentage,
       })),
@@ -377,6 +387,29 @@ export function buildGroupedSelectedYearAssetRows(
     .sort((a, b) => compareText(a.institution, b.institution));
 }
 
+export function computeDraftAssetResolvedValue(
+  asset: FirePortfolioAsset,
+  draftValAmounts: Record<string, string>,
+  draftSecurityPrices: Record<string, string>,
+  draftAssetUnits: Record<string, string>,
+  securityById: ReadonlyMap<string, FireSecurity>,
+): number {
+  const security = asset.securityId
+    ? (securityById.get(asset.securityId) ?? null)
+    : null;
+  if (security) {
+    const rawUnits = Number(draftAssetUnits[asset.id]);
+    const rawPrice = Number(draftSecurityPrices[security.id]);
+    const units = Number.isFinite(rawUnits) ? Math.max(0, rawUnits) : 0;
+    const price = Number.isFinite(rawPrice)
+      ? Math.max(0, rawPrice)
+      : Math.max(0, security.unitPrice);
+    return computeSecurityHoldingValue(units, price);
+  }
+  const raw = Number(draftValAmounts[asset.id]);
+  return Number.isFinite(raw) ? Math.max(0, raw) : 0;
+}
+
 export function computeDraftValuationTotal(
   assets: FirePortfolioAsset[],
   draftValAmounts: Record<string, string>,
@@ -384,6 +417,9 @@ export function computeDraftValuationTotal(
   accountById: Map<string, FireAccount>,
   institutionActiveRanges: Record<string, FireActiveDateRange> | undefined,
   showInactive: boolean,
+  draftSecurityPrices: Record<string, string> = {},
+  draftAssetUnits: Record<string, string> = {},
+  securityById: ReadonlyMap<string, FireSecurity> = new Map(),
 ): number {
   const refDate = draftValDate || getTodayIsoDate();
   let sum = 0;
@@ -399,8 +435,14 @@ export function computeDraftValuationTotal(
         continue;
       }
     }
-    const raw = Number(draftValAmounts[asset.id]);
-    if (Number.isFinite(raw) && raw > 0) sum += raw;
+    const val = computeDraftAssetResolvedValue(
+      asset,
+      draftValAmounts,
+      draftSecurityPrices,
+      draftAssetUnits,
+      securityById,
+    );
+    if (val > 0) sum += val;
   }
   return sum;
 }
@@ -620,6 +662,7 @@ interface ValAssetGroupBuildContext {
   selectedValuationIndex: number;
   fullTimeline: PortfolioValuationPoint[];
   accountById: Map<string, FireAccount>;
+  securityById: ReadonlyMap<string, FireSecurity>;
   institutionActiveRanges: Record<string, FireActiveDateRange> | undefined;
   people: FirePerson[];
 }
@@ -695,6 +738,35 @@ function computeDiffStats(
   return { diff, diffPct: compareVal > 0 ? (diff / compareVal) * 100 : null };
 }
 
+function resolveSnapshotSecurityFields(
+  asset: FirePortfolioAsset,
+  ctx: ValAssetGroupBuildContext,
+): {
+  security: FireSecurity | null;
+  snapshotUnits: number | null;
+  snapshotUnitPrice: number | null;
+} {
+  const security = asset.securityId
+    ? (ctx.securityById.get(asset.securityId) ?? null)
+    : null;
+  if (!security) {
+    return { security: null, snapshotUnits: null, snapshotUnitPrice: null };
+  }
+  const rawSnapUnits = ctx.selectedValuationRaw?.assetUnits?.[asset.id];
+  const snapshotUnits =
+    rawSnapUnits !== undefined && Number.isFinite(rawSnapUnits)
+      ? Math.max(0, rawSnapUnits)
+      : Number.isFinite(asset.units)
+        ? Math.max(0, asset.units ?? 0)
+        : null;
+  const rawSnapPrice = ctx.selectedValuationRaw?.securityPrices?.[security.id];
+  const snapshotUnitPrice =
+    rawSnapPrice !== undefined && Number.isFinite(rawSnapPrice)
+      ? Math.max(0, rawSnapPrice)
+      : Math.max(0, security.unitPrice);
+  return { security, snapshotUnits, snapshotUnitPrice };
+}
+
 function addAssetToValGroupMap(
   groupMap: Map<string, ValAccountGroup>,
   asset: FirePortfolioAsset,
@@ -737,8 +809,10 @@ function addAssetToValGroupMap(
   }
   if (freshness.isNotCurrent) group.staleCount += 1;
   if (freshness.isOutOfRangeRecorded) group.outOfRangeCount += 1;
+
   group.assets.push({
     asset,
+    ...resolveSnapshotSecurityFields(asset, ctx),
     val,
     prevVal,
     diff,
@@ -770,6 +844,7 @@ export function buildValViewAccountGroups(params: {
   selectedValuationIndex: number;
   fullTimeline: PortfolioValuationPoint[];
   accountById: Map<string, FireAccount>;
+  securityById: ReadonlyMap<string, FireSecurity>;
   institutionActiveRanges: Record<string, FireActiveDateRange> | undefined;
   people: FirePerson[];
 }): ValAccountGroup[] {
@@ -920,12 +995,50 @@ function resolveAssetSnapshotDate(
   return priorDt !== draftValDate ? priorDt : null;
 }
 
+function buildDraftSecurityPricesRecord(
+  securities: FireSecurity[] | undefined,
+  draftSecurityPrices: Record<string, string>,
+): Record<string, number> {
+  const prices: Record<string, number> = {};
+  for (const sec of securities ?? []) {
+    const rawPrice = Number(draftSecurityPrices[sec.id]);
+    prices[sec.id] = Number.isFinite(rawPrice)
+      ? Math.max(0, Math.round(rawPrice * 1e6) / 1e6)
+      : Math.max(0, sec.unitPrice);
+  }
+  return prices;
+}
+
+function resolveDraftSnapshotEntry(
+  asset: FirePortfolioAsset,
+  securityById: ReadonlyMap<string, FireSecurity>,
+  securityPrices: Record<string, number>,
+  draftAssetUnits: Record<string, string>,
+  draftValAmounts: Record<string, string>,
+): { amount: number; units?: number } {
+  const sec = asset.securityId
+    ? (securityById.get(asset.securityId) ?? null)
+    : null;
+  if (sec) {
+    const rawUnits = Number(draftAssetUnits[asset.id]);
+    const units = Number.isFinite(rawUnits)
+      ? Math.max(0, Math.round(rawUnits * 1e6) / 1e6)
+      : 0;
+    const price = securityPrices[sec.id] ?? sec.unitPrice;
+    return { amount: computeSecurityHoldingValue(units, price), units };
+  }
+  const raw = Number(draftValAmounts[asset.id]);
+  return { amount: Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0 };
+}
+
 export function buildNewValuationSnapshot(params: {
   portfolio: FirePortfolio;
   shownAssetIds: Set<string>;
   draftValDate: string;
   draftValNote: string;
   draftValAmounts: Record<string, string>;
+  draftSecurityPrices?: Record<string, string>;
+  draftAssetUnits?: Record<string, string>;
 }): FirePortfolioValuation {
   const {
     portfolio,
@@ -933,23 +1046,39 @@ export function buildNewValuationSnapshot(params: {
     draftValDate,
     draftValNote,
     draftValAmounts,
+    draftSecurityPrices = {},
+    draftAssetUnits = {},
   } = params;
   const values: Record<string, number> = {};
   const assetDates: Record<string, string> = {};
-  const priorSorted = sortValuationsAsc(portfolio.valuations).filter(
-    (v) => v.date < draftValDate,
+  const assetUnits: Record<string, number> = {};
+  const securityById = buildSecurityByIdMap(portfolio.securities);
+  const securityPrices = buildDraftSecurityPricesRecord(
+    portfolio.securities,
+    draftSecurityPrices,
   );
-  const seedSource = priorSorted.at(-1) ?? null;
+  const seedSource =
+    sortValuationsAsc(portfolio.valuations)
+      .filter((v) => v.date < draftValDate)
+      .at(-1) ?? null;
 
   for (const asset of portfolio.assets) {
     if (!shownAssetIds.has(asset.id)) continue;
-    const raw = Number(draftValAmounts[asset.id]);
-    const nextAmt = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
-    values[asset.id] = nextAmt;
+    const entry = resolveDraftSnapshotEntry(
+      asset,
+      securityById,
+      securityPrices,
+      draftAssetUnits,
+      draftValAmounts,
+    );
+    values[asset.id] = entry.amount;
+    if (entry.units !== undefined) {
+      assetUnits[asset.id] = entry.units;
+    }
     const resolvedDate = resolveAssetSnapshotDate(
       seedSource,
       asset.id,
-      nextAmt,
+      entry.amount,
       draftValDate,
     );
     if (resolvedDate) assetDates[asset.id] = resolvedDate;
@@ -961,6 +1090,8 @@ export function buildNewValuationSnapshot(params: {
     date: draftValDate,
     values,
     ...(Object.keys(assetDates).length > 0 ? { assetDates } : {}),
+    ...(Object.keys(securityPrices).length > 0 ? { securityPrices } : {}),
+    ...(Object.keys(assetUnits).length > 0 ? { assetUnits } : {}),
     ...(trimmedNote ? { note: trimmedNote } : {}),
   };
 }
@@ -970,15 +1101,79 @@ export function updateValuationAssetBalance(
   assetId: string,
   nextVal: number,
   targetSnapshotDate: string,
+  nextUnits?: number,
 ): FirePortfolioValuation {
   const nextAssetDates: Record<string, string> = {
     ...(valuation.assetDates ?? {}),
     [assetId]: targetSnapshotDate,
   };
+  const nextAssetUnits =
+    nextUnits !== undefined
+      ? {
+          ...(valuation.assetUnits ?? {}),
+          [assetId]: Math.max(0, Math.round(nextUnits * 1e6) / 1e6),
+        }
+      : valuation.assetUnits;
   return {
     ...valuation,
     values: { ...valuation.values, [assetId]: nextVal },
     assetDates: nextAssetDates,
+    ...(nextAssetUnits ? { assetUnits: nextAssetUnits } : {}),
+  };
+}
+
+export function updateValuationSecurityPriceInSnapshot(params: {
+  valuation: FirePortfolioValuation;
+  security: FireSecurity;
+  nextPrice: number;
+  assets: FirePortfolioAsset[];
+  accountById: Map<string, FireAccount>;
+  institutionActiveRanges?: Record<string, FireActiveDateRange>;
+}): FirePortfolioValuation {
+  const {
+    valuation,
+    security,
+    nextPrice,
+    assets,
+    accountById,
+    institutionActiveRanges,
+  } = params;
+  const safePrice = Math.max(0, Math.round(nextPrice * 1e6) / 1e6);
+  const nextPrices: Record<string, number> = {
+    ...(valuation.securityPrices ?? {}),
+    [security.id]: safePrice,
+  };
+  const nextValues = { ...valuation.values };
+  const nextAssetDates = { ...(valuation.assetDates ?? {}) };
+  const nextAssetUnits = { ...(valuation.assetUnits ?? {}) };
+
+  const enforceActiveRanges =
+    accountById.size > 0 || Boolean(institutionActiveRanges);
+  for (const asset of assets) {
+    if (asset.securityId !== security.id) continue;
+    const isActive =
+      !enforceActiveRanges ||
+      isAssetActiveOnDate(
+        asset,
+        valuation.date,
+        accountById,
+        institutionActiveRanges,
+      );
+    if (!isActive) continue;
+    const units =
+      nextAssetUnits[asset.id] ??
+      (Number.isFinite(asset.units) ? Math.max(0, asset.units ?? 0) : 0);
+    nextAssetUnits[asset.id] = units;
+    nextValues[asset.id] = computeSecurityHoldingValue(units, safePrice);
+    nextAssetDates[asset.id] = valuation.date;
+  }
+
+  return {
+    ...valuation,
+    securityPrices: nextPrices,
+    values: nextValues,
+    assetDates: nextAssetDates,
+    assetUnits: nextAssetUnits,
   };
 }
 
@@ -995,11 +1190,20 @@ export function removeAssetFromValuation(
   if (nextAssetDates) {
     delete nextAssetDates[assetId];
   }
+  const nextAssetUnits = valuation.assetUnits
+    ? { ...valuation.assetUnits }
+    : undefined;
+  if (nextAssetUnits) {
+    delete nextAssetUnits[assetId];
+  }
   return {
     ...valuation,
     values: nextValues,
     ...(nextAssetDates && Object.keys(nextAssetDates).length > 0
       ? { assetDates: nextAssetDates }
       : { assetDates: undefined }),
+    ...(nextAssetUnits && Object.keys(nextAssetUnits).length > 0
+      ? { assetUnits: nextAssetUnits }
+      : { assetUnits: undefined }),
   };
 }

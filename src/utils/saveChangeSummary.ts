@@ -903,6 +903,12 @@ export function summarizeFireChangesSinceSave(
 
   const optionalItems = [
     summarizeFirePortfolioAssetsDiff(saved, current),
+    summarizeSimpleEntityDiff(
+      "fire_securities",
+      "Stocks & ETFs",
+      saved.portfolio.securities ?? [],
+      current.portfolio.securities ?? [],
+    ),
     summarizeFireValuationsDiff(saved, current),
     summarizeSimpleEntityDiff(
       "fire_accounts",

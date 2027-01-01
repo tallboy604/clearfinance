@@ -1,4 +1,11 @@
-import { Calendar, History, LayoutDashboard, Plus, Wallet } from "lucide-react";
+import {
+  Calendar,
+  History,
+  LayoutDashboard,
+  LineChart,
+  Plus,
+  Wallet,
+} from "lucide-react";
 import type React from "react";
 import { useId, useMemo, useState } from "react";
 import { useEscapeKey } from "../hooks/useEscapeKey";
@@ -9,12 +16,16 @@ import type {
   FirePortfolio,
   FirePortfolioAsset,
   FirePortfolioValuation,
+  FireSecurity,
 } from "../types/fire";
 import { formatCurrency } from "../utils/defaults";
 import { getTodayIsoDate } from "../utils/fireDefaults";
 import {
   buildAnnualPortfolioSeries,
+  buildSecurityByIdMap,
   buildValuationTimeline,
+  computeSecurityHoldingValue,
+  resolveEffectiveAssetAllocations,
   sortValuationsAsc,
   summarizePortfolio,
   syncPortfolioWithValuations,
@@ -33,6 +44,8 @@ import {
   removeAssetFromValuation,
   toggleSetItem,
   updateValuationAssetBalance,
+  updateValuationSecurityPriceInSnapshot,
+  type ValAssetRow,
   type ValFiGroup,
 } from "../utils/firePortfolioViewHelpers";
 import { evaluateBasicArithmetic } from "../utils/mathEval";
@@ -55,6 +68,7 @@ import {
   PortfolioOverviewEmptyState,
 } from "./FirePortfolioOverviewTab";
 import { FirePortfolioValuationsTab } from "./FirePortfolioValuationsTab";
+import { FireSecuritiesTab } from "./FireSecuritiesTab";
 import { type SubpageTabItem, SubpageTabs } from "./SubpageTabs";
 
 export type { FirePortfolioSubTab };
@@ -62,6 +76,7 @@ export type { FirePortfolioSubTab };
 const PORTFOLIO_TABS: ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "assets", label: "Assets", icon: Wallet },
+  { id: "securities", label: "Stocks & ETFs", icon: LineChart },
   { id: "valuations", label: "Valuations", icon: History },
 ];
 
@@ -358,6 +373,7 @@ function PortfolioHeader({
 function useDraftValuationState(
   valuations: FirePortfolioValuation[],
   assets: FirePortfolioAsset[],
+  securityById: ReadonlyMap<string, FireSecurity>,
   valuationPanelMode: "view" | "add",
   accountById: Map<string, FireAccount>,
   institutionActiveRanges: Record<string, FireActiveDateRange> | undefined,
@@ -366,6 +382,12 @@ function useDraftValuationState(
   const [draftValDate, setDraftValDate] = useState("");
   const [draftValNote, setDraftValNote] = useState("");
   const [draftValAmounts, setDraftValAmounts] = useState<
+    Record<string, string>
+  >({});
+  const [draftSecurityPrices, setDraftSecurityPrices] = useState<
+    Record<string, string>
+  >({});
+  const [draftAssetUnits, setDraftAssetUnits] = useState<
     Record<string, string>
   >({});
   const [showInactiveAssetsInValForm, setShowInactiveAssetsInValForm] =
@@ -380,13 +402,19 @@ function useDraftValuationState(
         accountById,
         institutionActiveRanges,
         showInactiveAssetsInValForm,
+        draftSecurityPrices,
+        draftAssetUnits,
+        securityById,
       ),
     [
       accountById,
       assets,
+      draftAssetUnits,
+      draftSecurityPrices,
       draftValAmounts,
       draftValDate,
       institutionActiveRanges,
+      securityById,
       showInactiveAssetsInValForm,
     ],
   );
@@ -438,6 +466,10 @@ function useDraftValuationState(
     setDraftValNote,
     draftValAmounts,
     setDraftValAmounts,
+    draftSecurityPrices,
+    setDraftSecurityPrices,
+    draftAssetUnits,
+    setDraftAssetUnits,
     showInactiveAssetsInValForm,
     setShowInactiveAssetsInValForm,
     draftValuationTotal,
@@ -554,9 +586,15 @@ export function FirePortfolioView({
     valuationSortedAssets,
   } = derived;
 
+  const securityById = useMemo(
+    () => buildSecurityByIdMap(portfolio.securities),
+    [portfolio.securities],
+  );
+
   const draft = useDraftValuationState(
     valuations,
     portfolio.assets,
+    securityById,
     valuationPanelMode,
     accountById,
     institutionActiveRanges,
@@ -571,8 +609,13 @@ export function FirePortfolioView({
     chartGranularity === "annual" ? annualSeries : fullTimeline;
 
   const selectedYearAssetRows = useMemo(
-    () => buildSelectedYearAssetRows(portfolio.assets, selectedAnnualPoint),
-    [portfolio.assets, selectedAnnualPoint],
+    () =>
+      buildSelectedYearAssetRows(
+        portfolio.assets,
+        selectedAnnualPoint,
+        portfolio.securities,
+      ),
+    [portfolio.assets, portfolio.securities, selectedAnnualPoint],
   );
   const groupedSelectedYearAssetRows = useMemo(
     () =>
@@ -627,6 +670,7 @@ export function FirePortfolioView({
         selectedValuationIndex,
         fullTimeline,
         accountById,
+        securityById,
         institutionActiveRanges,
         people,
       }),
@@ -637,6 +681,7 @@ export function FirePortfolioView({
       institutionActiveRanges,
       people,
       prevValuationPoint,
+      securityById,
       selectedValuationIndex,
       selectedValuationPoint,
       selectedValuationRaw,
@@ -697,8 +742,12 @@ export function FirePortfolioView({
 
   const assetsWithAllocationsCount = useMemo(
     () =>
-      portfolio.assets.filter((a) => (a.allocations?.length ?? 0) > 0).length,
-    [portfolio.assets],
+      portfolio.assets.filter(
+        (a) =>
+          (resolveEffectiveAssetAllocations(a, securityById).allocations
+            ?.length ?? 0) > 0,
+      ).length,
+    [portfolio.assets, securityById],
   );
   const portfolioTabs = useMemo(
     () =>
@@ -784,6 +833,7 @@ export function FirePortfolioView({
   const openAddAssetModal = (preset?: {
     institution?: string;
     accountId?: string;
+    securityId?: string;
   }) => setAssetModalRequest({ mode: "add", preset });
 
   const openEditAssetModal = (
@@ -827,11 +877,23 @@ export function FirePortfolioView({
     draft.setShowInactiveAssetsInValForm(false);
     setEditingInlineAssetId(null);
     setEditingInlineNoteValId(null);
+    const latestSnap = valuations.at(-1) ?? null;
     const prefill: Record<string, string> = {};
+    const prefillUnits: Record<string, string> = {};
     for (const asset of portfolio.assets) {
       prefill[asset.id] = String(Math.round(asset.value));
+      if (asset.securityId) {
+        const units = asset.units ?? latestSnap?.assetUnits?.[asset.id] ?? 0;
+        prefillUnits[asset.id] = String(units);
+      }
+    }
+    const prefillPrices: Record<string, string> = {};
+    for (const sec of portfolio.securities ?? []) {
+      prefillPrices[sec.id] = String(sec.unitPrice);
     }
     draft.setDraftValAmounts(prefill);
+    draft.setDraftAssetUnits(prefillUnits);
+    draft.setDraftSecurityPrices(prefillPrices);
     setActiveSubTab("valuations");
     setValuationPanelMode("add");
   };
@@ -840,7 +902,26 @@ export function FirePortfolioView({
     if (!selectedValuationRaw) return;
     const evalRes = evaluateBasicArithmetic(inlineAssetAmount);
     const raw = evalRes.value ?? Number(inlineAssetAmount);
-    const nextVal = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+    const targetAsset = portfolio.assets.find((a) => a.id === assetId);
+    const linkedSec = targetAsset?.securityId
+      ? (securityById.get(targetAsset.securityId) ?? null)
+      : null;
+
+    let nextVal = 0;
+    let nextUnits: number | undefined;
+    if (linkedSec) {
+      const units = Number.isFinite(raw)
+        ? Math.max(0, Math.round(raw * 1e6) / 1e6)
+        : 0;
+      const snapPrice =
+        selectedValuationRaw.securityPrices?.[linkedSec.id] ??
+        linkedSec.unitPrice;
+      nextUnits = units;
+      nextVal = computeSecurityHoldingValue(units, snapPrice);
+    } else {
+      nextVal = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+    }
+
     const targetId = selectedValuationRaw.id;
     const targetDate = selectedValuationRaw.date;
 
@@ -851,17 +932,57 @@ export function FirePortfolioView({
             ...prev,
             valuations: (prev.valuations ?? []).map((v) =>
               v.id === targetId
-                ? updateValuationAssetBalance(v, assetId, nextVal, targetDate)
+                ? updateValuationAssetBalance(
+                    v,
+                    assetId,
+                    nextVal,
+                    targetDate,
+                    nextUnits,
+                  )
                 : v,
             ),
           },
           accounts,
           institutionActiveRanges,
         ),
-      `Update balance on ${targetDate}`,
+      linkedSec
+        ? `Update units on ${targetDate}`
+        : `Update balance on ${targetDate}`,
     );
     setEditingInlineAssetId(null);
     setInlineAssetAmount("");
+  };
+
+  const handleCommitSnapshotSecurityPrice = (
+    security: FireSecurity,
+    nextPrice: number,
+  ) => {
+    if (!selectedValuationRaw) return;
+    const targetId = selectedValuationRaw.id;
+    const targetDate = selectedValuationRaw.date;
+    onUpdatePortfolio(
+      (prev) =>
+        syncPortfolioWithValuations(
+          {
+            ...prev,
+            valuations: (prev.valuations ?? []).map((v) =>
+              v.id === targetId
+                ? updateValuationSecurityPriceInSnapshot({
+                    valuation: v,
+                    security,
+                    nextPrice,
+                    assets: prev.assets,
+                    accountById,
+                    institutionActiveRanges,
+                  })
+                : v,
+            ),
+          },
+          accounts,
+          institutionActiveRanges,
+        ),
+      `Update ${security.symbol} price on ${targetDate}`,
+    );
   };
 
   const handleDeleteAssetValuationValue = (
@@ -925,6 +1046,8 @@ export function FirePortfolioView({
       draftValDate: draft.draftValDate,
       draftValNote: draft.draftValNote,
       draftValAmounts: draft.draftValAmounts,
+      draftSecurityPrices: draft.draftSecurityPrices,
+      draftAssetUnits: draft.draftAssetUnits,
     });
     onUpdatePortfolio(
       (prev) =>
@@ -1054,6 +1177,23 @@ export function FirePortfolioView({
         />
       )}
 
+      {activeSubTab === "securities" && (
+        <FireSecuritiesTab
+          currency={currency}
+          portfolio={portfolio}
+          accounts={accounts}
+          accountById={accountById}
+          people={people}
+          institutionActiveRanges={institutionActiveRanges}
+          totalPortfolioBalance={summary.totalBalance}
+          onUpdatePortfolio={onUpdatePortfolio}
+          onOpenEditAsset={(asset) => openEditAssetModal(asset)}
+          onOpenAddAssetWithSecurity={(securityId) =>
+            openAddAssetModal({ securityId })
+          }
+        />
+      )}
+
       {activeSubTab === "valuations" && (
         <FirePortfolioValuationsTab
           currency={currency}
@@ -1078,6 +1218,10 @@ export function FirePortfolioView({
           draftValDate={draft.draftValDate}
           draftValNote={draft.draftValNote}
           draftValAmounts={draft.draftValAmounts}
+          securities={portfolio.securities ?? []}
+          securityById={securityById}
+          draftSecurityPrices={draft.draftSecurityPrices}
+          draftAssetUnits={draft.draftAssetUnits}
           duplicateDateValuation={draft.duplicateDateValuation}
           valFormAssetsInfo={draft.valFormAssetsInfo}
           showInactiveAssetsInValForm={draft.showInactiveAssetsInValForm}
@@ -1113,6 +1257,13 @@ export function FirePortfolioView({
           onChangeDraftAmount={(assetId, val) =>
             draft.setDraftValAmounts((prev) => ({ ...prev, [assetId]: val }))
           }
+          onChangeDraftSecurityPrice={(secId, val) =>
+            draft.setDraftSecurityPrices((prev) => ({ ...prev, [secId]: val }))
+          }
+          onChangeDraftAssetUnits={(assetId, val) =>
+            draft.setDraftAssetUnits((prev) => ({ ...prev, [assetId]: val }))
+          }
+          onCommitSnapshotSecurityPrice={handleCommitSnapshotSecurityPrice}
           onToggleShowInactiveForm={() =>
             draft.setShowInactiveAssetsInValForm((prev) => !prev)
           }
@@ -1136,9 +1287,15 @@ export function FirePortfolioView({
             setEditingInlineAssetId(null);
             setInlineAssetAmount("");
           }}
-          onStartInlineBalanceEdit={(assetId, currentVal) => {
-            setEditingInlineAssetId(assetId);
-            setInlineAssetAmount(String(Math.round(currentVal)));
+          onStartInlineBalanceEdit={(row: ValAssetRow) => {
+            setEditingInlineAssetId(row.asset.id);
+            if (row.security) {
+              setInlineAssetAmount(
+                String(row.snapshotUnits ?? row.asset.units ?? 0),
+              );
+            } else {
+              setInlineAssetAmount(String(Math.round(row.val)));
+            }
           }}
           onDeleteAssetValuationValue={handleDeleteAssetValuationValue}
           onStartInlineNoteEdit={(val: FirePortfolioValuation) => {
@@ -1175,6 +1332,7 @@ export function FirePortfolioView({
         drilldown={overviewDrilldown}
         activeSeries={activeSeries}
         assets={portfolio.assets}
+        securities={portfolio.securities}
         accounts={accounts}
         people={people}
         institutionActiveRanges={institutionActiveRanges}

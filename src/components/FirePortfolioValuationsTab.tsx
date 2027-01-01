@@ -16,19 +16,24 @@ import {
   X,
 } from "lucide-react";
 import type React from "react";
+import { useState } from "react";
 import type {
   FireAccount,
   FireActiveDateRange,
   FirePerson,
   FirePortfolioAsset,
   FirePortfolioValuation,
+  FireSecurity,
 } from "../types/fire";
 import { getPortfolioAssetTypeLabel } from "../utils/fireDefaults";
 import {
+  computeSecurityHoldingValue,
+  formatSecurityUnits,
   getEffectiveAccountActiveStatus,
   type PortfolioValuationPoint,
 } from "../utils/firePortfolio";
 import {
+  computeDraftAssetResolvedValue,
   type PendingDeleteSnapshot,
   resolveAssetOwnerInfo,
   resolveInactiveHint,
@@ -457,26 +462,165 @@ function SnapshotSidebarDesktop({
   );
 }
 
+function computeNewValuationRowMetrics(params: {
+  asset: FirePortfolioAsset;
+  linkedSecurity: FireSecurity | null;
+  draftValuationPriorSnapshot: FirePortfolioValuation | null;
+  draftAmountStr: string;
+  draftSecurityPriceStr: string;
+  draftUnitsStr: string;
+}) {
+  const {
+    asset,
+    linkedSecurity,
+    draftValuationPriorSnapshot,
+    draftAmountStr,
+    draftSecurityPriceStr,
+    draftUnitsStr,
+  } = params;
+  const priorVal = draftValuationPriorSnapshot
+    ? Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0)
+    : null;
+
+  let currentVal = 0;
+  let effectiveUnitPrice = 0;
+  if (linkedSecurity) {
+    const rawUnits = Number(draftUnitsStr);
+    const units = Number.isFinite(rawUnits) ? Math.max(0, rawUnits) : 0;
+    const rawPrice = Number(draftSecurityPriceStr);
+    effectiveUnitPrice = Number.isFinite(rawPrice)
+      ? Math.max(0, rawPrice)
+      : Math.max(0, linkedSecurity.unitPrice);
+    currentVal = computeSecurityHoldingValue(units, effectiveUnitPrice);
+  } else {
+    const parsedDraft = Number(draftAmountStr);
+    currentVal = Number.isFinite(parsedDraft) ? Math.max(0, parsedDraft) : 0;
+  }
+
+  return {
+    priorVal,
+    currentVal,
+    effectiveUnitPrice,
+    diff: priorVal !== null ? currentVal - priorVal : null,
+  };
+}
+
+function NewValuationDeltaCell({
+  diff,
+  fmtNum,
+}: {
+  diff: number | null;
+  fmtNum: (n: number) => string;
+}) {
+  return (
+    <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap text-[10.5px] sm:text-[11px]">
+      {diff === null || Math.abs(diff) < 0.5 ? (
+        <span className="text-slate-400 dark:text-slate-500">—</span>
+      ) : (
+        <span className={getDeltaToneClass(diff)}>
+          {diff > 0 ? "+" : "-"}
+          {fmtNum(Math.abs(diff))}
+        </span>
+      )}
+    </td>
+  );
+}
+
+function NewValuationBalanceInputCell({
+  asset,
+  linkedSecurity,
+  draftAmountStr,
+  draftUnitsStr,
+  currentVal,
+  effectiveUnitPrice,
+  fmtNum,
+  onChangeAmount,
+  onChangeUnits,
+}: {
+  asset: FirePortfolioAsset;
+  linkedSecurity: FireSecurity | null;
+  draftAmountStr: string;
+  draftUnitsStr: string;
+  currentVal: number;
+  effectiveUnitPrice: number;
+  fmtNum: (n: number) => string;
+  onChangeAmount: (assetId: string, val: string) => void;
+  onChangeUnits: (assetId: string, val: string) => void;
+}) {
+  if (!linkedSecurity) {
+    return (
+      <NumericInput
+        value={draftAmountStr.trim() === "" ? null : Number(draftAmountStr)}
+        min={0}
+        step={1}
+        allowEmpty
+        onEmpty={() => onChangeAmount(asset.id, "")}
+        onChange={(n) => onChangeAmount(asset.id, String(Math.round(n)))}
+        ariaLabel={`${asset.name} balance`}
+        placeholder="0"
+        className="w-24 sm:w-36"
+        inputClassName="min-h-[30px] sm:min-h-[34px] px-2 sm:px-2.5 py-0.5 sm:py-1 text-right"
+      />
+    );
+  }
+
+  return (
+    <div className="inline-flex flex-col items-end gap-0.5">
+      <div className="inline-flex items-center gap-1.5">
+        <NumericInput
+          value={draftUnitsStr.trim() === "" ? null : Number(draftUnitsStr)}
+          min={0}
+          step="any"
+          allowEmpty
+          onEmpty={() => onChangeUnits(asset.id, "")}
+          onChange={(n) => onChangeUnits(asset.id, String(n))}
+          ariaLabel={`${asset.name} shares or units`}
+          placeholder="0"
+          className="w-20 sm:w-28"
+          inputClassName="min-h-[30px] sm:min-h-[34px] px-2 sm:px-2.5 py-0.5 sm:py-1 text-right"
+        />
+        <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
+          units
+        </span>
+      </div>
+      <span className="font-mono tabular-nums text-[10.5px] font-semibold text-slate-700 dark:text-slate-200">
+        = {fmtNum(currentVal)}{" "}
+        <span className="font-normal text-slate-400 dark:text-slate-500">
+          (@ {effectiveUnitPrice.toFixed(2)})
+        </span>
+      </span>
+    </div>
+  );
+}
+
 function NewValuationAssetRow({
   asset,
+  linkedSecurity,
   refDate,
   accountById,
   institutionActiveRanges,
   people,
   draftValuationPriorSnapshot,
   draftAmountStr,
+  draftSecurityPriceStr,
+  draftUnitsStr,
   fmtNum,
   onChangeAmount,
+  onChangeUnits,
 }: {
   asset: FirePortfolioAsset;
+  linkedSecurity: FireSecurity | null;
   refDate: string;
   accountById: Map<string, FireAccount>;
   institutionActiveRanges: Record<string, FireActiveDateRange> | undefined;
   people: FirePerson[];
   draftValuationPriorSnapshot: FirePortfolioValuation | null;
   draftAmountStr: string;
+  draftSecurityPriceStr: string;
+  draftUnitsStr: string;
   fmtNum: (n: number) => string;
   onChangeAmount: (assetId: string, val: string) => void;
+  onChangeUnits: (assetId: string, val: string) => void;
 }) {
   const linkedAcct = asset.accountId
     ? accountById.get(asset.accountId)
@@ -494,14 +638,15 @@ function NewValuationAssetRow({
     linkedAcct,
     people,
   );
-  const priorVal = draftValuationPriorSnapshot
-    ? Math.max(0, draftValuationPriorSnapshot.values[asset.id] ?? 0)
-    : null;
-  const parsedDraft = Number(draftAmountStr);
-  const currentVal = Number.isFinite(parsedDraft)
-    ? Math.max(0, parsedDraft)
-    : 0;
-  const diff = priorVal !== null ? currentVal - priorVal : null;
+  const { priorVal, currentVal, effectiveUnitPrice, diff } =
+    computeNewValuationRowMetrics({
+      asset,
+      linkedSecurity,
+      draftValuationPriorSnapshot,
+      draftAmountStr,
+      draftSecurityPriceStr,
+      draftUnitsStr,
+    });
   const typeLabel = getPortfolioAssetTypeLabel(asset.type);
 
   return (
@@ -516,6 +661,11 @@ function NewValuationAssetRow({
         </div>
         <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5">
           <span>{asset.institution}</span>
+          {linkedSecurity && (
+            <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+              · {linkedSecurity.symbol}
+            </span>
+          )}
           <span className="sm:hidden">· {typeLabel}</span>
           {ownerLabel && (
             <span className="md:hidden inline-flex items-center">
@@ -559,33 +709,150 @@ function NewValuationAssetRow({
         </td>
       )}
       <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right">
-        <NumericInput
-          value={draftAmountStr.trim() === "" ? null : Number(draftAmountStr)}
-          min={0}
-          step={1}
-          allowEmpty
-          onEmpty={() => onChangeAmount(asset.id, "")}
-          onChange={(n) => onChangeAmount(asset.id, String(Math.round(n)))}
-          ariaLabel={`${asset.name} balance`}
-          placeholder="0"
-          className="w-24 sm:w-36"
-          inputClassName="min-h-[30px] sm:min-h-[34px] px-2 sm:px-2.5 py-0.5 sm:py-1 text-right"
+        <NewValuationBalanceInputCell
+          asset={asset}
+          linkedSecurity={linkedSecurity}
+          draftAmountStr={draftAmountStr}
+          draftUnitsStr={draftUnitsStr}
+          currentVal={currentVal}
+          effectiveUnitPrice={effectiveUnitPrice}
+          fmtNum={fmtNum}
+          onChangeAmount={onChangeAmount}
+          onChangeUnits={onChangeUnits}
         />
       </td>
       {draftValuationPriorSnapshot && (
-        <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap text-[10.5px] sm:text-[11px]">
-          {diff === null || Math.abs(diff) < 0.5 ? (
-            <span className="text-slate-400 dark:text-slate-500">—</span>
-          ) : (
-            <span className={getDeltaToneClass(diff)}>
-              {diff > 0 ? "+" : "-"}
-              {fmtNum(Math.abs(diff))}
-            </span>
-          )}
-        </td>
+        <NewValuationDeltaCell diff={diff} fmtNum={fmtNum} />
       )}
     </tr>
   );
+}
+
+function DraftSecurityPricesSection({
+  currency,
+  referencedSecurities,
+  assetsToShow,
+  draftSecurityPrices,
+  draftAssetUnits,
+  draftValAmounts,
+  securityById,
+  draftValuationPriorSnapshot,
+  fmt,
+  onChangeSecurityPrice,
+}: {
+  currency: string;
+  referencedSecurities: FireSecurity[];
+  assetsToShow: FirePortfolioAsset[];
+  draftSecurityPrices: Record<string, string>;
+  draftAssetUnits: Record<string, string>;
+  draftValAmounts: Record<string, string>;
+  securityById: ReadonlyMap<string, FireSecurity>;
+  draftValuationPriorSnapshot: FirePortfolioValuation | null;
+  fmt: (n: number) => string;
+  onChangeSecurityPrice: (secId: string, val: string) => void;
+}) {
+  if (referencedSecurities.length === 0) return null;
+
+  return (
+    <div className="rounded-xl border border-blue-200/80 dark:border-blue-900/60 bg-blue-50/40 dark:bg-blue-950/20 p-3 space-y-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h4 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+            Shared Stock & ETF Prices ({currency})
+          </h4>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Update price once per Stock/ETF below — all mapped account holdings
+            recompute automatically.
+          </p>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        {referencedSecurities.map((sec) => {
+          const linkedAssets = assetsToShow.filter(
+            (a) => a.securityId === sec.id,
+          );
+          const groupTotal = linkedAssets.reduce(
+            (sum, asset) =>
+              sum +
+              computeDraftAssetResolvedValue(
+                asset,
+                draftValAmounts,
+                draftSecurityPrices,
+                draftAssetUnits,
+                securityById,
+              ),
+            0,
+          );
+          const priorPrice =
+            draftValuationPriorSnapshot?.securityPrices?.[sec.id];
+          const priceStr = draftSecurityPrices[sec.id] ?? "";
+          return (
+            <div
+              key={sec.id}
+              className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#161D22] px-2.5 py-2 space-y-1.5"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono font-bold text-xs text-blue-700 dark:text-blue-300">
+                      {sec.symbol}
+                    </span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                      {linkedAssets.length}{" "}
+                      {linkedAssets.length === 1 ? "acct" : "accts"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {sec.name}
+                  </p>
+                </div>
+                <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-800 dark:text-slate-200 shrink-0">
+                  {fmt(groupTotal)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  {priorPrice !== undefined
+                    ? `Prior: ${priorPrice.toFixed(2)}`
+                    : "Price / unit"}
+                </span>
+                <NumericInput
+                  value={priceStr.trim() === "" ? null : Number(priceStr)}
+                  min={0}
+                  step={0.01}
+                  allowEmpty
+                  onEmpty={() => onChangeSecurityPrice(sec.id, "")}
+                  onChange={(n) => onChangeSecurityPrice(sec.id, String(n))}
+                  ariaLabel={`${sec.symbol} unit price`}
+                  placeholder="0.00"
+                  className="w-24"
+                  inputClassName="min-h-[28px] px-2 py-0.5 text-right text-xs"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function collectReferencedSecurities(
+  assets: FirePortfolioAsset[],
+  securityById: ReadonlyMap<string, FireSecurity>,
+): FireSecurity[] {
+  const seenIds = new Set<string>();
+  const out: FireSecurity[] = [];
+  for (const asset of assets) {
+    if (!asset.securityId || seenIds.has(asset.securityId)) continue;
+    const sec = securityById.get(asset.securityId);
+    if (sec) {
+      seenIds.add(sec.id);
+      out.push(sec);
+    }
+  }
+  out.sort((a, b) => a.symbol.localeCompare(b.symbol));
+  return out;
 }
 
 function NewValuationForm({
@@ -596,6 +863,9 @@ function NewValuationForm({
   draftValDate,
   draftValNote,
   draftValAmounts,
+  draftSecurityPrices,
+  draftAssetUnits,
+  securityById,
   duplicateDateValuation,
   valFormAssetsInfo,
   showInactiveAssetsInValForm,
@@ -610,6 +880,8 @@ function NewValuationForm({
   onChangeDate,
   onChangeNote,
   onChangeAmount,
+  onChangeSecurityPrice,
+  onChangeAssetUnits,
   onToggleShowInactive,
   onCancel,
   onSubmit,
@@ -621,6 +893,9 @@ function NewValuationForm({
   draftValDate: string;
   draftValNote: string;
   draftValAmounts: Record<string, string>;
+  draftSecurityPrices: Record<string, string>;
+  draftAssetUnits: Record<string, string>;
+  securityById: ReadonlyMap<string, FireSecurity>;
   duplicateDateValuation: FirePortfolioValuation | null;
   valFormAssetsInfo: ValFormAssetsInfo;
   showInactiveAssetsInValForm: boolean;
@@ -635,6 +910,8 @@ function NewValuationForm({
   onChangeDate: (val: string) => void;
   onChangeNote: (val: string) => void;
   onChangeAmount: (assetId: string, val: string) => void;
+  onChangeSecurityPrice: (secId: string, val: string) => void;
+  onChangeAssetUnits: (assetId: string, val: string) => void;
   onToggleShowInactive: () => void;
   onCancel: () => void;
   onSubmit: (e: React.FormEvent) => void;
@@ -644,6 +921,11 @@ function NewValuationForm({
       ? draftValuationTotal - draftValuationPrevTotal
       : null;
 
+  const referencedSecurities = collectReferencedSecurities(
+    valFormAssetsInfo.assetsToShow,
+    securityById,
+  );
+
   return (
     <form onSubmit={onSubmit}>
       <div className="px-3 py-2 sm:px-4 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -652,8 +934,8 @@ function NewValuationForm({
             New Valuation
           </h3>
           <p className="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-            Enter each account balance as of the selected date (whole {currency}
-            ).
+            Update shared Stock & ETF prices and enter balances or share counts
+            as of the selected date ({currency}).
           </p>
         </div>
         <button
@@ -728,6 +1010,19 @@ function NewValuationForm({
           </div>
         )}
 
+        <DraftSecurityPricesSection
+          currency={currency}
+          referencedSecurities={referencedSecurities}
+          assetsToShow={valFormAssetsInfo.assetsToShow}
+          draftSecurityPrices={draftSecurityPrices}
+          draftAssetUnits={draftAssetUnits}
+          draftValAmounts={draftValAmounts}
+          securityById={securityById}
+          draftValuationPriorSnapshot={draftValuationPriorSnapshot}
+          fmt={fmt}
+          onChangeSecurityPrice={onChangeSecurityPrice}
+        />
+
         <div className="border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
           <table className="w-full text-xs border-collapse">
             <thead>
@@ -747,7 +1042,7 @@ function NewValuationForm({
                   </th>
                 )}
                 <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right whitespace-nowrap">
-                  Balance ({currency})
+                  Balance / Units ({currency})
                 </th>
                 {draftValuationPriorSnapshot && (
                   <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right whitespace-nowrap">
@@ -758,20 +1053,33 @@ function NewValuationForm({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {valFormAssetsInfo.assetsToShow.map((asset) => (
-                <NewValuationAssetRow
-                  key={asset.id}
-                  asset={asset}
-                  refDate={valFormAssetsInfo.refDate}
-                  accountById={accountById}
-                  institutionActiveRanges={institutionActiveRanges}
-                  people={people}
-                  draftValuationPriorSnapshot={draftValuationPriorSnapshot}
-                  draftAmountStr={draftValAmounts[asset.id] ?? ""}
-                  fmtNum={fmtNum}
-                  onChangeAmount={onChangeAmount}
-                />
-              ))}
+              {valFormAssetsInfo.assetsToShow.map((asset) => {
+                const linkedSecurity = asset.securityId
+                  ? (securityById.get(asset.securityId) ?? null)
+                  : null;
+                return (
+                  <NewValuationAssetRow
+                    key={asset.id}
+                    asset={asset}
+                    linkedSecurity={linkedSecurity}
+                    refDate={valFormAssetsInfo.refDate}
+                    accountById={accountById}
+                    institutionActiveRanges={institutionActiveRanges}
+                    people={people}
+                    draftValuationPriorSnapshot={draftValuationPriorSnapshot}
+                    draftAmountStr={draftValAmounts[asset.id] ?? ""}
+                    draftSecurityPriceStr={
+                      linkedSecurity
+                        ? (draftSecurityPrices[linkedSecurity.id] ?? "")
+                        : ""
+                    }
+                    draftUnitsStr={draftAssetUnits[asset.id] ?? ""}
+                    fmtNum={fmtNum}
+                    onChangeAmount={onChangeAmount}
+                    onChangeUnits={onChangeAssetUnits}
+                  />
+                );
+              })}
             </tbody>
             <tfoot>
               <tr className="bg-slate-50 dark:bg-slate-900/70 border-t-2 border-slate-200 dark:border-slate-700 font-semibold">
@@ -1303,43 +1611,49 @@ function ValViewBanners({
   );
 }
 
-function ValViewAssetBalanceCell({
+function ValViewInlineBalanceEditor({
   row,
-  selectedValuationRawId,
-  isEditingInline,
   inlineAssetAmount,
   fmtNum,
   onChangeInlineAmount,
   onCommitInlineEdit,
   onCancelInlineEdit,
-  onStartInlineEdit,
-  onDeleteAssetValue,
 }: {
   row: ValAssetRow;
-  selectedValuationRawId: string;
-  isEditingInline: boolean;
   inlineAssetAmount: string;
   fmtNum: (n: number) => string;
   onChangeInlineAmount: (val: string) => void;
   onCommitInlineEdit: (assetId: string) => void;
   onCancelInlineEdit: () => void;
-  onStartInlineEdit: (assetId: string, val: number) => void;
-  onDeleteAssetValue: (valuationId: string, assetId: string) => void;
 }) {
-  if (isEditingInline) {
-    return (
+  const isLinked = Boolean(row.security);
+  const snapPrice = row.snapshotUnitPrice ?? row.security?.unitPrice ?? 0;
+  const rawUnits = Number(inlineAssetAmount);
+  const previewVal =
+    isLinked && Number.isFinite(rawUnits)
+      ? computeSecurityHoldingValue(Math.max(0, rawUnits), snapPrice)
+      : null;
+
+  return (
+    <div className="inline-flex flex-col items-end gap-0.5">
       <div className="inline-flex items-center justify-end gap-1">
         <NumericInput
           value={
             inlineAssetAmount.trim() === "" ? null : Number(inlineAssetAmount)
           }
           min={0}
-          step={1}
+          step={isLinked ? "any" : 1}
           autoFocus
           allowEmpty
           onEmpty={() => onChangeInlineAmount("")}
-          onChange={(n) => onChangeInlineAmount(String(Math.round(n)))}
-          ariaLabel={`Edit balance for ${row.asset.name}`}
+          onChange={(n) =>
+            onChangeInlineAmount(isLinked ? String(n) : String(Math.round(n)))
+          }
+          ariaLabel={
+            isLinked
+              ? `Edit units for ${row.asset.name}`
+              : `Edit balance for ${row.asset.name}`
+          }
           className="w-20 sm:w-28"
           inputClassName="min-h-[26px] border-blue-500 rounded-md px-1.5 py-0.5 text-[11.5px] sm:text-xs text-right"
         />
@@ -1360,51 +1674,121 @@ function ValViewAssetBalanceCell({
           <X className="w-3 h-3" />
         </button>
       </div>
+      {isLinked && previewVal !== null && (
+        <span className="text-[9.5px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          units × {snapPrice.toFixed(2)} = {fmtNum(previewVal)}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ValViewStaticBalanceDisplay({
+  row,
+  selectedValuationRawId,
+  fmtNum,
+  onStartInlineEdit,
+  onDeleteAssetValue,
+}: {
+  row: ValAssetRow;
+  selectedValuationRawId: string;
+  fmtNum: (n: number) => string;
+  onStartInlineEdit: (row: ValAssetRow) => void;
+  onDeleteAssetValue: (valuationId: string, assetId: string) => void;
+}) {
+  if (row.isOutOfRangeRecorded) {
+    const outVal = row.outOfRangeRecordedVal;
+    return (
+      <>
+        <span
+          title="Recorded value falls outside account active range and is ignored"
+          className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-400 dark:text-slate-500 line-through"
+        >
+          {outVal !== null && outVal > 0 ? fmtNum(outVal) : "0"}
+        </span>
+        <button
+          type="button"
+          onClick={() =>
+            onDeleteAssetValue(selectedValuationRawId, row.asset.id)
+          }
+          aria-label={`Delete out-of-range valuation for ${row.asset.name}`}
+          title="Delete out-of-range valuation"
+          className="w-4 h-4 flex items-center justify-center text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 rounded transition-colors cursor-pointer shrink-0"
+        >
+          <Trash2 className="w-3 h-3" />
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <span className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-700 dark:text-slate-200">
+        {row.val > 0 ? fmtNum(row.val) : "—"}
+      </span>
+      <button
+        type="button"
+        onClick={() => onStartInlineEdit(row)}
+        aria-label={
+          row.security
+            ? `Edit units for ${row.asset.name}`
+            : `Edit balance for ${row.asset.name}`
+        }
+        title={row.security ? "Edit units" : "Edit balance"}
+        className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors cursor-pointer shrink-0"
+      >
+        <Pencil className="w-3 h-3" />
+      </button>
+    </>
+  );
+}
+
+function ValViewAssetBalanceCell({
+  row,
+  selectedValuationRawId,
+  isEditingInline,
+  inlineAssetAmount,
+  fmtNum,
+  onChangeInlineAmount,
+  onCommitInlineEdit,
+  onCancelInlineEdit,
+  onStartInlineEdit,
+  onDeleteAssetValue,
+}: {
+  row: ValAssetRow;
+  selectedValuationRawId: string;
+  isEditingInline: boolean;
+  inlineAssetAmount: string;
+  fmtNum: (n: number) => string;
+  onChangeInlineAmount: (val: string) => void;
+  onCommitInlineEdit: (assetId: string) => void;
+  onCancelInlineEdit: () => void;
+  onStartInlineEdit: (row: ValAssetRow) => void;
+  onDeleteAssetValue: (valuationId: string, assetId: string) => void;
+}) {
+  if (isEditingInline) {
+    return (
+      <ValViewInlineBalanceEditor
+        row={row}
+        inlineAssetAmount={inlineAssetAmount}
+        fmtNum={fmtNum}
+        onChangeInlineAmount={onChangeInlineAmount}
+        onCommitInlineEdit={onCommitInlineEdit}
+        onCancelInlineEdit={onCancelInlineEdit}
+      />
     );
   }
 
   return (
     <>
       <div className="inline-flex items-center justify-end gap-1.5">
-        {row.isOutOfRangeRecorded ? (
-          <>
-            <span
-              title="Recorded value falls outside account active range and is ignored"
-              className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-400 dark:text-slate-500 line-through"
-            >
-              {row.outOfRangeRecordedVal !== null &&
-              row.outOfRangeRecordedVal > 0
-                ? fmtNum(row.outOfRangeRecordedVal)
-                : "0"}
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                onDeleteAssetValue(selectedValuationRawId, row.asset.id)
-              }
-              aria-label={`Delete out-of-range valuation for ${row.asset.name}`}
-              title="Delete out-of-range valuation"
-              className="w-4 h-4 flex items-center justify-center text-rose-500 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 rounded transition-colors cursor-pointer shrink-0"
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="font-medium text-[11.5px] sm:text-xs leading-tight text-slate-700 dark:text-slate-200">
-              {row.val > 0 ? fmtNum(row.val) : "—"}
-            </span>
-            <button
-              type="button"
-              onClick={() => onStartInlineEdit(row.asset.id, row.val)}
-              aria-label={`Edit balance for ${row.asset.name}`}
-              title="Edit balance"
-              className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 rounded transition-colors cursor-pointer shrink-0"
-            >
-              <Pencil className="w-3 h-3" />
-            </button>
-          </>
-        )}
+        <ValViewStaticBalanceDisplay
+          row={row}
+          selectedValuationRawId={selectedValuationRawId}
+          fmtNum={fmtNum}
+          onStartInlineEdit={onStartInlineEdit}
+          onDeleteAssetValue={onDeleteAssetValue}
+        />
       </div>
       {row.isNotCurrent && row.staleLabel && (
         <div className="pr-[22px] flex items-center justify-end gap-0.5 text-[9.5px] font-medium font-sans text-amber-600 dark:text-amber-400 leading-tight">
@@ -1448,7 +1832,7 @@ function ValViewAssetRow({
   onChangeInlineAmount: (val: string) => void;
   onCommitInlineEdit: (assetId: string) => void;
   onCancelInlineEdit: () => void;
-  onStartInlineEdit: (assetId: string, val: number) => void;
+  onStartInlineEdit: (row: ValAssetRow) => void;
   onDeleteAssetValue: (valuationId: string, assetId: string) => void;
 }) {
   return (
@@ -1469,6 +1853,14 @@ function ValViewAssetRow({
           >
             {row.asset.name}
           </button>
+          {row.security &&
+            row.snapshotUnits !== null &&
+            row.snapshotUnitPrice !== null && (
+              <div className="text-[10px] font-mono tabular-nums text-blue-600 dark:text-blue-400 leading-tight">
+                {row.security.symbol} · {formatSecurityUnits(row.snapshotUnits)}{" "}
+                × {row.snapshotUnitPrice.toFixed(2)}
+              </div>
+            )}
           {row.inactiveHint && (
             <div className="text-[10px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
               {row.inactiveHint}
@@ -1554,7 +1946,7 @@ function ValViewAccountRow({
   onChangeInlineAmount: (val: string) => void;
   onCommitInlineEdit: (assetId: string) => void;
   onCancelInlineEdit: () => void;
-  onStartInlineEdit: (assetId: string, val: number) => void;
+  onStartInlineEdit: (row: ValAssetRow) => void;
   onDeleteAssetValue: (valuationId: string, assetId: string) => void;
 }) {
   const hasMeta = Boolean(
@@ -1744,7 +2136,7 @@ function ValViewFiSection({
   onChangeInlineAmount: (val: string) => void;
   onCommitInlineEdit: (assetId: string) => void;
   onCancelInlineEdit: () => void;
-  onStartInlineEdit: (assetId: string, val: number) => void;
+  onStartInlineEdit: (row: ValAssetRow) => void;
   onDeleteAssetValue: (valuationId: string, assetId: string) => void;
 }) {
   const areAllFiAccountsExpanded =
@@ -1884,6 +2276,10 @@ export interface FirePortfolioValuationsTabProps {
   draftValDate: string;
   draftValNote: string;
   draftValAmounts: Record<string, string>;
+  securities: FireSecurity[];
+  securityById: ReadonlyMap<string, FireSecurity>;
+  draftSecurityPrices: Record<string, string>;
+  draftAssetUnits: Record<string, string>;
   duplicateDateValuation: FirePortfolioValuation | null;
   valFormAssetsInfo: ValFormAssetsInfo;
   showInactiveAssetsInValForm: boolean;
@@ -1917,6 +2313,12 @@ export interface FirePortfolioValuationsTabProps {
   onChangeDraftDate: (val: string) => void;
   onChangeDraftNote: (val: string) => void;
   onChangeDraftAmount: (assetId: string, val: string) => void;
+  onChangeDraftSecurityPrice: (secId: string, val: string) => void;
+  onChangeDraftAssetUnits: (assetId: string, val: string) => void;
+  onCommitSnapshotSecurityPrice: (
+    security: FireSecurity,
+    nextPrice: number,
+  ) => void;
   onToggleShowInactiveForm: () => void;
   onCancelValuationEdit: () => void;
   onSaveValuationForm: (e: React.FormEvent) => void;
@@ -1932,7 +2334,7 @@ export interface FirePortfolioValuationsTabProps {
   onChangeInlineAmount: (val: string) => void;
   onCommitInlineBalanceEdit: (assetId: string) => void;
   onCancelInlineBalanceEdit: () => void;
-  onStartInlineBalanceEdit: (assetId: string, val: number) => void;
+  onStartInlineBalanceEdit: (row: ValAssetRow) => void;
   onDeleteAssetValuationValue: (valuationId: string, assetId: string) => void;
   onStartInlineNoteEdit: (val: FirePortfolioValuation) => void;
   onChangeInlineNoteDraft: (val: string) => void;
@@ -2168,6 +2570,155 @@ function ValuationsEmptyState({
   );
 }
 
+function ValViewSecurityPricesBar({
+  selectedValuationRaw,
+  valViewAccountGroups,
+  fmt,
+  onCommitPrice,
+}: {
+  selectedValuationRaw: FirePortfolioValuation;
+  valViewAccountGroups: ValAccountGroup[];
+  fmt: (n: number) => string;
+  onCommitPrice: (security: FireSecurity, nextPrice: number) => void;
+}) {
+  const [editingSecId, setEditingSecId] = useState<string | null>(null);
+  const [priceDraft, setPriceDraft] = useState("");
+
+  const secEntriesMap = new Map<
+    string,
+    {
+      security: FireSecurity;
+      unitPrice: number;
+      holdingCount: number;
+      totalUnits: number;
+      totalVal: number;
+    }
+  >();
+
+  for (const acctGroup of valViewAccountGroups) {
+    for (const row of acctGroup.assets) {
+      if (!row.security || row.isOutOfRangeRecorded) continue;
+      const existing = secEntriesMap.get(row.security.id);
+      const unitPrice =
+        selectedValuationRaw.securityPrices?.[row.security.id] ??
+        row.snapshotUnitPrice ??
+        row.security.unitPrice;
+      const units = row.snapshotUnits ?? 0;
+      if (existing) {
+        existing.holdingCount += 1;
+        existing.totalUnits += units;
+        existing.totalVal += row.val;
+      } else {
+        secEntriesMap.set(row.security.id, {
+          security: row.security,
+          unitPrice,
+          holdingCount: 1,
+          totalUnits: units,
+          totalVal: row.val,
+        });
+      }
+    }
+  }
+
+  const entries = Array.from(secEntriesMap.values()).sort((a, b) =>
+    a.security.symbol.localeCompare(b.security.symbol),
+  );
+  if (entries.length === 0) return null;
+
+  return (
+    <div className="px-2.5 py-2 sm:px-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/30 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          Stock & ETF Prices in Snapshot
+        </span>
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">
+          Edit a price to recalculate all linked accounts
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {entries.map((entry) => {
+          const isEditing = editingSecId === entry.security.id;
+          return (
+            <div
+              key={entry.security.id}
+              className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#161D22] px-2 py-1 inline-flex items-center gap-2 text-[11px]"
+            >
+              <span className="font-mono font-bold text-blue-700 dark:text-blue-300">
+                {entry.security.symbol}
+              </span>
+              {isEditing ? (
+                <div className="inline-flex items-center gap-1">
+                  <NumericInput
+                    value={priceDraft.trim() === "" ? null : Number(priceDraft)}
+                    min={0}
+                    step={0.01}
+                    autoFocus
+                    allowEmpty
+                    onEmpty={() => setPriceDraft("")}
+                    onChange={(n) => setPriceDraft(String(n))}
+                    ariaLabel={`Edit snapshot price for ${entry.security.symbol}`}
+                    className="w-20"
+                    inputClassName="min-h-[24px] px-1.5 py-0.5 text-right text-[11px] border-blue-500 rounded"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const parsed = Number(priceDraft);
+                      const nextPrice = Number.isFinite(parsed)
+                        ? Math.max(0, parsed)
+                        : 0;
+                      onCommitPrice(entry.security, nextPrice);
+                      setEditingSecId(null);
+                      setPriceDraft("");
+                    }}
+                    aria-label={`Save price for ${entry.security.symbol}`}
+                    className="w-5 h-5 rounded bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <Check className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSecId(null);
+                      setPriceDraft("");
+                    }}
+                    aria-label={`Cancel editing price for ${entry.security.symbol}`}
+                    className="w-5 h-5 rounded border border-slate-200 dark:border-slate-700 text-slate-500 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <span className="font-mono tabular-nums font-medium text-slate-800 dark:text-slate-100">
+                    {entry.unitPrice.toFixed(2)}
+                  </span>
+                  <span className="hidden sm:inline font-mono tabular-nums text-[10px] text-slate-400 dark:text-slate-500">
+                    ({formatSecurityUnits(entry.totalUnits)} ·{" "}
+                    {fmt(entry.totalVal)})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingSecId(entry.security.id);
+                      setPriceDraft(String(entry.unitPrice));
+                    }}
+                    aria-label={`Edit snapshot price for ${entry.security.symbol}`}
+                    title={`Edit ${entry.security.symbol} price`}
+                    className="w-4 h-4 flex items-center justify-center text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+                  >
+                    <Pencil className="w-2.5 h-2.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function FirePortfolioValuationsTab(
   props: FirePortfolioValuationsTabProps,
 ) {
@@ -2269,6 +2820,9 @@ export function FirePortfolioValuationsTab(
                 draftValDate={props.draftValDate}
                 draftValNote={props.draftValNote}
                 draftValAmounts={props.draftValAmounts}
+                draftSecurityPrices={props.draftSecurityPrices}
+                draftAssetUnits={props.draftAssetUnits}
+                securityById={props.securityById}
                 duplicateDateValuation={props.duplicateDateValuation}
                 valFormAssetsInfo={props.valFormAssetsInfo}
                 showInactiveAssetsInValForm={props.showInactiveAssetsInValForm}
@@ -2283,6 +2837,8 @@ export function FirePortfolioValuationsTab(
                 onChangeDate={props.onChangeDraftDate}
                 onChangeNote={props.onChangeDraftNote}
                 onChangeAmount={props.onChangeDraftAmount}
+                onChangeSecurityPrice={props.onChangeDraftSecurityPrice}
+                onChangeAssetUnits={props.onChangeDraftAssetUnits}
                 onToggleShowInactive={props.onToggleShowInactiveForm}
                 onCancel={props.onCancelValuationEdit}
                 onSubmit={props.onSaveValuationForm}
@@ -2327,6 +2883,13 @@ export function FirePortfolioValuationsTab(
                   valViewOutOfRangeCount={valViewOutOfRangeCount}
                   snapshotDate={selectedValuationPoint.date}
                   onToggleShowInactive={props.onToggleShowInactiveView}
+                />
+
+                <ValViewSecurityPricesBar
+                  selectedValuationRaw={selectedValuationRaw}
+                  valViewAccountGroups={props.valViewAccountGroups}
+                  fmt={fmt}
+                  onCommitPrice={props.onCommitSnapshotSecurityPrice}
                 />
 
                 <ValViewTable

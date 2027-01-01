@@ -22,6 +22,7 @@ import type {
   FirePerson,
   FirePortfolioAsset,
   FirePortfolioAssetType,
+  FireSecurity,
 } from "../types/fire";
 import { maskAccountNumber } from "../utils/defaults";
 import {
@@ -30,6 +31,7 @@ import {
 } from "../utils/fireDefaults";
 import {
   formatActiveDateRange,
+  formatSecurityUnits,
   formatShortActiveStatusLabel,
   getAssetClassAllocationBreakdown,
   getGeographyAllocationBreakdown,
@@ -67,24 +69,30 @@ function AccountCategoryIcon({ category }: { category: FireAccountCategory }) {
 
 export function HierarchyAssetCard({
   asset,
+  securityById,
   totalBalance,
   fmt,
   onOpenEditAsset,
   onDeleteAsset,
 }: {
   asset: FirePortfolioAsset;
+  securityById?: ReadonlyMap<string, FireSecurity>;
   totalBalance: number;
   fmt: (val: number) => string;
   onOpenEditAsset: (asset: FirePortfolioAsset) => void;
   onDeleteAsset: (assetId: string) => void;
 }) {
+  const linkedSecurity = asset.securityId
+    ? (securityById?.get(asset.securityId) ?? null)
+    : null;
   const sharePct =
     totalBalance > 0 ? (Math.max(0, asset.value) / totalBalance) * 100 : 0;
   const allocBreakdown = getAssetClassAllocationBreakdown(
     asset,
     STANDARD_ASSET_CLASSES,
+    securityById,
   );
-  const geoBreakdown = getGeographyAllocationBreakdown(asset);
+  const geoBreakdown = getGeographyAllocationBreakdown(asset, securityById);
 
   return (
     <div className="group relative flex flex-col justify-between gap-2 p-2.5 rounded-lg bg-white dark:bg-[#161D22] border border-slate-200/90 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-600/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:shadow-xs transition-all min-w-0">
@@ -138,6 +146,17 @@ export function HierarchyAssetCard({
             {sharePct.toFixed(1)}%
           </p>
         </div>
+        {linkedSecurity && (
+          <div className="flex items-center justify-between gap-1 text-[10px] font-mono tabular-nums leading-tight min-w-0">
+            <span className="font-semibold text-blue-600 dark:text-blue-400 truncate">
+              {linkedSecurity.symbol}
+            </span>
+            <span className="text-slate-500 dark:text-slate-400 shrink-0 truncate">
+              {formatSecurityUnits(asset.units)} ×{" "}
+              {linkedSecurity.unitPrice.toFixed(2)}
+            </span>
+          </div>
+        )}
 
         <div className="space-y-1">
           {allocBreakdown.items.length === 0 ? (
@@ -746,6 +765,7 @@ export function DesktopInstitutionSidebar({
 function HierarchyAccountCard({
   accountNode,
   people,
+  securityById,
   totalBalance,
   isCollapsed,
   isNumberRevealed,
@@ -760,6 +780,7 @@ function HierarchyAccountCard({
 }: {
   accountNode: HierarchyAccountNode;
   people: FirePerson[];
+  securityById?: ReadonlyMap<string, FireSecurity>;
   totalBalance: number;
   isCollapsed: boolean;
   isNumberRevealed: boolean;
@@ -954,6 +975,7 @@ function HierarchyAccountCard({
                 <HierarchyAssetCard
                   key={asset.id}
                   asset={asset}
+                  securityById={securityById}
                   totalBalance={totalBalance}
                   fmt={fmt}
                   onOpenEditAsset={onOpenEditAsset}
@@ -1018,6 +1040,7 @@ export function ActiveInstitutionPanel({
   hierarchyNodes,
   activeInstIndex,
   people,
+  securityById,
   totalBalance,
   collapsedAccounts,
   revealedAccountNumbers,
@@ -1038,6 +1061,7 @@ export function ActiveInstitutionPanel({
   hierarchyNodes: HierarchyInstitutionNode[];
   activeInstIndex: number;
   people: FirePerson[];
+  securityById?: ReadonlyMap<string, FireSecurity>;
   totalBalance: number;
   collapsedAccounts: Set<string>;
   revealedAccountNumbers: Set<string>;
@@ -1225,6 +1249,7 @@ export function ActiveInstitutionPanel({
               key={accountNode.account.id}
               accountNode={accountNode}
               people={people}
+              securityById={securityById}
               totalBalance={totalBalance}
               isCollapsed={collapsedAccounts.has(accountNode.account.id)}
               isNumberRevealed={revealedAccountNumbers.has(

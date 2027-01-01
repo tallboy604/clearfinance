@@ -19,6 +19,8 @@ interface PersonBadgeProps extends PersonIdentityProps {
   iconClassName?: string;
   className?: string;
   showJointIcon?: boolean;
+  hideLabelOnMobile?: boolean;
+  title?: string;
 }
 
 export function resolvePersonColor(
@@ -140,9 +142,12 @@ export function PersonBadge({
   iconClassName = "w-3 h-3 shrink-0",
   className = "text-[11px] font-medium px-1.5 py-0.5 rounded-md",
   showJointIcon = true,
+  hideLabelOnMobile = false,
+  title,
 }: PersonBadgeProps) {
   return (
     <span
+      title={title}
       className={`inline-flex items-center gap-1 text-slate-800 dark:text-slate-100 leading-tight max-w-full ${className}`}
       style={getPersonTintStyle(person, personId, people)}
     >
@@ -154,7 +159,14 @@ export function PersonBadge({
         className={iconClassName}
         showJointIcon={showJointIcon}
       />
-      <span className="truncate">{children}</span>
+      <span
+        className={hideLabelOnMobile ? "hidden sm:inline truncate" : "truncate"}
+      >
+        {children}
+      </span>
+      {hideLabelOnMobile && typeof children === "string" && (
+        <span className="sr-only sm:hidden">{children}</span>
+      )}
     </span>
   );
 }

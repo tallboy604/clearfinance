@@ -16,6 +16,7 @@ import type {
   FirePortfolioAsset,
   FirePortfolioAssetType,
   FirePortfolioValuation,
+  FireSecurity,
   FireSetupChecklistState,
   FireStandardAssetClassId,
   FireYearOverride,
@@ -710,10 +711,65 @@ function resolvePortfolioAssetAccount(
   return { linkedAccount, explicitAccountId, rawInst, rawType };
 }
 
+function normalizePortfolioSecurityItem(raw: FireSecurity): FireSecurity {
+  const allocations = normalizeAssetAllocations(raw.allocations);
+  const geographyAllocations = normalizeGeographyAllocations(
+    raw.geographyAllocations,
+  );
+  const symbol = (normalizeTrimmedString(raw.symbol) ?? "STOCK").toUpperCase();
+  const name = normalizeTrimmedString(raw.name) ?? symbol;
+  const priceAsOfDate = normalizeIsoDateOrNull(raw.priceAsOfDate) ?? undefined;
+  const notes = normalizeTrimmedString(raw.notes);
+  return {
+    id: normalizeTrimmedString(raw.id) ?? generateId("sec"),
+    symbol,
+    name,
+    unitPrice: clampNum(raw.unitPrice, 0, 0),
+    ...(priceAsOfDate ? { priceAsOfDate } : {}),
+    ...(notes ? { notes } : {}),
+    ...(allocations.length > 0 ? { allocations } : {}),
+    ...(geographyAllocations.length > 0 ? { geographyAllocations } : {}),
+  };
+}
+
+function resolvePortfolioAssetSecurityValuation(
+  asset: FirePortfolioAsset,
+  securityById: ReadonlyMap<string, FireSecurity>,
+): {
+  value: number;
+  securityPatch: Partial<FirePortfolioAsset>;
+} {
+  const rawSecurityId = normalizeTrimmedString(asset.securityId) ?? null;
+  const linkedSecurity = rawSecurityId
+    ? securityById.get(rawSecurityId)
+    : undefined;
+  if (!linkedSecurity) {
+    return {
+      value: clampNum(asset.value, 0, 0),
+      securityPatch: {},
+    };
+  }
+  const units =
+    typeof asset.units === "number" && Number.isFinite(asset.units)
+      ? Math.max(0, asset.units)
+      : 0;
+  return {
+    value: Math.round(units * linkedSecurity.unitPrice * 100) / 100,
+    securityPatch: {
+      securityId: linkedSecurity.id,
+      units,
+      ...(asset.overrideSecurityAllocations
+        ? { overrideSecurityAllocations: true }
+        : {}),
+    },
+  };
+}
+
 function normalizePortfolioAssetItem(
   asset: FirePortfolioAsset,
   accountById: ReadonlyMap<string, FireAccount>,
   accounts: FireAccount[],
+  securityById: ReadonlyMap<string, FireSecurity>,
 ): FirePortfolioAsset {
   const allocations = normalizeAssetAllocations(asset.allocations);
   const geographyAllocations = normalizeGeographyAllocations(
@@ -722,6 +778,10 @@ function normalizePortfolioAssetItem(
   const { linkedAccount, explicitAccountId, rawInst, rawType } =
     resolvePortfolioAssetAccount(asset, accountById, accounts);
   const ownership = resolvePortfolioAssetOwnership(linkedAccount, asset);
+  const { value, securityPatch } = resolvePortfolioAssetSecurityValuation(
+    asset,
+    securityById,
+  );
 
   return {
     id: normalizeTrimmedString(asset.id) ?? generateId("asset"),
@@ -735,7 +795,8 @@ function normalizePortfolioAssetItem(
     type: linkedAccount
       ? mapAccountToPortfolioAssetType(linkedAccount)
       : rawType,
-    value: clampNum(asset.value, 0, 0),
+    value,
+    ...securityPatch,
     ...(allocations.length > 0 ? { allocations } : {}),
     ...(geographyAllocations.length > 0 ? { geographyAllocations } : {}),
   };
@@ -773,6 +834,8 @@ function normalizePortfolioValuationItem(
   v: FirePortfolioValuation,
 ): FirePortfolioValuation {
   const cleanAssetDates = normalizeValuationAssetDatesRecord(v.assetDates);
+  const cleanSecurityPrices = normalizeValuationValuesRecord(v.securityPrices);
+  const cleanAssetUnits = normalizeValuationValuesRecord(v.assetUnits);
   const note = normalizeTrimmedString(v.note);
   return {
     id: normalizeTrimmedString(v.id) ?? generateId("val"),
@@ -780,6 +843,12 @@ function normalizePortfolioValuationItem(
     values: normalizeValuationValuesRecord(v.values),
     ...(Object.keys(cleanAssetDates).length > 0
       ? { assetDates: cleanAssetDates }
+      : {}),
+    ...(Object.keys(cleanSecurityPrices).length > 0
+      ? { securityPrices: cleanSecurityPrices }
+      : {}),
+    ...(Object.keys(cleanAssetUnits).length > 0
+      ? { assetUnits: cleanAssetUnits }
       : {}),
     ...(note ? { note } : {}),
   };
@@ -879,6 +948,15 @@ function normalizeFirePortfolioSection(
     typeof rawDate === "string" && /^\d{4}-\d{2}-\d{2}/.test(rawDate)
       ? rawDate.slice(0, 10)
       : getTodayIsoDate();
+  const rawSecurities = Array.isArray(rawPortfolio.securities)
+    ? rawPortfolio.securities
+        .filter((sec): sec is FireSecurity =>
+          Boolean(sec && typeof sec === "object"),
+        )
+        .map(normalizePortfolioSecurityItem)
+    : [];
+  const securityById = new Map(rawSecurities.map((s) => [s.id, s]));
+
   const accountById = new Map(accounts.map((a) => [a.id, a]));
   const assets: FirePortfolioAsset[] = Array.isArray(rawPortfolio.assets)
     ? rawPortfolio.assets
@@ -886,7 +964,12 @@ function normalizeFirePortfolioSection(
           Boolean(asset && typeof asset === "object"),
         )
         .map((asset) =>
-          normalizePortfolioAssetItem(asset, accountById, accounts),
+          normalizePortfolioAssetItem(
+            asset,
+            accountById,
+            accounts,
+            securityById,
+          ),
         )
     : [];
 
@@ -904,17 +987,42 @@ function normalizeFirePortfolioSection(
   seedValuationIfEmpty(valuations, assets, asOfDate);
 
   const latestVal = valuations[valuations.length - 1] ?? null;
-  const syncedAssets = latestVal
-    ? assets.map((asset) =>
-        Object.hasOwn(latestVal.values, asset.id)
-          ? { ...asset, value: latestVal.values[asset.id] }
-          : asset,
+  const syncedSecurities = latestVal?.securityPrices
+    ? rawSecurities.map((sec) =>
+        Object.hasOwn(latestVal.securityPrices ?? {}, sec.id)
+          ? {
+              ...sec,
+              unitPrice: latestVal.securityPrices?.[sec.id] ?? sec.unitPrice,
+              priceAsOfDate: latestVal.date,
+            }
+          : sec,
       )
+    : rawSecurities;
+  const syncedAssets = latestVal
+    ? assets.map((asset) => {
+        const nextVal = Object.hasOwn(latestVal.values, asset.id)
+          ? latestVal.values[asset.id]
+          : asset.value;
+        const nextUnits =
+          asset.securityId &&
+          latestVal.assetUnits &&
+          Object.hasOwn(latestVal.assetUnits, asset.id)
+            ? latestVal.assetUnits[asset.id]
+            : asset.units;
+        return {
+          ...asset,
+          value: nextVal,
+          ...(asset.securityId && nextUnits !== undefined
+            ? { units: nextUnits }
+            : {}),
+        };
+      })
     : assets;
 
   return {
     asOfDate: latestVal ? latestVal.date : asOfDate,
     assets: syncedAssets,
+    securities: syncedSecurities,
     valuations,
   };
 }

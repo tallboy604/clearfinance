@@ -554,19 +554,30 @@ export function MobileBottomNavBar<TTab extends string>({
               onClick={() => onSelectTab(item.id)}
               title={item.title}
               aria-label={item.ariaLabel}
-              className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
+              aria-current={active ? "page" : undefined}
+              className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors ${
                 active
                   ? "text-blue-600 dark:text-blue-400"
                   : "text-slate-500 dark:text-slate-400"
               }`}
             >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 inset-x-2.5 h-0.5 rounded-b-full bg-blue-600 dark:bg-blue-400"
+                />
+              )}
               <span className="relative inline-flex">
                 <Icon className="w-4 h-4" />
                 {item.showDot && (
                   <TodoDot className="absolute -top-0.5 -right-1.5" />
                 )}
               </span>
-              <span className="text-[10px] sm:text-[11px] font-medium tracking-tight truncate max-w-full px-0.5">
+              <span
+                className={`text-[10px] sm:text-[11px] tracking-tight truncate max-w-full px-0.5 ${
+                  active ? "font-semibold" : "font-medium"
+                }`}
+              >
                 {item.shortLabel}
               </span>
             </button>

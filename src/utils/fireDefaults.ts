@@ -340,6 +340,7 @@ export function createEmptyPortfolio(
   return {
     asOfDate,
     assets: [],
+    securities: [],
     valuations: [],
   };
 }

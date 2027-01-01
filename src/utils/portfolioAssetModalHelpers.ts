@@ -6,6 +6,7 @@ import type {
   FireGeographyId,
   FirePortfolio,
   FirePortfolioAsset,
+  FireSecurity,
   FireStandardAssetClassId,
 } from "../types/fire";
 import { generateId } from "./defaults";
@@ -16,6 +17,7 @@ import {
   STANDARD_GEOGRAPHIES,
 } from "./fireDefaults";
 import {
+  computeSecurityHoldingValue,
   formatShortActiveStatusLabel,
   getEffectiveAccountActiveStatus,
   isAccountActiveOnDate,
@@ -50,6 +52,9 @@ export interface DraftAssetValuationEntry {
   date: string;
   amount: string;
   initialAmount: string;
+  units: string;
+  initialUnits: string;
+  unitPriceOnDate: number | null;
   isRecorded: boolean;
   staleSourceDate: string | null;
   isNew: boolean;
@@ -229,25 +234,67 @@ function computeStaleSourceDate(
   );
 }
 
+function resolveDraftSnapshotSecurityRowInfo(
+  v: ValuationSnapshotItem,
+  asset: FirePortfolioAsset,
+  secId: string | null,
+  hasEntry: boolean,
+  linkedSecurity: FireSecurity | null | undefined,
+): { snapPrice: number | null; unitsStr: string } {
+  const recordedPrice = secId ? v.securityPrices?.[secId] : undefined;
+  const snapPrice =
+    recordedPrice !== undefined && Number.isFinite(recordedPrice)
+      ? Math.max(0, recordedPrice)
+      : (linkedSecurity?.unitPrice ?? null);
+  const rawUnits = v.assetUnits?.[asset.id];
+  if (rawUnits !== undefined && Number.isFinite(rawUnits)) {
+    return { snapPrice, unitsStr: String(Math.max(0, rawUnits)) };
+  }
+  const canReuseAssetUnits =
+    hasEntry &&
+    Boolean(linkedSecurity) &&
+    snapPrice !== null &&
+    snapPrice > 0 &&
+    asset.units !== undefined;
+  return {
+    snapPrice,
+    unitsStr: canReuseAssetUnits ? String(Math.max(0, asset.units ?? 0)) : "",
+  };
+}
+
 export function buildDraftValuationRows(
   valuations: ValuationSnapshotItem[],
   asset: FirePortfolioAsset,
   fallbackDate: string,
+  linkedSecurity?: FireSecurity | null,
 ): DraftAssetValuationEntry[] {
   const sortedVals = sortValuationsAsc(valuations);
   const draftRows: DraftAssetValuationEntry[] = [];
+  const secId = asset.securityId ?? linkedSecurity?.id ?? null;
+
   for (let origIdx = sortedVals.length - 1; origIdx >= 0; origIdx -= 1) {
     const v = sortedVals[origIdx];
     const hasEntry = Object.hasOwn(v.values, asset.id);
     const amtStr = hasEntry
       ? String(Math.round(Math.max(0, v.values[asset.id])))
       : "";
+    const { snapPrice, unitsStr } = resolveDraftSnapshotSecurityRowInfo(
+      v,
+      asset,
+      secId,
+      hasEntry,
+      linkedSecurity,
+    );
+
     draftRows.push({
       key: v.id,
       valuationId: v.id,
       date: v.date,
       amount: amtStr,
       initialAmount: amtStr,
+      units: unitsStr,
+      initialUnits: unitsStr,
+      unitPriceOnDate: snapPrice,
       isRecorded: hasEntry,
       staleSourceDate: computeStaleSourceDate(
         sortedVals,
@@ -266,6 +313,9 @@ export function buildDraftValuationRows(
       date: fallbackDate,
       amount: String(Math.round(Math.max(0, asset.value))),
       initialAmount: "",
+      units: asset.units !== undefined ? String(Math.max(0, asset.units)) : "",
+      initialUnits: "",
+      unitPriceOnDate: linkedSecurity?.unitPrice ?? null,
       isRecorded: false,
       staleSourceDate: null,
       isNew: true,
@@ -323,12 +373,24 @@ export function parseRoundedNonNegAmount(rawInput: string): number {
   return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
 }
 
+export function parseNonNegUnits(rawInput: string): number {
+  const evaluated = evaluateBasicArithmetic(rawInput);
+  const parsed = evaluated.value ?? Number(rawInput);
+  return Number.isFinite(parsed)
+    ? Math.max(0, Math.round(parsed * 1e6) / 1e6)
+    : 0;
+}
+
 export function hasInvalidNewValuationDates(
   rows: DraftAssetValuationEntry[],
+  isLinkedSecurity = false,
 ): boolean {
-  return rows.some(
-    (r) => r.isNew && r.amount.trim() !== "" && !isValidIsoDate(r.date),
-  );
+  return rows.some((r) => {
+    const hasDraft = isLinkedSecurity
+      ? r.units.trim() !== ""
+      : r.amount.trim() !== "";
+    return r.isNew && hasDraft && !isValidIsoDate(r.date);
+  });
 }
 
 function deriveJointOwnerIds(account: FireAccount): string[] | undefined {
@@ -339,14 +401,29 @@ function deriveJointOwnerIds(account: FireAccount): string[] | undefined {
   return account.jointOwnerIds;
 }
 
-export function buildNewAssetFromDraft(
-  account: FireAccount,
-  name: string,
-  safeValue: number,
-  allocations: FireAssetClassAllocation[],
-  geographyAllocations: FireGeographyAllocation[],
-): FirePortfolioAsset {
+export function buildNewAssetFromDraft(params: {
+  account: FireAccount;
+  name: string;
+  safeValue: number;
+  allocations: FireAssetClassAllocation[];
+  geographyAllocations: FireGeographyAllocation[];
+  securityId?: string | null;
+  units?: number;
+  overrideSecurityAllocations?: boolean;
+}): FirePortfolioAsset {
+  const {
+    account,
+    name,
+    safeValue,
+    allocations,
+    geographyAllocations,
+    securityId,
+    units,
+    overrideSecurityAllocations,
+  } = params;
   const jointOwnerIds = deriveJointOwnerIds(account);
+  const hasSecurity = Boolean(securityId);
+  const keepAllocations = !hasSecurity || Boolean(overrideSecurityAllocations);
   return {
     id: generateId("asset"),
     accountId: account.id,
@@ -356,19 +433,72 @@ export function buildNewAssetFromDraft(
     name,
     type: mapAccountToPortfolioAssetType(account),
     value: safeValue,
-    ...(allocations.length > 0 ? { allocations } : {}),
-    ...(geographyAllocations.length > 0 ? { geographyAllocations } : {}),
+    ...(hasSecurity && securityId ? { securityId } : {}),
+    ...(hasSecurity && units !== undefined ? { units } : {}),
+    ...(hasSecurity && overrideSecurityAllocations
+      ? { overrideSecurityAllocations: true }
+      : {}),
+    ...(keepAllocations && allocations.length > 0 ? { allocations } : {}),
+    ...(keepAllocations && geographyAllocations.length > 0
+      ? { geographyAllocations }
+      : {}),
   };
 }
 
-function updateAssetRecord(
+function applySecurityFieldsToAsset(
+  next: FirePortfolioAsset,
   asset: FirePortfolioAsset,
-  account: FireAccount,
-  name: string,
-  allocations: FireAssetClassAllocation[],
-  geographyAllocations: FireGeographyAllocation[],
+  securityId: string | null,
+  units: number | undefined,
+  overrideSecurityAllocations: boolean,
+  linkedSecurity: FireSecurity | null,
 ): FirePortfolioAsset {
-  return {
+  if (!securityId || !linkedSecurity) {
+    delete next.securityId;
+    delete next.units;
+    delete next.overrideSecurityAllocations;
+    return next;
+  }
+  const safeUnits =
+    units !== undefined
+      ? Math.max(0, Math.round(units * 1e6) / 1e6)
+      : Math.max(0, asset.units ?? 0);
+  next.securityId = securityId;
+  next.units = safeUnits;
+  next.value = computeSecurityHoldingValue(safeUnits, linkedSecurity.unitPrice);
+  if (overrideSecurityAllocations) {
+    next.overrideSecurityAllocations = true;
+  } else {
+    delete next.overrideSecurityAllocations;
+  }
+  return next;
+}
+
+function updateAssetRecord(params: {
+  asset: FirePortfolioAsset;
+  account: FireAccount;
+  name: string;
+  allocations: FireAssetClassAllocation[];
+  geographyAllocations: FireGeographyAllocation[];
+  securityId: string | null;
+  units: number | undefined;
+  overrideSecurityAllocations: boolean;
+  linkedSecurity: FireSecurity | null;
+}): FirePortfolioAsset {
+  const {
+    asset,
+    account,
+    name,
+    allocations,
+    geographyAllocations,
+    securityId,
+    units,
+    overrideSecurityAllocations,
+    linkedSecurity,
+  } = params;
+  const keepAllocations =
+    !securityId || !linkedSecurity || overrideSecurityAllocations;
+  const next: FirePortfolioAsset = {
     ...asset,
     accountId: account.id,
     institution: account.institution,
@@ -376,34 +506,101 @@ function updateAssetRecord(
     jointOwnerIds: deriveJointOwnerIds(account),
     name,
     type: mapAccountToPortfolioAssetType(account),
-    allocations: allocations.length > 0 ? allocations : undefined,
+    allocations:
+      keepAllocations && allocations.length > 0 ? allocations : undefined,
     geographyAllocations:
-      geographyAllocations.length > 0 ? geographyAllocations : undefined,
+      keepAllocations && geographyAllocations.length > 0
+        ? geographyAllocations
+        : undefined,
+  };
+  return applySecurityFieldsToAsset(
+    next,
+    asset,
+    securityId,
+    units,
+    overrideSecurityAllocations,
+    linkedSecurity,
+  );
+}
+
+function deleteAssetFromSnapshot(
+  snapshot: ValuationSnapshotItem,
+  assetId: string,
+): ValuationSnapshotItem {
+  const nextValues = { ...snapshot.values };
+  delete nextValues[assetId];
+  const nextAssetDates = snapshot.assetDates
+    ? { ...snapshot.assetDates }
+    : undefined;
+  if (nextAssetDates) {
+    delete nextAssetDates[assetId];
+  }
+  const nextAssetUnits = snapshot.assetUnits
+    ? { ...snapshot.assetUnits }
+    : undefined;
+  if (nextAssetUnits) {
+    delete nextAssetUnits[assetId];
+  }
+  return {
+    ...snapshot,
+    values: nextValues,
+    assetDates:
+      nextAssetDates && Object.keys(nextAssetDates).length > 0
+        ? nextAssetDates
+        : undefined,
+    assetUnits:
+      nextAssetUnits && Object.keys(nextAssetUnits).length > 0
+        ? nextAssetUnits
+        : undefined,
   };
 }
 
-function applyDraftRowToSnapshot(
+function applyLinkedRowToSnapshot(
   snapshot: ValuationSnapshotItem,
   draftRow: DraftAssetValuationEntry,
   assetId: string,
+  linkedSecurity: FireSecurity,
 ): ValuationSnapshotItem {
+  const trimmedUnits = draftRow.units.trim();
+  if (!draftRow.isRecorded && trimmedUnits === "") return snapshot;
+  if (draftRow.isRecorded && trimmedUnits === draftRow.initialUnits) {
+    return snapshot;
+  }
+  const units = parseNonNegUnits(trimmedUnits);
+  const price =
+    draftRow.unitPriceOnDate !== null
+      ? draftRow.unitPriceOnDate
+      : linkedSecurity.unitPrice;
+  const nextVal = computeSecurityHoldingValue(units, price);
+  return {
+    ...snapshot,
+    values: { ...snapshot.values, [assetId]: nextVal },
+    assetDates: { ...(snapshot.assetDates ?? {}), [assetId]: snapshot.date },
+    assetUnits: { ...(snapshot.assetUnits ?? {}), [assetId]: units },
+    securityPrices: {
+      ...(snapshot.securityPrices ?? {}),
+      [linkedSecurity.id]: price,
+    },
+  };
+}
+
+function applyDraftRowToSnapshot(params: {
+  snapshot: ValuationSnapshotItem;
+  draftRow: DraftAssetValuationEntry;
+  assetId: string;
+  linkedSecurity: FireSecurity | null;
+}): ValuationSnapshotItem {
+  const { snapshot, draftRow, assetId, linkedSecurity } = params;
   if (draftRow.isDeleted) {
-    const nextValues = { ...snapshot.values };
-    delete nextValues[assetId];
-    const nextAssetDates = snapshot.assetDates
-      ? { ...snapshot.assetDates }
-      : undefined;
-    if (nextAssetDates) {
-      delete nextAssetDates[assetId];
-    }
-    return {
-      ...snapshot,
-      values: nextValues,
-      assetDates:
-        nextAssetDates && Object.keys(nextAssetDates).length > 0
-          ? nextAssetDates
-          : undefined,
-    };
+    return deleteAssetFromSnapshot(snapshot, assetId);
+  }
+  if (linkedSecurity) {
+    return applyLinkedRowToSnapshot(
+      snapshot,
+      draftRow,
+      assetId,
+      linkedSecurity,
+    );
   }
   const trimmedAmt = draftRow.amount.trim();
   if (!draftRow.isRecorded && trimmedAmt === "") return snapshot;
@@ -423,6 +620,67 @@ function applyDraftRowToSnapshot(
   };
 }
 
+function applyNewDraftRowsToPortfolio(params: {
+  workingPortfolio: FirePortfolio;
+  draftAssetValuations: DraftAssetValuationEntry[];
+  editingAssetId: string;
+  linkedSecurity: FireSecurity | null;
+  accounts: FireAccount[];
+  institutionActiveRanges?: Record<string, FireActiveDateRange>;
+}): FirePortfolio {
+  let working = params.workingPortfolio;
+  const {
+    draftAssetValuations,
+    editingAssetId,
+    linkedSecurity,
+    accounts,
+    institutionActiveRanges,
+  } = params;
+
+  const newRows = draftAssetValuations
+    .filter((r) => {
+      const hasInput = linkedSecurity
+        ? r.units.trim() !== ""
+        : r.amount.trim() !== "";
+      return r.isNew && isValidIsoDate(r.date) && hasInput;
+    })
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  for (const newRow of newRows) {
+    const nextUnits = linkedSecurity
+      ? parseNonNegUnits(newRow.units)
+      : undefined;
+    const price = linkedSecurity
+      ? (newRow.unitPriceOnDate ?? linkedSecurity.unitPrice)
+      : 0;
+    const nextVal =
+      linkedSecurity && nextUnits !== undefined
+        ? computeSecurityHoldingValue(nextUnits, price)
+        : parseRoundedNonNegAmount(newRow.amount);
+
+    working = upsertValuationForDate(
+      working,
+      newRow.date,
+      editingAssetId,
+      nextVal,
+      accounts,
+      institutionActiveRanges,
+    );
+    if (linkedSecurity && nextUnits !== undefined) {
+      working = stampSecuritySnapshotMetadata(
+        working,
+        newRow.date,
+        editingAssetId,
+        nextUnits,
+        linkedSecurity.id,
+        price,
+      );
+    }
+  }
+
+  return working;
+}
+
 export function applyAssetEditToPortfolio(params: {
   prev: FirePortfolio;
   editingAssetId: string;
@@ -433,6 +691,10 @@ export function applyAssetEditToPortfolio(params: {
   draftAssetValuations: DraftAssetValuationEntry[];
   accounts: FireAccount[];
   institutionActiveRanges?: Record<string, FireActiveDateRange>;
+  securityId?: string | null;
+  units?: number;
+  overrideSecurityAllocations?: boolean;
+  extraSecurities?: FireSecurity[];
 }): FirePortfolio {
   const {
     prev,
@@ -444,22 +706,35 @@ export function applyAssetEditToPortfolio(params: {
     draftAssetValuations,
     accounts,
     institutionActiveRanges,
+    securityId = null,
+    units,
+    overrideSecurityAllocations = false,
+    extraSecurities = [],
   } = params;
 
-  let workingPortfolio: FirePortfolio = {
-    ...prev,
-    assets: prev.assets.map((asset) =>
-      asset.id === editingAssetId
-        ? updateAssetRecord(
-            asset,
-            selectedAccount,
-            trimmedName,
-            allocations,
-            geographyAllocations,
-          )
-        : asset,
-    ),
-  };
+  const mergedSecurities = mergePortfolioSecurities(
+    prev.securities,
+    extraSecurities,
+  );
+  const linkedSecurity = securityId
+    ? (mergedSecurities.find((s) => s.id === securityId) ?? null)
+    : null;
+
+  const nextAssets = prev.assets.map((asset) =>
+    asset.id === editingAssetId
+      ? updateAssetRecord({
+          asset,
+          account: selectedAccount,
+          name: trimmedName,
+          allocations,
+          geographyAllocations,
+          securityId,
+          units,
+          overrideSecurityAllocations,
+          linkedSecurity,
+        })
+      : asset,
+  );
 
   const existingRowMap = new Map(
     draftAssetValuations
@@ -467,38 +742,73 @@ export function applyAssetEditToPortfolio(params: {
       .map((r) => [r.valuationId as string, r]),
   );
 
-  if (existingRowMap.size > 0) {
-    workingPortfolio = {
-      ...workingPortfolio,
-      valuations: (workingPortfolio.valuations ?? []).map((v) => {
-        const draftRow = existingRowMap.get(v.id);
-        return draftRow
-          ? applyDraftRowToSnapshot(v, draftRow, editingAssetId)
-          : v;
-      }),
-    };
-  }
+  const nextValuations =
+    existingRowMap.size > 0
+      ? (prev.valuations ?? []).map((v) => {
+          const draftRow = existingRowMap.get(v.id);
+          return draftRow
+            ? applyDraftRowToSnapshot({
+                snapshot: v,
+                draftRow,
+                assetId: editingAssetId,
+                linkedSecurity,
+              })
+            : v;
+        })
+      : prev.valuations;
 
-  const newRows = draftAssetValuations
-    .filter((r) => r.isNew && isValidIsoDate(r.date) && r.amount.trim() !== "")
-    .sort((a, b) => a.date.localeCompare(b.date));
-
-  for (const newRow of newRows) {
-    workingPortfolio = upsertValuationForDate(
-      workingPortfolio,
-      newRow.date,
-      editingAssetId,
-      parseRoundedNonNegAmount(newRow.amount),
-      accounts,
-      institutionActiveRanges,
-    );
-  }
+  const workingPortfolio = applyNewDraftRowsToPortfolio({
+    workingPortfolio: {
+      ...prev,
+      ...(mergedSecurities.length > 0 ? { securities: mergedSecurities } : {}),
+      assets: nextAssets,
+      valuations: nextValuations,
+    },
+    draftAssetValuations,
+    editingAssetId,
+    linkedSecurity,
+    accounts,
+    institutionActiveRanges,
+  });
 
   return syncPortfolioWithValuations(
     workingPortfolio,
     accounts,
     institutionActiveRanges,
   );
+}
+
+export function mergePortfolioSecurities(
+  existing: FireSecurity[] | undefined,
+  extras: FireSecurity[],
+): FireSecurity[] {
+  const map = new Map<string, FireSecurity>();
+  for (const s of existing ?? []) map.set(s.id, s);
+  for (const s of extras) map.set(s.id, s);
+  return Array.from(map.values());
+}
+
+export function stampSecuritySnapshotMetadata(
+  portfolio: FirePortfolio,
+  targetDate: string,
+  assetId: string,
+  units: number,
+  securityId: string,
+  unitPrice: number,
+): FirePortfolio {
+  const nextValuations = (portfolio.valuations ?? []).map((v) =>
+    v.date === targetDate
+      ? {
+          ...v,
+          assetUnits: { ...(v.assetUnits ?? {}), [assetId]: units },
+          securityPrices: {
+            ...(v.securityPrices ?? {}),
+            [securityId]: unitPrice,
+          },
+        }
+      : v,
+  );
+  return { ...portfolio, valuations: nextValuations };
 }
 
 export function resolveValuationTargetDate(

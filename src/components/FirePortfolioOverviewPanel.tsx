@@ -6,6 +6,7 @@ import type {
   FireActiveDateRange,
   FirePerson,
   FirePortfolioAsset,
+  FireSecurity,
 } from "../types/fire";
 import { formatCurrency } from "../utils/defaults";
 import {
@@ -16,10 +17,12 @@ import {
   UNSPECIFIED_GEOGRAPHY_COLOR,
 } from "../utils/fireDefaults";
 import {
+  buildSecurityByIdMap,
   getOwnerDisplayName,
   getOwnerGroupKey,
   isAssetActiveOnDate,
   type PortfolioValuationPoint,
+  resolveEffectiveAssetAllocations,
   UNALLOCATED_ASSET_CLASS_ID,
   UNSPECIFIED_GEOGRAPHY_ID,
 } from "../utils/firePortfolio";
@@ -76,6 +79,7 @@ interface FirePortfolioOverviewPanelProps {
   drilldown: PortfolioOverviewDrilldown | null;
   activeSeries: PortfolioValuationPoint[];
   assets: FirePortfolioAsset[];
+  securities?: FireSecurity[];
   accounts: FireAccount[];
   people: FirePerson[];
   institutionActiveRanges?: Record<string, FireActiveDateRange>;
@@ -156,10 +160,12 @@ function getAssetAllocationPct(
   asset: FirePortfolioAsset,
   dimension: "assetClass" | "geography",
   colId: string,
+  securityById?: ReadonlyMap<string, FireSecurity>,
 ): number {
+  const resolved = resolveEffectiveAssetAllocations(asset, securityById);
   if (dimension === "geography") {
     return sumMatchingAllocationPct(
-      asset.geographyAllocations ?? [],
+      resolved.geographyAllocations ?? [],
       VALID_GEO_IDS,
       (g) => g.geographyId,
       (g) => g.percentage,
@@ -168,7 +174,7 @@ function getAssetAllocationPct(
     );
   }
   return sumMatchingAllocationPct(
-    asset.allocations ?? [],
+    resolved.allocations ?? [],
     VALID_CLASS_IDS,
     (ac) => ac.assetClassId,
     (ac) => ac.percentage,
@@ -248,6 +254,7 @@ function buildAssetSplitRows(
   asset: FirePortfolioAsset,
   assetTotal: number,
   splitDim: "assetClass" | "geography",
+  securityById?: ReadonlyMap<string, FireSecurity>,
 ): MixBarItem[] {
   const defs =
     splitDim === "geography"
@@ -278,7 +285,7 @@ function buildAssetSplitRows(
 
   return defs
     .map((def) => {
-      const pct = getAssetAllocationPct(asset, splitDim, def.id);
+      const pct = getAssetAllocationPct(asset, splitDim, def.id, securityById);
       return { ...def, pct, amount: assetTotal * (pct / 100) };
     })
     .filter((d) => d.pct > 0.05);
@@ -398,6 +405,7 @@ function OverviewContributionRowCard({
 
 interface BuildContext {
   assets: FirePortfolioAsset[];
+  securityById: ReadonlyMap<string, FireSecurity>;
   activeSeries: PortfolioValuationPoint[];
   people: FirePerson[];
   asOfDate: string;
@@ -487,7 +495,7 @@ function buildPointViewModel(
       const meta = ctx.getAssetMeta(asset);
       const assetTotal = ctx.getAssetValue(asset, point);
       const sharePct = focusColId
-        ? getAssetAllocationPct(asset, dim, focusColId)
+        ? getAssetAllocationPct(asset, dim, focusColId, ctx.securityById)
         : 100;
       const amount = focusColId ? assetTotal * (sharePct / 100) : assetTotal;
       return { asset, ...meta, assetTotal, amount, sharePct };
@@ -580,7 +588,12 @@ function buildAssetViewModel(
     ? getDimensionMeta(drilldown.dimension, drilldown.colId)
     : null;
   const focusPct = drilldown.colId
-    ? getAssetAllocationPct(asset, drilldown.dimension, drilldown.colId)
+    ? getAssetAllocationPct(
+        asset,
+        drilldown.dimension,
+        drilldown.colId,
+        ctx.securityById,
+      )
     : 100;
   const focusAmount = assetTotal * (focusPct / 100);
 
@@ -612,8 +625,18 @@ function buildAssetViewModel(
     </div>
   );
 
-  const classRows = buildAssetSplitRows(asset, assetTotal, "assetClass");
-  const geoRows = buildAssetSplitRows(asset, assetTotal, "geography");
+  const classRows = buildAssetSplitRows(
+    asset,
+    assetTotal,
+    "assetClass",
+    ctx.securityById,
+  );
+  const geoRows = buildAssetSplitRows(
+    asset,
+    assetTotal,
+    "geography",
+    ctx.securityById,
+  );
 
   const content = (
     <div className="space-y-4">
@@ -682,7 +705,12 @@ function buildAccountViewModel(
       const meta = ctx.getAssetMeta(asset);
       const assetTotal = ctx.getAssetValue(asset, drilldown.point);
       const sharePct = drilldown.colId
-        ? getAssetAllocationPct(asset, drilldown.dimension, drilldown.colId)
+        ? getAssetAllocationPct(
+            asset,
+            drilldown.dimension,
+            drilldown.colId,
+            ctx.securityById,
+          )
         : 100;
       const amount = drilldown.colId
         ? assetTotal * (sharePct / 100)
@@ -782,11 +810,12 @@ function matchGroupAsset(
   >,
   dim: "assetClass" | "geography",
   people: FirePerson[],
+  securityById: ReadonlyMap<string, FireSecurity>,
 ): { match: boolean; sharePct: number } {
   const { kind, key, colId } = drilldown;
 
   if (kind === "assetClass" || kind === "geography") {
-    const sharePct = getAssetAllocationPct(asset, kind, key);
+    const sharePct = getAssetAllocationPct(asset, kind, key, securityById);
     return { match: sharePct > 0.05, sharePct };
   }
   if (kind === "accountType") {
@@ -795,7 +824,7 @@ function matchGroupAsset(
   if (kind === "institution") {
     const instMatch = meta.institution.toLowerCase() === key.toLowerCase();
     if (!instMatch || !colId) return { match: instMatch, sharePct: 100 };
-    const sharePct = getAssetAllocationPct(asset, dim, colId);
+    const sharePct = getAssetAllocationPct(asset, dim, colId, securityById);
     return { match: sharePct > 0.05, sharePct };
   }
   const ownerKey = getOwnerGroupKey(meta.ownerId, meta.jointOwnerIds, people);
@@ -845,6 +874,7 @@ function buildGroupViewModel(
         drilldown,
         dim,
         ctx.people,
+        ctx.securityById,
       );
       if (!match) return null;
 
@@ -922,6 +952,7 @@ export function FirePortfolioOverviewPanel({
   drilldown,
   activeSeries,
   assets,
+  securities,
   accounts,
   people,
   institutionActiveRanges,
@@ -938,6 +969,10 @@ export function FirePortfolioOverviewPanel({
   const accountById = useMemo(
     () => new Map(accounts.map((a) => [a.id, a])),
     [accounts],
+  );
+  const securityById = useMemo(
+    () => buildSecurityByIdMap(securities),
+    [securities],
   );
 
   const getAssetMeta = (asset: FirePortfolioAsset) => {
@@ -1001,6 +1036,7 @@ export function FirePortfolioOverviewPanel({
 
   const ctx: BuildContext = {
     assets,
+    securityById,
     activeSeries,
     people,
     asOfDate,

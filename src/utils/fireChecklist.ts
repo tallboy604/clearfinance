@@ -239,9 +239,15 @@ function collectPortfolioChecklistMetrics(
   );
   const assetCount = fireDoc.portfolio.assets.length;
   const accountCount = fireDoc.accounts.length;
-  const assetsWithAllocationsCount = fireDoc.portfolio.assets.filter(
-    (a) => (a.allocations?.length ?? 0) > 0,
-  ).length;
+  const securityById = new Map(
+    (fireDoc.portfolio.securities ?? []).map((s) => [s.id, s]),
+  );
+  const assetsWithAllocationsCount = fireDoc.portfolio.assets.filter((a) => {
+    const sec = a.securityId ? securityById.get(a.securityId) : undefined;
+    const effective =
+      sec && !a.overrideSecurityAllocations ? sec.allocations : a.allocations;
+    return (effective?.length ?? 0) > 0;
+  }).length;
   const valuationCount = fireDoc.portfolio.valuations?.length ?? 0;
 
   return {

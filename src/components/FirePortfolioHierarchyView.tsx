@@ -9,10 +9,12 @@ import type {
   FirePortfolio,
   FirePortfolioAsset,
   FirePortfolioAssetType,
+  FireSecurity,
 } from "../types/fire";
 import { formatCurrency } from "../utils/defaults";
 import { getTodayIsoDate } from "../utils/fireDefaults";
 import {
+  buildSecurityByIdMap,
   collectInstitutions,
   formatActiveDateRange,
   getInstitutionActiveRange,
@@ -27,6 +29,7 @@ import {
   type HierarchyInstitutionNode,
   type HierarchyStatusFilter,
 } from "../utils/firePortfolioHierarchy";
+import { FireHierarchyBySecurityView } from "./FireHierarchyBySecurityView";
 import {
   HierarchyEmptyState,
   HierarchyFilteredEmptyState,
@@ -66,6 +69,7 @@ interface FirePortfolioHierarchyViewProps {
   onOpenAddAsset: (preset?: {
     institution?: string;
     accountId?: string;
+    securityId?: string;
   }) => void;
   onOpenEditAsset: (asset: FirePortfolioAsset) => void;
   onDeleteAsset: (assetId: string) => void;
@@ -116,8 +120,14 @@ function normalizeOptionalRange(
 
 function HierarchyWorkspaceContent({
   hasAnyItems,
+  viewMode,
+  securities,
+  securityById,
+  accounts,
+  currency,
   hierarchyNodes,
   unassignedAssets,
+  visibleAssets,
   showingUnassigned,
   activeNode,
   activeInstIndex,
@@ -147,8 +157,14 @@ function HierarchyWorkspaceContent({
   onResetFilters,
 }: {
   hasAnyItems: boolean;
+  viewMode: "account" | "security";
+  securities: FireSecurity[];
+  securityById: ReadonlyMap<string, FireSecurity>;
+  accounts: FireAccount[];
+  currency: string;
   hierarchyNodes: HierarchyInstitutionNode[];
   unassignedAssets: FirePortfolioAsset[];
+  visibleAssets: FirePortfolioAsset[];
   showingUnassigned: boolean;
   activeNode: HierarchyInstitutionNode | null;
   activeInstIndex: number;
@@ -172,6 +188,7 @@ function HierarchyWorkspaceContent({
   onOpenAddAsset: (preset?: {
     institution?: string;
     accountId?: string;
+    securityId?: string;
   }) => void;
   onOpenEditAccount: (account: FireAccount) => void;
   onAttemptDeleteAccount: (id: string) => void;
@@ -180,7 +197,7 @@ function HierarchyWorkspaceContent({
   onShowInactive: () => void;
   onResetFilters: () => void;
 }) {
-  if (!hasAnyItems) {
+  if (!hasAnyItems && securities.length === 0) {
     return (
       <HierarchyEmptyState
         onOpenAddInstitution={onOpenAddInstitution}
@@ -188,6 +205,37 @@ function HierarchyWorkspaceContent({
       />
     );
   }
+
+  if (viewMode === "security") {
+    if (securities.length === 0 && visibleAssets.length === 0 && isFiltered) {
+      return (
+        <HierarchyFilteredEmptyState
+          onlyHiddenByActiveFilter={false}
+          inactiveCount={totalInactiveCount}
+          activeReferenceDate={activeReferenceDate}
+          hasCustomFilterOrDate={hasCustomFilterOrDate}
+          onShowInactive={onShowInactive}
+          onReset={onResetFilters}
+        />
+      );
+    }
+    return (
+      <FireHierarchyBySecurityView
+        securities={securities}
+        securityById={securityById}
+        visibleAssets={visibleAssets}
+        accounts={accounts}
+        people={people}
+        currency={currency}
+        totalBalance={totalBalance}
+        isFiltered={isFiltered}
+        onOpenAddAsset={onOpenAddAsset}
+        onOpenEditAsset={onOpenEditAsset}
+        onDeleteAsset={onDeleteAsset}
+      />
+    );
+  }
+
   if (hierarchyNodes.length === 0 && unassignedAssets.length === 0) {
     const onlyHiddenByActiveFilter =
       !isFiltered && statusFilter === "active" && totalInactiveCount > 0;
@@ -228,6 +276,7 @@ function HierarchyWorkspaceContent({
       {showingUnassigned ? (
         <UnassignedAssetsPanel
           assets={unassignedAssets}
+          securityById={securityById}
           totalBalance={totalBalance}
           fmt={fmt}
           onOpenEditAsset={onOpenEditAsset}
@@ -240,6 +289,7 @@ function HierarchyWorkspaceContent({
             hierarchyNodes={hierarchyNodes}
             activeInstIndex={activeInstIndex}
             people={people}
+            securityById={securityById}
             totalBalance={totalBalance}
             collapsedAccounts={collapsedAccounts}
             revealedAccountNumbers={revealedAccountNumbers}
@@ -294,6 +344,9 @@ export function FirePortfolioHierarchyView({
     () => collectInstitutions(institutions, accounts, portfolio.assets),
     [accounts, institutions, portfolio.assets],
   );
+  const [hierarchyViewMode, setHierarchyViewMode] = useState<
+    "account" | "security"
+  >("account");
   const [todayIso] = useState(() => getTodayIsoDate());
   const [isFilterExpanded, setIsFilterExpanded] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -416,6 +469,10 @@ export function FirePortfolioHierarchyView({
       todayIso,
     ],
   );
+  const securityById = useMemo(
+    () => buildSecurityByIdMap(portfolio.securities),
+    [portfolio.securities],
+  );
   const {
     hierarchyNodes,
     unassignedAssets,
@@ -427,6 +484,7 @@ export function FirePortfolioHierarchyView({
         allInstitutions,
         accounts,
         assets: portfolio.assets,
+        securities: portfolio.securities,
         people,
         searchQuery,
         filterOwner,
@@ -444,9 +502,19 @@ export function FirePortfolioHierarchyView({
       institutionActiveRanges,
       people,
       portfolio.assets,
+      portfolio.securities,
       searchQuery,
       statusFilter,
     ],
+  );
+  const visibleAssets = useMemo(
+    () => [
+      ...hierarchyNodes.flatMap((instNode) =>
+        instNode.accountNodes.flatMap((acctNode) => acctNode.assets),
+      ),
+      ...unassignedAssets,
+    ],
+    [hierarchyNodes, unassignedAssets],
   );
 
   const showingUnassigned =
@@ -712,6 +780,8 @@ export function FirePortfolioHierarchyView({
     <div className="space-y-3.5">
       <HierarchyHeaderBar
         hasActiveNode={activeNode !== null}
+        viewMode={hierarchyViewMode}
+        onChangeViewMode={setHierarchyViewMode}
         onGoToPeople={onGoToPeople}
         onOpenAddInstitution={openAddInstitutionModal}
         onOpenAddAccount={() => openAddAccountModal(activeNode?.institution)}
@@ -742,7 +812,9 @@ export function FirePortfolioHierarchyView({
           people={people}
           totalInactiveCount={inactiveStats.totalInactiveCount}
           hasCustomFilterOrDate={hasCustomFilterOrDate}
-          activeAccountCount={activeAccountIds.length}
+          activeAccountCount={
+            hierarchyViewMode === "account" ? activeAccountIds.length : 0
+          }
           allActiveAccountsExpanded={allActiveAccountsExpanded}
           instCount={hierarchyNodes.length}
           visibleAccountCount={visibleAccountCount}
@@ -760,8 +832,14 @@ export function FirePortfolioHierarchyView({
 
       <HierarchyWorkspaceContent
         hasAnyItems={hasAnyItems}
+        viewMode={hierarchyViewMode}
+        securities={portfolio.securities ?? []}
+        securityById={securityById}
+        accounts={accounts}
+        currency={currency}
         hierarchyNodes={hierarchyNodes}
         unassignedAssets={unassignedAssets}
+        visibleAssets={visibleAssets}
         showingUnassigned={showingUnassigned}
         activeNode={activeNode}
         activeInstIndex={activeInstIndex}
