@@ -2,7 +2,6 @@ import { Info, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { ModalDialog } from "./ModalDialog";
 import {
-  MODAL_BODY,
   MODAL_CLOSE_BTN,
   MODAL_FOOTER,
   MODAL_HEADER,
@@ -86,13 +85,15 @@ export function InfoModal({
         </button>
       </div>
 
-      <div
-        className={`${MODAL_BODY} space-y-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300`}
-      >
+      <div className="flex-1 overflow-y-auto thin-scrollbar p-4 sm:p-5 space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
         {sections?.map((section, idx) => (
           <div
             key={section.heading ?? idx}
-            className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-1"
+            className={
+              idx > 0
+                ? "space-y-1 pt-3 border-t border-slate-200/70 dark:border-slate-800/80"
+                : "space-y-1"
+            }
           >
             {section.heading && (
               <h3 className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
@@ -106,7 +107,7 @@ export function InfoModal({
         ))}
         {children}
         {guideline && (
-          <div className="bg-blue-50/70 dark:bg-blue-950/35 border border-blue-200/70 dark:border-blue-900/60 rounded-xl p-3 text-[11px] text-blue-800 dark:text-blue-200">
+          <div className="pt-3 border-t border-slate-200/70 dark:border-slate-800/80 text-[11px] text-slate-600 dark:text-slate-300">
             <span className="font-semibold text-slate-900 dark:text-slate-100">
               Guideline:{" "}
             </span>

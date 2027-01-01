@@ -40,14 +40,14 @@ const NAV_ITEMS: Array<{
 
 const CASHFLOW_BACKUP_COPY: BackupButtonCopy = {
   loadLabel: "Load",
-  loadTitle: "Load Ledger Backup (.ccf.json)",
+  loadTitle: "Load Data File (.ccf.json)",
   saveFilePrefix: "Save to",
-  saveNewTitle: "Save Ledger Backup (.ccf.json)",
-  saveNewAriaLabel: "Save Ledger Backup",
-  defaultBackupLabel: "Ledger Backup",
-  backupTitlePrefix: "Ledger Backup:",
-  backupTitleFallback: "Open or save Ledger Backup (.ccf.json)",
-  backupAriaLabel: "Open or save Ledger Backup",
+  saveNewTitle: "Save Data File (.ccf.json)",
+  saveNewAriaLabel: "Save Data File",
+  defaultBackupLabel: "Data File",
+  backupTitlePrefix: "Data File:",
+  backupTitleFallback: "Open or save Data File (.ccf.json)",
+  backupAriaLabel: "Open or save Data File",
 };
 
 interface AppSidebarProps {
@@ -327,11 +327,11 @@ export function MobileTopBar({
       hasUnsavedFileChanges={hasUnsavedFileChanges}
       isDark={isDark}
       privacyMode={privacyMode}
-      backupAriaLabel="Open or save Ledger Backup"
+      backupAriaLabel="Open or save Data File"
       backupTitle={
         localFileName
-          ? `Ledger Backup: ${localFileName}`
-          : "Open or save Ledger Backup (.ccf.json)"
+          ? `Data File: ${localFileName}`
+          : "Open or save Data File (.ccf.json)"
       }
       middleActions={
         <>

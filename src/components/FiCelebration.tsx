@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 interface FiCelebrationProps {
   active: boolean;
@@ -169,10 +170,14 @@ export function FiCelebration({
 
   if (!active) return null;
 
-  return (
+  const canvasNode = (
     <canvas
       ref={canvasRef}
       className="fixed inset-0 pointer-events-none z-50 w-full h-full"
     />
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(canvasNode, document.body)
+    : canvasNode;
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import { MODAL_BACKDROP, MODAL_PANEL_BASE } from "./modalStyles";
 
@@ -51,7 +52,7 @@ export function ModalDialog({
     ? `${MODAL_PANEL_BASE} ${maxWidthClass} ${panelClassName}`
     : `${MODAL_PANEL_BASE} ${maxWidthClass}`;
 
-  return (
+  const modalNode = (
     <div
       className={resolvedBackdrop}
       role="dialog"
@@ -73,4 +74,8 @@ export function ModalDialog({
       <div className={resolvedPanel}>{children}</div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(modalNode, document.body)
+    : modalNode;
 }

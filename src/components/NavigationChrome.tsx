@@ -269,7 +269,7 @@ function SidebarBackupControls({
           }`}
         >
           <Save className={iconSize} />
-          {!collapsed && <span>Save File</span>}
+          {!collapsed && <span>Save</span>}
         </button>
       </div>
 

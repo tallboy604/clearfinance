@@ -147,13 +147,11 @@ html.privacy-mode input[inputmode="decimal"]:not([data-no-privacy]) {
 }
 
 .animate-tab-slide-right {
-  animation: tab-slide-from-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: tab-slide-from-right 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-tab-slide-left {
-  animation: tab-slide-from-left 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  will-change: transform, opacity;
+  animation: tab-slide-from-left 200ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .tab-indicator-slide {

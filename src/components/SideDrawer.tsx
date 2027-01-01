@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type React from "react";
+import { createPortal } from "react-dom";
 import { useEscapeKey } from "../hooks/useEscapeKey";
 import {
   DRAWER_BACKDROP,
@@ -69,7 +70,7 @@ export function SideDrawer({
     ? DRAWER_BACKDROP.replace("z-50", zIndexClass)
     : DRAWER_BACKDROP;
 
-  return (
+  const drawerNode = (
     <div
       className={resolvedBackdrop}
       role="dialog"
@@ -146,4 +147,8 @@ export function SideDrawer({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined"
+    ? createPortal(drawerNode, document.body)
+    : drawerNode;
 }

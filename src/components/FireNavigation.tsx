@@ -54,15 +54,15 @@ const FIRE_NAV_ITEMS: Array<{
 ];
 
 const FIRE_BACKUP_COPY: BackupButtonCopy = {
-  loadLabel: "Load File",
-  loadTitle: "Load ClearFIRE File (.cfire.json)",
+  loadLabel: "Load",
+  loadTitle: "Load Data File (.cfire.json)",
   saveFilePrefix: "Save to",
-  saveNewTitle: "Save ClearFIRE File (.cfire.json)",
-  saveNewAriaLabel: "Save ClearFIRE File",
-  defaultBackupLabel: "FIRE Data File",
-  backupTitlePrefix: "FIRE Data File:",
-  backupTitleFallback: "Open or save ClearFIRE File (.cfire.json)",
-  backupAriaLabel: "Open or save ClearFIRE Data File",
+  saveNewTitle: "Save Data File (.cfire.json)",
+  saveNewAriaLabel: "Save Data File",
+  defaultBackupLabel: "Data File",
+  backupTitlePrefix: "Data File:",
+  backupTitleFallback: "Open or save Data File (.cfire.json)",
+  backupAriaLabel: "Open or save Data File",
 };
 
 interface FireSidebarProps {
@@ -240,11 +240,11 @@ export function FireMobileTopBar({
       hasUnsavedFileChanges={hasUnsavedFileChanges}
       isDark={isDark}
       privacyMode={privacyMode}
-      backupAriaLabel="Open or save ClearFIRE Data File"
+      backupAriaLabel="Open or save Data File"
       backupTitle={
         localFileName
-          ? `FIRE Data File: ${localFileName}`
-          : "Open or save ClearFIRE File"
+          ? `Data File: ${localFileName}`
+          : "Open or save Data File (.cfire.json)"
       }
       onSetDarkMode={onSetDarkMode}
       onTogglePrivacyMode={onTogglePrivacyMode}

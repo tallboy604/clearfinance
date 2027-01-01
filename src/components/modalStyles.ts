@@ -3,16 +3,16 @@
  * look and feel across ClearCashflow and ClearFIRE modals.
  */
 export const MODAL_BACKDROP =
-  "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4";
+  "fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] p-3 sm:p-4 overscroll-contain";
 
 export const MODAL_PANEL_BASE =
-  "w-full max-h-[88vh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden";
+  "w-full max-h-[90dvh] sm:max-h-[88dvh] flex flex-col bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl overflow-hidden";
 
 export const DRAWER_BACKDROP =
-  "fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px]";
+  "fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/65 backdrop-blur-[1px] overscroll-contain";
 
 export const DRAWER_PANEL_BASE =
-  "w-full sm:max-w-xl h-full bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col";
+  "w-full sm:max-w-xl h-full max-h-[100dvh] bg-white dark:bg-[#161D22] border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col";
 
 export const MODAL_HEADER =
   "px-4 sm:px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0";
