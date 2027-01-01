@@ -174,7 +174,7 @@ function PortfolioOverviewToolbar({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-display font-bold text-base text-slate-900 dark:text-slate-50 tracking-tight">
+      <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
         Allocation Over Time
       </h2>
       <div className="flex flex-wrap items-center gap-2">

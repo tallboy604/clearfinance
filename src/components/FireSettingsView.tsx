@@ -1,13 +1,22 @@
-import { ClipboardCheck, Database, Info, Palette, Trash2 } from "lucide-react";
+import {
+  ClipboardCheck,
+  Database,
+  Info,
+  KeyRound,
+  Palette,
+  Trash2,
+} from "lucide-react";
 import { useMemo } from "react";
 import { formatApproximateBytes } from "../services/browserStorage";
 import type {
   ChecklistButtonPosition,
   FireAssumptions,
   FireDocument,
+  StockQuoteProvider,
 } from "../types/fire";
 import type { FireSettingsSubTab } from "../utils/urlRouting";
 import { AboutChangelogPanel } from "./AboutChangelogPanel";
+import { StockQuoteSettingsPanel } from "./StockQuoteSettingsPanel";
 import { SubpageTabs } from "./SubpageTabs";
 
 const FIRE_SETTINGS_TABS: Array<{
@@ -23,6 +32,13 @@ const FIRE_SETTINGS_TABS: Array<{
     description:
       "Shared light/dark theme, display currency, and trajectory scale.",
     icon: Palette,
+  },
+  {
+    id: "quotes",
+    label: "Stock Quotes",
+    description:
+      "Choose your quote provider (Finnhub or Alpha Vantage) and manage API keys for manual price lookups.",
+    icon: KeyRound,
   },
   {
     id: "storage",
@@ -58,7 +74,13 @@ interface FireSettingsViewProps {
     label?: string,
   ) => void;
   onChangeCurrency: (currency: string) => void;
+  onChangeStockQuoteProvider?: (provider: StockQuoteProvider) => void;
+  onChangeStockQuoteApiKey?: (
+    provider: StockQuoteProvider,
+    nextKey: string,
+  ) => void;
   onOpenCashflow?: () => void;
+  onOpenSecurities?: () => void;
 }
 
 export function FireSettingsView({
@@ -77,7 +99,10 @@ export function FireSettingsView({
   onRequestClearBrowserStorage,
   onUpdateAssumptions,
   onChangeCurrency,
+  onChangeStockQuoteProvider,
+  onChangeStockQuoteApiKey,
   onOpenCashflow,
+  onOpenSecurities,
 }: FireSettingsViewProps) {
   const { assumptions, currency } = fireDoc;
   const activeMeta =
@@ -295,6 +320,18 @@ export function FireSettingsView({
             </div>
           </div>
         </div>
+      )}
+
+      {/* Stock Quotes Tab */}
+      {subTab === "quotes" && (
+        <StockQuoteSettingsPanel
+          provider={fireDoc.stockQuoteProvider}
+          alphaVantageApiKey={fireDoc.alphaVantageApiKey}
+          finnhubApiKey={fireDoc.finnhubApiKey}
+          onChangeProvider={onChangeStockQuoteProvider}
+          onChangeApiKey={onChangeStockQuoteApiKey}
+          onOpenSecurities={onOpenSecurities}
+        />
       )}
 
       {/* Storage Tab */}

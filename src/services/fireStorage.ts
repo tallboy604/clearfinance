@@ -1199,6 +1199,26 @@ function normalizeModelingSettingsState(
   };
 }
 
+function normalizeStockQuoteDocFields(
+  obj: Record<string, unknown>,
+): Pick<
+  FireDocument,
+  "stockQuoteProvider" | "alphaVantageApiKey" | "finnhubApiKey"
+> {
+  const stockQuoteProvider =
+    obj.stockQuoteProvider === "finnhub" ||
+    obj.stockQuoteProvider === "alpha_vantage"
+      ? obj.stockQuoteProvider
+      : undefined;
+  const alphaVantageApiKey = normalizeTrimmedString(obj.alphaVantageApiKey);
+  const finnhubApiKey = normalizeTrimmedString(obj.finnhubApiKey);
+  return {
+    ...(stockQuoteProvider ? { stockQuoteProvider } : {}),
+    ...(alphaVantageApiKey ? { alphaVantageApiKey } : {}),
+    ...(finnhubApiKey ? { finnhubApiKey } : {}),
+  };
+}
+
 export function normalizeFireDocument(raw: unknown): FireDocument {
   const fallback = createEmptyFireDocument();
   if (!raw || typeof raw !== "object") return fallback;
@@ -1242,6 +1262,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
   );
   const setupChecklist = normalizeSetupChecklistState(obj.setupChecklist);
   const modelingSettings = normalizeModelingSettingsState(obj.modelingSettings);
+  const quoteFields = normalizeStockQuoteDocFields(obj);
 
   return {
     version: Math.max(3, rawVersion),
@@ -1265,6 +1286,7 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
     incomeWorksheet,
     ...(setupChecklist ? { setupChecklist } : {}),
     ...(modelingSettings ? { modelingSettings } : {}),
+    ...quoteFields,
   };
 }
 

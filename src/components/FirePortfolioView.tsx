@@ -99,6 +99,7 @@ interface FirePortfolioViewProps {
   ) => void;
   onDeleteInstitution: (name: string) => void;
   onGoToPeopleAccounts: (subTab?: FirePeopleAccountsSubTab) => void;
+  onGoToQuoteSettings?: () => void;
 }
 
 function resolvePortfolioTabs(
@@ -455,6 +456,7 @@ export function FirePortfolioView({
   onUpdateInstitutionRange,
   onDeleteInstitution,
   onGoToPeopleAccounts,
+  onGoToQuoteSettings,
 }: FirePortfolioViewProps) {
   const draftValDateId = useId();
   const draftValNoteId = useId();
@@ -1146,6 +1148,10 @@ export function FirePortfolioView({
           onOpenAddAssetWithSecurity={(securityId) =>
             openAddAssetModal({ securityId })
           }
+          stockQuoteProvider={fireDoc.stockQuoteProvider}
+          alphaVantageApiKey={fireDoc.alphaVantageApiKey}
+          finnhubApiKey={fireDoc.finnhubApiKey}
+          onGoToQuoteSettings={onGoToQuoteSettings}
         />
       )}
 

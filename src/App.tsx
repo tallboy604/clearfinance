@@ -2687,6 +2687,10 @@ export default function App() {
                         if (subTab) setFirePeopleAccountsSubTab(subTab);
                         setFireTab("people-accounts");
                       }}
+                      onGoToQuoteSettings={() => {
+                        setFireSettingsSubTab("quotes");
+                        setFireTab("settings");
+                      }}
                     />
                   ),
                   income: () => (
@@ -2753,6 +2757,44 @@ export default function App() {
                       }
                       onUpdateAssumptions={handleUpdateFireAssumptions}
                       onOpenCashflow={() => setSuiteApp("cashflow")}
+                      onOpenSecurities={() => {
+                        setFirePortfolioSubTab("securities");
+                        setFireTab("portfolio");
+                      }}
+                      onChangeStockQuoteProvider={(nextProvider) => {
+                        updateFireDoc(
+                          (prev) => ({
+                            ...prev,
+                            stockQuoteProvider: nextProvider,
+                          }),
+                          `Switch stock quote provider to ${nextProvider === "finnhub" ? "Finnhub" : "Alpha Vantage"}`,
+                        );
+                      }}
+                      onChangeStockQuoteApiKey={(targetProvider, nextKey) => {
+                        const trimmed = nextKey.trim();
+                        const label =
+                          targetProvider === "finnhub"
+                            ? "Finnhub"
+                            : "Alpha Vantage";
+                        updateFireDoc(
+                          (prev) => {
+                            const next = { ...prev };
+                            const field =
+                              targetProvider === "finnhub"
+                                ? "finnhubApiKey"
+                                : "alphaVantageApiKey";
+                            if (trimmed) {
+                              next[field] = trimmed;
+                            } else {
+                              delete next[field];
+                            }
+                            return next;
+                          },
+                          trimmed
+                            ? `Update ${label} API key`
+                            : `Clear ${label} API key`,
+                        );
+                      }}
                       onChangeCurrency={(nextCurrency) => {
                         updateFireDoc(
                           (prev) => ({ ...prev, currency: nextCurrency }),

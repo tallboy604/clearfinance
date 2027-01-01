@@ -111,11 +111,11 @@ export function SuiteSplashView({
 
       <main className="max-w-6xl mx-auto px-4 sm:px-8">
         {/* Hero Headline */}
-        <section className="pt-10 sm:pt-14 pb-6 max-w-3xl space-y-3">
+        <section className="pt-10 sm:pt-14 pb-6 space-y-3">
           <p className="text-sm sm:text-base font-medium text-slate-500 dark:text-slate-400">
             Take control of your finances.
           </p>
-          <h1 className="font-display font-bold text-3xl sm:text-5xl leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50 [text-wrap:balance]">
+          <h1 className="font-display font-bold text-3xl sm:text-4xl lg:text-[2.35rem] xl:text-[2.75rem] leading-[1.12] tracking-tight text-slate-900 dark:text-slate-50">
             Inspect the past. Plan the future.{" "}
             <span className="inline-block whitespace-nowrap pb-1 -mb-1 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 dark:from-emerald-400 dark:via-emerald-300 dark:to-teal-300 bg-clip-text text-transparent">
               Retire early.

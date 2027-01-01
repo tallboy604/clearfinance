@@ -23,7 +23,7 @@ export type FireIncomeSubTab =
   "overview" | "employment" | "pensions" | "windfalls";
 export type FireExpenseSubTab = "overview" | "regular" | "infrequent" | "tax";
 export type FirePeopleAccountsSubTab = "people" | "accounts";
-export type FireSettingsSubTab = "display" | "storage" | "about";
+export type FireSettingsSubTab = "display" | "quotes" | "storage" | "about";
 
 export type ReportSubTab =
   "overview" | "category-month" | "tag-month" | "account-month" | "comparison";
@@ -72,7 +72,7 @@ export interface AppUrlState {
 }
 
 const APP_ROUTE_SUFFIX_RE =
-  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|securities|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|manage(?:\/(?:categories|tags|rules|accounts))?|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
+  /\/(?:home|suite|fire(?:\/(?:projection(?:\/(?:overview|basic|table|schedule|modeling|montecarlo|backtesting|backtest|historical))?|checklist|portfolio(?:\/(?:overview|assets|securities|valuations|asset-classes))?|income(?:\/(?:overview|employment|pensions|windfalls|people))?|expenses(?:\/(?:overview|regular|infrequent|tax))?|people-accounts(?:\/(?:people|accounts))?|settings(?:\/(?:display|quotes|storage|about|accounts))?))?|report(?:\/(?:overview|categories|category-month|tags|tag-month|accounts|account-month|comparison|yoy))?|transactions|tx|manage(?:\/(?:categories|tags|rules|accounts))?|settings(?:\/(?:categories|tags|rules|accounts|display|export|storage|about))?)$/i;
 
 const REDIRECT_ROUTE_PARAM = "__route";
 
@@ -385,7 +385,7 @@ function applyFireSettingsSubTab(tertiary: string, tabs: ParsedNavTabs): void {
     return;
   }
   tabs.fireTab = "settings";
-  if (["display", "storage", "about"].includes(tertiary)) {
+  if (["display", "quotes", "storage", "about"].includes(tertiary)) {
     tabs.fireSettingsSubTab = tertiary as FireSettingsSubTab;
   }
 }
@@ -967,6 +967,7 @@ const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
     people: "People",
   },
   settings: {
+    quotes: "Stock Quotes",
     storage: "Storage",
     about: "About",
     display: "Display",

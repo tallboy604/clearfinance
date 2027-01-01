@@ -334,6 +334,8 @@ export interface FireModelingSettings {
   wrapHistoricalPeriods: boolean;
 }
 
+export type StockQuoteProvider = "alpha_vantage" | "finnhub";
+
 export interface FireDocument {
   version: number;
   updatedAt: string;
@@ -351,4 +353,10 @@ export interface FireDocument {
   incomeWorksheet?: FireIncomeWorksheet;
   setupChecklist?: FireSetupChecklistState;
   modelingSettings?: FireModelingSettings;
+  /** Preferred provider for manual Stock & ETF price lookups */
+  stockQuoteProvider?: StockQuoteProvider;
+  /** Optional user-supplied Alpha Vantage API key stored in the .cfire.json document */
+  alphaVantageApiKey?: string;
+  /** Optional user-supplied Finnhub API key stored in the .cfire.json document */
+  finnhubApiKey?: string;
 }

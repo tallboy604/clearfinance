@@ -834,7 +834,7 @@ export function PortfolioBreakdownPieCard({
       className={`bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2 ${className}`.trim()}
     >
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-display font-semibold text-xs text-slate-900 dark:text-slate-100">
+        <h3 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100">
           {title}
         </h3>
         {headerRight}

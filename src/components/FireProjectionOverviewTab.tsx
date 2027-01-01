@@ -1229,7 +1229,7 @@ export function FireProjectionOverviewTab({
       <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
         <div className="px-3 py-2 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
           <div>
-            <h2 className="font-display font-semibold text-[13px] sm:text-sm text-slate-900 dark:text-slate-100 leading-snug">
+            <h2 className="font-display font-semibold text-sm text-slate-900 dark:text-slate-100 leading-snug">
               Long Term Forecast Model
             </h2>
             <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight">

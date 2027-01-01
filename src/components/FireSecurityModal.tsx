@@ -1,6 +1,6 @@
-import { Info, Trash2, X } from "lucide-react";
+import { Info, RefreshCw, Trash2, X } from "lucide-react";
 import type React from "react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FirePortfolioAsset, FireSecurity } from "../types/fire";
 import { generateId } from "../utils/defaults";
 import {
@@ -19,6 +19,11 @@ import {
   findActiveAllocationPresetId,
   sumPositiveRecordValues,
 } from "../utils/portfolioAssetModalHelpers";
+import {
+  fetchStockQuote,
+  resolveActiveQuoteConfig,
+  type StockQuoteProvider,
+} from "../utils/stockQuotes";
 import {
   AssetAllocationsSection,
   GeographyAllocationsSection,
@@ -39,6 +44,83 @@ interface FireSecurityModalProps {
   onClose: () => void;
   onSaveSecurity: (security: FireSecurity, isNew: boolean) => void;
   onRequestDelete?: (security: FireSecurity) => void;
+  stockQuoteProvider?: StockQuoteProvider;
+  alphaVantageApiKey?: string;
+  finnhubApiKey?: string;
+  onGoToQuoteSettings?: () => void;
+}
+
+type LookupFeedback = {
+  tone: "success" | "warning" | "error";
+  message: string;
+  missingKey?: boolean;
+};
+
+const LOOKUP_FEEDBACK_STYLES: Record<LookupFeedback["tone"], string> = {
+  success:
+    "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300",
+  warning:
+    "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300",
+  error:
+    "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300",
+};
+
+function QuoteLookupControls({
+  providerLabel,
+  isLookingUp,
+  disabled,
+  feedback,
+  onLookup,
+  onOpenSettings,
+}: {
+  providerLabel: string;
+  isLookingUp: boolean;
+  disabled: boolean;
+  feedback: LookupFeedback | null;
+  onLookup: () => void;
+  onOpenSettings?: () => void;
+}) {
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={onLookup}
+          disabled={disabled}
+          className="min-h-[30px] px-2.5 py-1 rounded-lg bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-600 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 disabled:opacity-45 transition-colors cursor-pointer disabled:cursor-not-allowed"
+        >
+          <RefreshCw
+            className={`w-3 h-3 shrink-0 ${isLookingUp ? "animate-spin" : ""}`}
+          />
+          <span>
+            {isLookingUp
+              ? "Looking up price…"
+              : `Lookup price (${providerLabel})`}
+          </span>
+        </button>
+        <span className="text-[10.5px] text-slate-400 dark:text-slate-500">
+          Manual lookup only · uses 1 API request
+        </span>
+      </div>
+
+      {feedback && (
+        <div
+          className={`text-[11px] rounded-lg px-2.5 py-1.5 border flex flex-wrap items-center justify-between gap-2 ${LOOKUP_FEEDBACK_STYLES[feedback.tone]}`}
+        >
+          <span>{feedback.message}</span>
+          {feedback.missingKey && onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="font-semibold underline whitespace-nowrap cursor-pointer"
+            >
+              Open Settings
+            </button>
+          )}
+        </div>
+      )}
+    </>
+  );
 }
 
 export function FireSecurityModal({
@@ -51,6 +133,10 @@ export function FireSecurityModal({
   onClose,
   onSaveSecurity,
   onRequestDelete,
+  stockQuoteProvider,
+  alphaVantageApiKey,
+  finnhubApiKey,
+  onGoToQuoteSettings,
 }: FireSecurityModalProps) {
   const symbolInputId = useId();
   const nameInputId = useId();
@@ -70,11 +156,28 @@ export function FireSecurityModal({
     Record<string, string>
   >({});
   const [showGeoSection, setShowGeoSection] = useState(false);
+  const [isLookingUp, setIsLookingUp] = useState(false);
+  const [lookupFeedback, setLookupFeedback] = useState<{
+    tone: "success" | "warning" | "error";
+    message: string;
+    missingKey?: boolean;
+  } | null>(null);
+  const lookupAbortRef = useRef<AbortController | null>(null);
 
   const mode = request?.mode ?? null;
   const editingSecurity = request?.mode === "edit" ? request.security : null;
 
   useEffect(() => {
+    return () => {
+      lookupAbortRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    lookupAbortRef.current?.abort();
+    lookupAbortRef.current = null;
+    setIsLookingUp(false);
+    setLookupFeedback(null);
     if (!request) return;
     if (request.mode === "add") {
       setSymbol("");
@@ -190,6 +293,61 @@ export function FireSecurityModal({
     onClose();
   };
 
+  const activeQuoteConfig = resolveActiveQuoteConfig({
+    provider: stockQuoteProvider,
+    alphaVantageApiKey,
+    finnhubApiKey,
+  });
+
+  const handleLookupPrice = async () => {
+    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
+      provider: stockQuoteProvider,
+      alphaVantageApiKey,
+      finnhubApiKey,
+    });
+    if (!apiKey) {
+      setLookupFeedback({
+        tone: "warning",
+        message: `Add your ${meta.label} API key in Settings → Stock Quotes to look up prices.`,
+        missingKey: true,
+      });
+      return;
+    }
+
+    lookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    lookupAbortRef.current = controller;
+    setIsLookingUp(true);
+    setLookupFeedback(null);
+
+    const result = await fetchStockQuote(trimmedSymbol, provider, apiKey, {
+      signal: controller.signal,
+    });
+
+    if (lookupAbortRef.current !== controller) return;
+    lookupAbortRef.current = null;
+    setIsLookingUp(false);
+
+    if (!result.ok) {
+      setLookupFeedback({
+        tone: result.isRateLimit ? "warning" : "error",
+        message: result.error,
+      });
+      return;
+    }
+
+    setUnitPriceStr(String(result.quote.price));
+    if (result.quote.asOfDate) {
+      setPriceAsOfDate(result.quote.asOfDate);
+    }
+    setLookupFeedback({
+      tone: "success",
+      message: result.quote.asOfDate
+        ? `Fetched price from ${meta.label} (${result.quote.asOfDate}). Save to apply.`
+        : `Fetched price from ${meta.label}. Save to apply.`,
+    });
+  };
+
   return (
     <ModalDialog
       open={Boolean(request && mode)}
@@ -276,45 +434,65 @@ export function FireSecurityModal({
             </p>
           )}
 
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label
-                htmlFor={priceInputId}
-                className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
-              >
-                Unit Price ({currency})
-              </label>
-              <NumericInput
-                id={priceInputId}
-                value={unitPriceStr.trim() === "" ? null : Number(unitPriceStr)}
-                min={0}
-                step={0.01}
-                required
-                allowEmpty
-                onEmpty={() => setUnitPriceStr("")}
-                onChange={(n) => setUnitPriceStr(String(n))}
-                placeholder="0.00"
-                className="w-full"
-                inputClassName="min-h-[34px] sm:min-h-[38px] rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-right"
-              />
+          <div className="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label
+                  htmlFor={priceInputId}
+                  className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
+                >
+                  Unit Price ({currency})
+                </label>
+                <NumericInput
+                  id={priceInputId}
+                  value={
+                    unitPriceStr.trim() === "" ? null : Number(unitPriceStr)
+                  }
+                  min={0}
+                  step={0.01}
+                  required
+                  allowEmpty
+                  onEmpty={() => setUnitPriceStr("")}
+                  onChange={(n) => setUnitPriceStr(String(n))}
+                  placeholder="0.00"
+                  className="w-full"
+                  inputClassName="min-h-[34px] sm:min-h-[38px] rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-right"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor={dateInputId}
+                  className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
+                >
+                  Price As Of
+                </label>
+                <input
+                  id={dateInputId}
+                  type="date"
+                  required
+                  value={priceAsOfDate}
+                  onChange={(e) => setPriceAsOfDate(e.target.value)}
+                  className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+                />
+              </div>
             </div>
 
-            <div>
-              <label
-                htmlFor={dateInputId}
-                className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
-              >
-                Price As Of
-              </label>
-              <input
-                id={dateInputId}
-                type="date"
-                required
-                value={priceAsOfDate}
-                onChange={(e) => setPriceAsOfDate(e.target.value)}
-                className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm font-mono tabular-nums text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
+            <QuoteLookupControls
+              providerLabel={activeQuoteConfig.meta.label}
+              isLookingUp={isLookingUp}
+              disabled={isLookingUp || !trimmedSymbol}
+              feedback={lookupFeedback}
+              onLookup={() => void handleLookupPrice()}
+              onOpenSettings={
+                onGoToQuoteSettings
+                  ? () => {
+                      onClose();
+                      onGoToQuoteSettings();
+                    }
+                  : undefined
+              }
+            />
           </div>
 
           <div>

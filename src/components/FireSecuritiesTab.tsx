@@ -6,11 +6,12 @@ import {
   Link2,
   Pencil,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   FireAccount,
   FireActiveDateRange,
@@ -34,6 +35,13 @@ import {
   getOwnerDisplayName,
   upsertSecurityAndSyncPortfolio,
 } from "../utils/firePortfolio";
+import {
+  fetchStockQuote,
+  fetchStockQuotes,
+  formatBatchQuoteSummary,
+  resolveActiveQuoteConfig,
+  type StockQuoteProvider,
+} from "../utils/stockQuotes";
 import { ConfirmDialog } from "./ConfirmDialog";
 import {
   FireSecurityModal,
@@ -56,6 +64,10 @@ interface FireSecuritiesTabProps {
   ) => void;
   onOpenEditAsset: (asset: FirePortfolioAsset) => void;
   onOpenAddAssetWithSecurity: (securityId: string) => void;
+  stockQuoteProvider?: StockQuoteProvider;
+  alphaVantageApiKey?: string;
+  finnhubApiKey?: string;
+  onGoToQuoteSettings?: () => void;
 }
 
 interface SecuritySummaryEntry {
@@ -254,6 +266,9 @@ function SecurityCard({
   onChangeInlinePrice,
   onCommitInlinePriceEdit,
   onCancelInlinePriceEdit,
+  isRefreshingPrice,
+  isBatchRefreshing,
+  onRefreshPrice,
   onOpenEditSecurity,
   onRequestDeleteSecurity,
   onOpenEditAsset,
@@ -265,6 +280,8 @@ function SecurityCard({
   isExpanded: boolean;
   isEditingPrice: boolean;
   inlinePriceDraft: string;
+  isRefreshingPrice: boolean;
+  isBatchRefreshing: boolean;
   accountById: Map<string, FireAccount>;
   people: FirePerson[];
   fmt: (n: number) => string;
@@ -273,6 +290,7 @@ function SecurityCard({
   onChangeInlinePrice: (val: string) => void;
   onCommitInlinePriceEdit: () => void;
   onCancelInlinePriceEdit: () => void;
+  onRefreshPrice: () => void;
   onOpenEditSecurity: () => void;
   onRequestDeleteSecurity: () => void;
   onOpenEditAsset: (asset: FirePortfolioAsset) => void;
@@ -358,6 +376,18 @@ function SecurityCard({
             )}
 
             <div className="flex items-center gap-0.5">
+              <button
+                type="button"
+                onClick={onRefreshPrice}
+                disabled={isRefreshingPrice || isBatchRefreshing}
+                aria-label={`Refresh price for ${security.symbol}`}
+                title={`Lookup latest price for ${security.symbol}`}
+                className="w-8 h-8 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isRefreshingPrice ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`}
+                />
+              </button>
               <button
                 type="button"
                 onClick={onOpenEditSecurity}
@@ -472,6 +502,10 @@ export function FireSecuritiesTab({
   onUpdatePortfolio,
   onOpenEditAsset,
   onOpenAddAssetWithSecurity,
+  stockQuoteProvider,
+  alphaVantageApiKey,
+  finnhubApiKey,
+  onGoToQuoteSettings,
 }: FireSecuritiesTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [securityModalRequest, setSecurityModalRequest] =
@@ -483,6 +517,27 @@ export function FireSecuritiesTab({
   );
   const [pendingDeleteSecurity, setPendingDeleteSecurity] =
     useState<FireSecurity | null>(null);
+  const [refreshingSecurityId, setRefreshingSecurityId] = useState<
+    string | null
+  >(null);
+  const [batchProgress, setBatchProgress] = useState<{
+    completed: number;
+    total: number;
+    symbol: string;
+  } | null>(null);
+  const [quoteStatus, setQuoteStatus] = useState<{
+    tone: "success" | "warning" | "error";
+    title: string;
+    errors?: Array<{ symbol: string; error: string }>;
+    missingKey?: boolean;
+  } | null>(null);
+  const refreshAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      refreshAbortRef.current?.abort();
+    };
+  }, []);
 
   const fmt = (n: number) =>
     formatCurrency(n, currency, { wholeDollars: true });
@@ -576,6 +631,172 @@ export function FireSecuritiesTab({
     setInlinePriceDraft("");
   };
 
+  const activeQuoteConfig = resolveActiveQuoteConfig({
+    provider: stockQuoteProvider,
+    alphaVantageApiKey,
+    finnhubApiKey,
+  });
+
+  const handleRefreshSingleSecurity = async (sec: FireSecurity) => {
+    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
+      provider: stockQuoteProvider,
+      alphaVantageApiKey,
+      finnhubApiKey,
+    });
+    if (!apiKey) {
+      setQuoteStatus({
+        tone: "warning",
+        title: `Add your ${meta.label} API key in Settings → Stock Quotes to look up prices.`,
+        missingKey: true,
+      });
+      return;
+    }
+
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
+    setRefreshingSecurityId(sec.id);
+    setQuoteStatus(null);
+
+    const result = await fetchStockQuote(sec.symbol, provider, apiKey, {
+      signal: controller.signal,
+    });
+
+    if (refreshAbortRef.current !== controller) return;
+    refreshAbortRef.current = null;
+    setRefreshingSecurityId(null);
+
+    if (!result.ok) {
+      setQuoteStatus({
+        tone: result.isRateLimit ? "warning" : "error",
+        title: `${sec.symbol}: ${result.error}`,
+      });
+      return;
+    }
+
+    const updated: FireSecurity = {
+      ...sec,
+      unitPrice: result.quote.price,
+      priceAsOfDate: result.quote.asOfDate ?? getTodayIsoDate(),
+    };
+
+    onUpdatePortfolio(
+      (prev) =>
+        upsertSecurityAndSyncPortfolio({
+          prev,
+          security: updated,
+          isNew: false,
+          accounts,
+          institutionRanges: institutionActiveRanges,
+        }),
+      `Refresh ${sec.symbol} price to ${formatUnitPrice(updated.unitPrice, currency)}`,
+    );
+    setQuoteStatus({
+      tone: "success",
+      title: `Updated ${sec.symbol} to ${formatUnitPrice(updated.unitPrice, currency)} (${updated.priceAsOfDate}) via ${meta.label}.`,
+    });
+  };
+
+  const handleRefreshAllPrices = async () => {
+    if (securities.length === 0) return;
+    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
+      provider: stockQuoteProvider,
+      alphaVantageApiKey,
+      finnhubApiKey,
+    });
+    if (!apiKey) {
+      setQuoteStatus({
+        tone: "warning",
+        title: `Add your ${meta.label} API key in Settings → Stock Quotes to refresh prices.`,
+        missingKey: true,
+      });
+      return;
+    }
+
+    refreshAbortRef.current?.abort();
+    const controller = new AbortController();
+    refreshAbortRef.current = controller;
+    setQuoteStatus(null);
+    setBatchProgress({
+      completed: 0,
+      total: securities.length,
+      symbol: securities[0].symbol,
+    });
+
+    const batch = await fetchStockQuotes(
+      securities.map((s) => ({ id: s.id, symbol: s.symbol })),
+      provider,
+      apiKey,
+      {
+        signal: controller.signal,
+        onProgress: (completed, total, currentSymbol) => {
+          if (refreshAbortRef.current !== controller) return;
+          setBatchProgress({ completed, total, symbol: currentSymbol });
+        },
+      },
+    );
+
+    if (refreshAbortRef.current !== controller) return;
+    refreshAbortRef.current = null;
+    setBatchProgress(null);
+
+    const updatesById = new Map<
+      string,
+      { price: number; asOfDate: string | null }
+    >();
+    const errors: Array<{ symbol: string; error: string }> = [];
+    for (const item of batch.results) {
+      if (item.result.ok) {
+        updatesById.set(item.id, {
+          price: item.result.quote.price,
+          asOfDate: item.result.quote.asOfDate,
+        });
+      } else {
+        errors.push({ symbol: item.symbol, error: item.result.error });
+      }
+    }
+
+    if (updatesById.size > 0) {
+      const todayIso = getTodayIsoDate();
+      onUpdatePortfolio(
+        (prev) => {
+          let next = prev;
+          for (const sec of prev.securities ?? []) {
+            const quote = updatesById.get(sec.id);
+            if (!quote) continue;
+            const updated: FireSecurity = {
+              ...sec,
+              unitPrice: quote.price,
+              priceAsOfDate: quote.asOfDate ?? todayIso,
+            };
+            next = upsertSecurityAndSyncPortfolio({
+              prev: next,
+              security: updated,
+              isNew: false,
+              accounts,
+              institutionRanges: institutionActiveRanges,
+            });
+          }
+          return next;
+        },
+        `Refresh ${updatesById.size} stock/ETF ${updatesById.size === 1 ? "price" : "prices"}`,
+      );
+    }
+
+    const summary = formatBatchQuoteSummary(batch, provider);
+    setQuoteStatus({
+      tone: summary.tone,
+      title: summary.title,
+      ...(errors.length > 0 ? { errors } : {}),
+    });
+  };
+
+  const handleCancelRefresh = () => {
+    refreshAbortRef.current?.abort();
+  };
+
+  const isBatchRefreshing = batchProgress !== null;
+
   const pendingDeleteLinkedCount = pendingDeleteSecurity
     ? portfolio.assets.filter((a) => a.securityId === pendingDeleteSecurity.id)
         .length
@@ -593,15 +814,87 @@ export function FireSecuritiesTab({
             across your accounts recalculate automatically.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setSecurityModalRequest({ mode: "add" })}
-          className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap cursor-pointer transition-colors"
-        >
-          <Plus className="w-3.5 h-3.5" />
-          Add Stock / ETF
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {securities.length > 0 &&
+            (isBatchRefreshing ? (
+              <button
+                type="button"
+                onClick={handleCancelRefresh}
+                className="min-h-[34px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/70 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-300 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+                <span>
+                  {batchProgress.completed + 1}/{batchProgress.total}:{" "}
+                  {batchProgress.symbol} · Cancel
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleRefreshAllPrices()}
+                disabled={refreshingSecurityId !== null}
+                title={`Manually fetch latest prices from ${activeQuoteConfig.meta.label} (uses 1 request per ticker)`}
+                className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
+              >
+                <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                <span>Refresh Prices</span>
+              </button>
+            ))}
+          <button
+            type="button"
+            onClick={() => setSecurityModalRequest({ mode: "add" })}
+            className="min-h-[34px] px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Stock / ETF
+          </button>
+        </div>
       </div>
+
+      {quoteStatus && (
+        <div
+          className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1.5 ${
+            quoteStatus.tone === "success"
+              ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300"
+              : quoteStatus.tone === "warning"
+                ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300"
+                : "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300"
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-medium">{quoteStatus.title}</span>
+              {quoteStatus.missingKey && onGoToQuoteSettings && (
+                <button
+                  type="button"
+                  onClick={onGoToQuoteSettings}
+                  className="font-semibold underline whitespace-nowrap cursor-pointer"
+                >
+                  Configure API key
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setQuoteStatus(null)}
+              aria-label="Dismiss quote status message"
+              className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {quoteStatus.errors && quoteStatus.errors.length > 0 && (
+            <ul className="space-y-0.5 text-[11px] opacity-90">
+              {quoteStatus.errors.map((item) => (
+                <li key={`${item.symbol}-${item.error}`}>
+                  <span className="font-mono font-semibold">{item.symbol}</span>
+                  : {item.error}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {securities.length === 0 ? (
         <section className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3 shadow-xs">
@@ -688,6 +981,8 @@ export function FireSecuritiesTab({
                     isExpanded={isExpanded}
                     isEditingPrice={editingPriceId === secId}
                     inlinePriceDraft={inlinePriceDraft}
+                    isRefreshingPrice={refreshingSecurityId === secId}
+                    isBatchRefreshing={isBatchRefreshing}
                     accountById={accountById}
                     people={people}
                     fmt={fmt}
@@ -711,6 +1006,9 @@ export function FireSecuritiesTab({
                       setEditingPriceId(null);
                       setInlinePriceDraft("");
                     }}
+                    onRefreshPrice={() =>
+                      void handleRefreshSingleSecurity(entry.security)
+                    }
                     onOpenEditSecurity={() =>
                       setSecurityModalRequest({
                         mode: "edit",
@@ -748,6 +1046,10 @@ export function FireSecuritiesTab({
         onClose={() => setSecurityModalRequest(null)}
         onSaveSecurity={handleSaveSecurity}
         onRequestDelete={(sec) => setPendingDeleteSecurity(sec)}
+        stockQuoteProvider={stockQuoteProvider}
+        alphaVantageApiKey={alphaVantageApiKey}
+        finnhubApiKey={finnhubApiKey}
+        onGoToQuoteSettings={onGoToQuoteSettings}
       />
 
       <ConfirmDialog
