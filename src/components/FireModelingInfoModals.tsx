@@ -11,6 +11,7 @@ export type ModelingInfoTopic =
   | "marketRegime"
   | "fanChart"
   | "milestoneCurve"
+  | "historicalOutcomeDistribution"
   | "milestoneTargetRetirement"
   | "milestoneHorizonAge"
   | "percentiles"
@@ -135,6 +136,30 @@ function buildWorstCaseBody(
   return `Highlights the ${worstCohort.startYear} cohort—the single hardest historical sequence for your plan.${suffix}`;
 }
 
+function buildPercentileItems(
+  outcomesLabel: string,
+  pluralLabel: string,
+): Array<{ heading: string; body: string }> {
+  return [
+    {
+      heading: "10th Pct (Downside)",
+      body: `90% of ${outcomesLabel} ended higher than this value, and only 10% ended lower. Think of it as a stressful market sequence.`,
+    },
+    {
+      heading: "25th Pct & 75th Pct",
+      body: "Together they frame the middle half of outcomes—25% finished below P25, 50% finished between P25 and P75, and 25% finished above P75.",
+    },
+    {
+      heading: "Median (50th Pct)",
+      body: `The exact midpoint: half of all ${pluralLabel} finished above this balance and half finished below. Unlike a simple average, the median is not skewed by extreme outlier booms.`,
+    },
+    {
+      heading: "90th Pct (Upside)",
+      body: `Only 10% of ${outcomesLabel} finished higher than this balance—representing unusually favorable multi-decade market returns.`,
+    },
+  ];
+}
+
 function buildModelingInfoContent(
   topic: ModelingInfoTopic,
   params: {
@@ -218,6 +243,27 @@ function buildModelingInfoContent(
           },
         ],
       };
+    case "historicalOutcomeDistribution":
+      return {
+        title: "Historical Outcome Distribution",
+        subtitle:
+          "How to read the curves, shaded bands, and percentiles at key ages",
+        items: [
+          {
+            heading: "What the bell shape shows",
+            body: "Each curve turns the historical cohort outcomes at Target Retirement and Horizon Age into a probability shape. Taller regions near the center represent the most likely balances, while lower tails show rarer downside or upside outcomes.",
+          },
+          {
+            heading: "Why it can look skewed",
+            body: "Compound returns naturally stretch upside tails further to the right while portfolio balances cannot drop below $0. The curve is anchored directly to your historical P10, P25, P50, P75, and P90 values so its shape reflects that asymmetry.",
+          },
+          {
+            heading: "Reading the shaded bands",
+            body: "The dark center covers P25–P75 (middle 50%), the lighter band spans P10–P90 (80% of cohorts), rose marks the bottom 10% tail, and green marks the top 10% tail. Hover or tap anywhere along a curve to inspect the exact dollar balance and approximate percentile.",
+          },
+          ...buildPercentileItems("historical outcomes", "cohorts"),
+        ],
+      };
     case "milestoneTargetRetirement":
       return buildMilestoneRetirementContent(
         monteCarlo,
@@ -231,24 +277,7 @@ function buildModelingInfoContent(
       return {
         title: "Milestone Distribution Percentiles",
         subtitle: "What P10, P25, P50, P75, and P90 mean for your plan",
-        items: [
-          {
-            heading: "10th Pct (Downside)",
-            body: "90% of simulated outcomes ended higher than this value, and only 10% ended lower. Think of it as a stressful market sequence.",
-          },
-          {
-            heading: "25th Pct & 75th Pct",
-            body: "Together they frame the middle half of outcomes—25% finished below P25, 50% finished between P25 and P75, and 25% finished above P75.",
-          },
-          {
-            heading: "Median (50th Pct)",
-            body: "The exact midpoint: half of all simulations finished above this balance and half finished below. Unlike a simple average, the median is not skewed by extreme outlier booms.",
-          },
-          {
-            heading: "90th Pct (Upside)",
-            body: "Only 10% of simulated outcomes finished higher than this balance—representing unusually favorable multi-decade market returns.",
-          },
-        ],
+        items: buildPercentileItems("simulated outcomes", "simulations"),
       };
     case "histKpiSuccess":
       return {

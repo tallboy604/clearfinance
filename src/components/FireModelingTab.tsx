@@ -556,22 +556,16 @@ export function FireModelingTab({
                   </h3>
                   <button
                     type="button"
-                    onClick={() => setActiveInfoTopic("milestoneCurve")}
+                    onClick={() =>
+                      setActiveInfoTopic("historicalOutcomeDistribution")
+                    }
                     aria-label="About the Historical Outcome Distribution curve chart"
-                    title="Explain the normal curve chart"
+                    title="Explain the distribution curves and percentiles"
                     className="p-1 rounded-md text-slate-400 hover:text-teal-600 dark:text-slate-500 dark:hover:text-teal-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
                   >
                     <Info className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveInfoTopic("percentiles")}
-                  className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:text-teal-600 dark:hover:text-teal-400 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  <span>About percentiles</span>
-                </button>
               </div>
               <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
                 <MilestoneCurveCard
