@@ -17,6 +17,7 @@ import {
 } from "./fireDefaults";
 import {
   buildSecurityByIdMap,
+  buildValuationTimeline,
   computeSecurityHoldingValue,
   type EffectiveActiveStatus,
   formatShortActiveStatusLabel,
@@ -978,6 +979,143 @@ export function buildSnapshotListStatsById(
   }
 
   return stats;
+}
+
+export interface PortfolioValuationIssuesSummary {
+  staleCount: number;
+  outOfRangeCount: number;
+  hasIssues: boolean;
+  tone: "amber" | "rose" | null;
+  label: string | null;
+}
+
+function countOutOfRangeAssetsInSnapshot(
+  pt: PortfolioValuationPoint,
+  rawVal: FirePortfolioValuation | null,
+  assets: FirePortfolioAsset[],
+  accountById: Map<string, FireAccount>,
+  institutionActiveRanges: Record<string, FireActiveDateRange> | undefined,
+): number {
+  if (!rawVal) return 0;
+  let outOfRangeCount = 0;
+  for (const asset of assets) {
+    if (!Object.hasOwn(rawVal.values, asset.id)) continue;
+    const isActive = isAssetActiveOnDate(
+      asset,
+      pt.date,
+      accountById,
+      institutionActiveRanges,
+    );
+    if (!isActive) outOfRangeCount += 1;
+  }
+  return outOfRangeCount;
+}
+
+function formatValuationIssuesLabel(
+  staleCount: number,
+  outOfRangeCount: number,
+): string | null {
+  if (staleCount > 0 && outOfRangeCount > 0) {
+    return `${staleCount} out of date, ${outOfRangeCount} out of range`;
+  }
+  if (outOfRangeCount > 0) {
+    const word = outOfRangeCount === 1 ? "valuation" : "valuations";
+    return `${outOfRangeCount} out-of-range ${word}`;
+  }
+  if (staleCount > 0) {
+    const word = staleCount === 1 ? "valuation" : "valuations";
+    return `${staleCount} out-of-date ${word}`;
+  }
+  return null;
+}
+
+export function buildPortfolioValuationIssues(params: {
+  valuations: FirePortfolioValuation[];
+  fullTimeline: PortfolioValuationPoint[];
+  assets: FirePortfolioAsset[];
+  accountById: Map<string, FireAccount>;
+  institutionActiveRanges: Record<string, FireActiveDateRange> | undefined;
+}): PortfolioValuationIssuesSummary {
+  const {
+    valuations,
+    fullTimeline,
+    assets,
+    accountById,
+    institutionActiveRanges,
+  } = params;
+  if (valuations.length === 0 || assets.length === 0) {
+    return {
+      staleCount: 0,
+      outOfRangeCount: 0,
+      hasIssues: false,
+      tone: null,
+      label: null,
+    };
+  }
+  const valById = new Map(valuations.map((v) => [v.id, v]));
+  let staleCount = 0;
+  let outOfRangeCount = 0;
+
+  for (let idx = 0; idx < fullTimeline.length; idx += 1) {
+    const pt = fullTimeline[idx];
+    const prevPt = idx > 0 ? fullTimeline[idx - 1] : null;
+    const rawVal = valById.get(pt.id) ?? null;
+    staleCount += countStaleAssetsInSnapshot(
+      pt,
+      prevPt,
+      rawVal,
+      assets,
+      accountById,
+      institutionActiveRanges,
+    );
+    outOfRangeCount += countOutOfRangeAssetsInSnapshot(
+      pt,
+      rawVal,
+      assets,
+      accountById,
+      institutionActiveRanges,
+    );
+  }
+
+  const hasIssues = staleCount > 0 || outOfRangeCount > 0;
+  const tone = outOfRangeCount > 0 ? "rose" : staleCount > 0 ? "amber" : null;
+  return {
+    staleCount,
+    outOfRangeCount,
+    hasIssues,
+    tone,
+    label: formatValuationIssuesLabel(staleCount, outOfRangeCount),
+  };
+}
+
+export function summarizePortfolioValuationIssues(
+  portfolio: FirePortfolio,
+  accounts: FireAccount[],
+  institutionActiveRanges?: Record<string, FireActiveDateRange>,
+): PortfolioValuationIssuesSummary {
+  const valuations = sortValuationsAsc(portfolio.valuations);
+  if (valuations.length === 0 || portfolio.assets.length === 0) {
+    return {
+      staleCount: 0,
+      outOfRangeCount: 0,
+      hasIssues: false,
+      tone: null,
+      label: null,
+    };
+  }
+  const accountById = new Map(accounts.map((a) => [a.id, a]));
+  const fullTimeline = buildValuationTimeline(
+    portfolio,
+    accounts,
+    institutionActiveRanges,
+  );
+  return buildPortfolioValuationIssues({
+    valuations,
+    fullTimeline,
+    assets: portfolio.assets,
+    accountById,
+    institutionActiveRanges,
+  });
 }
 
 function resolveAssetSnapshotDate(

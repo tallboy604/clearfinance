@@ -25,15 +25,28 @@ export function TodoBadge({
   );
 }
 
+export type MarkerTone = "amber" | "rose";
+
 interface TodoDotProps {
+  tone?: MarkerTone;
+  ring?: boolean;
+  title?: string;
   className?: string;
 }
 
-export function TodoDot({ className = "" }: TodoDotProps) {
+export function TodoDot({
+  tone = "amber",
+  ring = true,
+  title,
+  className = "",
+}: TodoDotProps) {
+  const colorClass = tone === "rose" ? "bg-rose-500" : "bg-amber-500";
+  const ringClass = ring ? "ring-2 ring-white dark:ring-[#13191D]" : "";
   return (
     <span
-      aria-hidden="true"
-      className={`w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white dark:ring-[#13191D] ${className}`}
+      title={title}
+      aria-hidden={title ? undefined : true}
+      className={`w-2 h-2 rounded-full shrink-0 ${colorClass} ${ringClass} ${className}`}
     />
   );
 }

@@ -17,6 +17,7 @@ import {
   computePortfolioGrowthStats,
   removeAssetFromValuation,
   resolveInlineBalanceEdit,
+  summarizePortfolioValuationIssues,
 } from "../firePortfolioViewHelpers";
 import { applyAssetEditToPortfolio } from "../portfolioAssetModalHelpers";
 
@@ -786,6 +787,172 @@ describe("firePortfolioViewHelpers", () => {
       expect(val?.values).toEqual({ a_zero: 0 });
       expect(val?.assetDates).toEqual({ a_zero: "2026-06-01" });
       expect(val?.assetUnits).toEqual({ a_zero: 0 });
+    });
+  });
+
+  describe("summarizePortfolioValuationIssues", () => {
+    it("returns no issues when there are no valuations", () => {
+      // Arrange
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [makeAsset({ id: "a1", value: 1000 })],
+        valuations: [],
+      };
+
+      // Act
+      const summary = summarizePortfolioValuationIssues(portfolio, []);
+
+      // Assert
+      expect(summary).toEqual({
+        staleCount: 0,
+        outOfRangeCount: 0,
+        hasIssues: false,
+        tone: null,
+        label: null,
+      });
+    });
+
+    it("returns amber marker when valuations are out of date only", () => {
+      // Arrange
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [
+          makeAsset({ id: "a1", value: 1000 }),
+          makeAsset({ id: "a2", name: "Cash", value: 2000 }),
+        ],
+        valuations: [
+          {
+            id: "v1",
+            date: "2026-06-01",
+            values: { a1: 1000 },
+            assetDates: { a1: "2026-05-01" },
+          },
+        ],
+      };
+
+      // Act
+      const summary = summarizePortfolioValuationIssues(portfolio, []);
+
+      // Assert
+      expect(summary).toEqual({
+        staleCount: 2,
+        outOfRangeCount: 0,
+        hasIssues: true,
+        tone: "amber",
+        label: "2 out-of-date valuations",
+      });
+    });
+
+    it("returns rose marker when an out-of-range valuation exists", () => {
+      // Arrange
+      const closedAccount: FireAccount = {
+        id: "acct_closed",
+        name: "Closed RRSP",
+        institution: "Questrade",
+        ownerId: null,
+        category: "investment",
+        taxType: "rrsp",
+        includeInFirePortfolio: true,
+        activeTo: "2026-01-31",
+      };
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [
+          makeAsset({ id: "a1", accountId: "acct_closed", value: 5000 }),
+        ],
+        valuations: [
+          {
+            id: "v1",
+            date: "2026-06-01",
+            values: { a1: 5000 },
+            assetDates: { a1: "2026-06-01" },
+          },
+        ],
+      };
+
+      // Act
+      const summary = summarizePortfolioValuationIssues(portfolio, [
+        closedAccount,
+      ]);
+
+      // Assert
+      expect(summary).toEqual({
+        staleCount: 0,
+        outOfRangeCount: 1,
+        hasIssues: true,
+        tone: "rose",
+        label: "1 out-of-range valuation",
+      });
+    });
+
+    it("prioritizes rose tone and combines counts when both stale and out-of-range exist", () => {
+      // Arrange
+      const closedAccount: FireAccount = {
+        id: "acct_closed",
+        name: "Closed RRSP",
+        institution: "Questrade",
+        ownerId: null,
+        category: "investment",
+        taxType: "rrsp",
+        includeInFirePortfolio: true,
+        activeTo: "2026-01-31",
+      };
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [
+          makeAsset({ id: "a_closed", accountId: "acct_closed", value: 5000 }),
+          makeAsset({ id: "a_open", name: "Cash", value: 2000 }),
+        ],
+        valuations: [
+          {
+            id: "v1",
+            date: "2026-06-01",
+            values: { a_closed: 5000 },
+          },
+        ],
+      };
+
+      // Act
+      const summary = summarizePortfolioValuationIssues(portfolio, [
+        closedAccount,
+      ]);
+
+      // Assert
+      expect(summary).toEqual({
+        staleCount: 1,
+        outOfRangeCount: 1,
+        hasIssues: true,
+        tone: "rose",
+        label: "1 out of date, 1 out of range",
+      });
+    });
+
+    it("returns clean summary when all active assets are up to date and no out-of-range entries exist", () => {
+      // Arrange
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [makeAsset({ id: "a1", value: 5000 })],
+        valuations: [
+          {
+            id: "v1",
+            date: "2026-06-01",
+            values: { a1: 5000 },
+            assetDates: { a1: "2026-06-01" },
+          },
+        ],
+      };
+
+      // Act
+      const summary = summarizePortfolioValuationIssues(portfolio, []);
+
+      // Assert
+      expect(summary).toEqual({
+        staleCount: 0,
+        outOfRangeCount: 0,
+        hasIssues: false,
+        tone: null,
+        label: null,
+      });
     });
   });
 });

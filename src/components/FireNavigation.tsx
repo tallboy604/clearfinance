@@ -17,7 +17,7 @@ import {
   SidebarNavButton,
 } from "./NavigationChrome";
 import { type SuiteApp, SuiteAppSwitcher } from "./SuiteAppSwitcher";
-import { TodoBadge } from "./TodoMarker";
+import { type MarkerTone, TodoBadge, TodoDot } from "./TodoMarker";
 
 const FIRE_NAV_ITEMS: Array<{
   id: FireNavTab;
@@ -72,6 +72,9 @@ interface FireSidebarProps {
   onToggleCollapse: () => void;
   portfolioAssetCount: number;
   todoByTab?: Partial<Record<FireNavTab, string>>;
+  attentionByTab?: Partial<
+    Record<FireNavTab, { tone: MarkerTone; label: string }>
+  >;
   undoCount: number;
   lastUndoLabel?: string;
   isFileBusy: boolean;
@@ -95,6 +98,7 @@ export function FireSidebar({
   onToggleCollapse,
   portfolioAssetCount,
   todoByTab,
+  attentionByTab,
   undoCount,
   lastUndoLabel,
   isFileBusy,
@@ -138,11 +142,18 @@ export function FireSidebar({
             {FIRE_NAV_ITEMS.map((item) => {
               const todoReason = todoByTab?.[item.id];
               const showTodo = Boolean(todoReason);
+              const attention = !showTodo
+                ? attentionByTab?.[item.id]
+                : undefined;
               const showCount =
                 item.id === "portfolio" && portfolioAssetCount > 0 && !showTodo;
               let tooltip = item.label;
               if (showTodo) {
                 tooltip = `${item.label} (Todo: ${todoReason})`;
+              } else if (showCount && attention) {
+                tooltip = `${item.label} (${portfolioAssetCount} · ${attention.label})`;
+              } else if (attention) {
+                tooltip = `${item.label} (${attention.label})`;
               } else if (showCount) {
                 tooltip = `${item.label} (${portfolioAssetCount})`;
               }
@@ -154,13 +165,21 @@ export function FireSidebar({
                   label={item.label}
                   active={activeTab === item.id}
                   collapsed={collapsed}
-                  title={collapsed ? tooltip : todoReason}
+                  title={collapsed ? tooltip : (todoReason ?? attention?.label)}
                   ariaLabel={tooltip}
-                  showCollapsedDot={showTodo}
+                  showCollapsedDot={showTodo || Boolean(attention)}
+                  collapsedDotTone={attention?.tone ?? "amber"}
                   truncateLabel
                   expandedTrailing={
                     <>
                       {showTodo && <TodoBadge title={todoReason} />}
+                      {attention && (
+                        <TodoDot
+                          tone={attention.tone}
+                          ring={false}
+                          title={attention.label}
+                        />
+                      )}
                       {showCount && (
                         <span className="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500">
                           {portfolioAssetCount}
@@ -258,12 +277,16 @@ interface FireMobileBottomNavProps {
   activeTab: FireNavTab;
   onSelectTab: (tab: FireNavTab) => void;
   todoByTab?: Partial<Record<FireNavTab, string>>;
+  attentionByTab?: Partial<
+    Record<FireNavTab, { tone: MarkerTone; label: string }>
+  >;
 }
 
 export function FireMobileBottomNav({
   activeTab,
   onSelectTab,
   todoByTab,
+  attentionByTab,
 }: FireMobileBottomNavProps) {
   return (
     <MobileBottomNavBar
@@ -273,16 +296,20 @@ export function FireMobileBottomNav({
       onSelectTab={onSelectTab}
       items={FIRE_NAV_ITEMS.map((item) => {
         const todoReason = todoByTab?.[item.id];
+        const attention = !todoReason ? attentionByTab?.[item.id] : undefined;
         const tooltip = todoReason
           ? `${item.label} (Todo: ${todoReason})`
-          : item.label;
+          : attention
+            ? `${item.label} (${attention.label})`
+            : item.label;
         return {
           id: item.id,
           shortLabel: item.shortLabel,
           icon: item.icon,
           title: tooltip,
           ariaLabel: tooltip,
-          showDot: Boolean(todoReason),
+          showDot: Boolean(todoReason) || Boolean(attention),
+          dotTone: attention?.tone ?? "amber",
         };
       })}
     />

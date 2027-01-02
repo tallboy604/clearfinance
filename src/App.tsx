@@ -142,6 +142,7 @@ import {
   summarizePortfolio,
   syncAssetsWithAccounts,
 } from "./utils/firePortfolio";
+import { summarizePortfolioValuationIssues } from "./utils/firePortfolioViewHelpers";
 import {
   createImportHash,
   type ImportProgressCallback,
@@ -2271,6 +2272,17 @@ export default function App() {
   );
 
   const firePageTodos = useMemo(() => buildFirePageTodos(fireDoc), [fireDoc]);
+  const fireAttentionByTab = useMemo(() => {
+    const issues = summarizePortfolioValuationIssues(
+      fireDoc.portfolio,
+      fireDoc.accounts,
+      fireDoc.institutionActiveRanges,
+    );
+    if (!issues.hasIssues || !issues.tone || !issues.label) return undefined;
+    return {
+      portfolio: { tone: issues.tone, label: issues.label },
+    };
+  }, [fireDoc.accounts, fireDoc.institutionActiveRanges, fireDoc.portfolio]);
 
   const needsFireUseCaseWelcome = useMemo(
     () =>
@@ -2575,6 +2587,7 @@ export default function App() {
             onToggleCollapse={handleToggleSidebarCollapsed}
             portfolioAssetCount={fireDoc.portfolio.assets.length}
             todoByTab={firePageTodos.byNavTab}
+            attentionByTab={fireAttentionByTab}
             undoCount={fireUndoStack.length}
             lastUndoLabel={lastFireUndoLabel}
             isFileBusy={fireIsFileBusy}
@@ -2815,6 +2828,7 @@ export default function App() {
               activeTab={fireTab}
               onSelectTab={setFireTab}
               todoByTab={firePageTodos.byNavTab}
+              attentionByTab={fireAttentionByTab}
             />
           </div>
 

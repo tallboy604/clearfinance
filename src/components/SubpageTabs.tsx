@@ -1,6 +1,11 @@
 import type { LucideIcon } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { TodoBadge } from "./TodoMarker";
+import { type MarkerTone, TodoBadge, TodoDot } from "./TodoMarker";
+
+export interface SubpageTabAlert {
+  tone: MarkerTone;
+  label: string;
+}
 
 export interface SubpageTabItem<T extends string> {
   id: T;
@@ -9,6 +14,7 @@ export interface SubpageTabItem<T extends string> {
   icon: LucideIcon;
   todo?: boolean;
   todoLabel?: string;
+  alert?: SubpageTabAlert;
 }
 
 interface SubpageTabsProps<T extends string> {
@@ -101,6 +107,13 @@ export function SubpageTabs<T extends string>({
               )}
               {tab.todo && (
                 <TodoBadge title={tab.todoLabel ?? "Needs data input"} />
+              )}
+              {!tab.todo && tab.alert && (
+                <TodoDot
+                  tone={tab.alert.tone}
+                  ring={false}
+                  title={tab.alert.label}
+                />
               )}
             </button>
           );

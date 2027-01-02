@@ -32,6 +32,7 @@ import {
 import {
   buildGroupedSelectedYearAssetRows,
   buildNewValuationSnapshot,
+  buildPortfolioValuationIssues,
   buildSelectedYearAssetRows,
   buildSnapshotListStatsById,
   buildValFormAssetsInfo,
@@ -71,7 +72,11 @@ import {
 } from "./FirePortfolioOverviewTab";
 import { FirePortfolioValuationsTab } from "./FirePortfolioValuationsTab";
 import { FireSecuritiesTab } from "./FireSecuritiesTab";
-import { type SubpageTabItem, SubpageTabs } from "./SubpageTabs";
+import {
+  type SubpageTabAlert,
+  type SubpageTabItem,
+  SubpageTabs,
+} from "./SubpageTabs";
 
 export type { FirePortfolioSubTab };
 
@@ -107,11 +112,18 @@ function resolvePortfolioTabs(
   accountsCount: number,
   totalBalance: number,
   assetsWithAllocationsCount: number,
+  valuationsAlert?: SubpageTabAlert,
 ): ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>> {
   const needsAssets =
     assetsCount === 0 && !(accountsCount > 0 && totalBalance > 0);
   const needsAllocations = assetsCount > 0 && assetsWithAllocationsCount === 0;
   return PORTFOLIO_TABS.map((tab) => {
+    if (tab.id === "valuations" && valuationsAlert) {
+      return {
+        ...tab,
+        alert: valuationsAlert,
+      };
+    }
     if (tab.id !== "assets") return tab;
     if (needsAssets) {
       return {
@@ -715,6 +727,30 @@ export function FirePortfolioView({
       ).length,
     [portfolio.assets, securityById],
   );
+  const valuationIssues = useMemo(
+    () =>
+      buildPortfolioValuationIssues({
+        valuations,
+        fullTimeline,
+        assets: portfolio.assets,
+        accountById,
+        institutionActiveRanges,
+      }),
+    [
+      accountById,
+      fullTimeline,
+      institutionActiveRanges,
+      portfolio.assets,
+      valuations,
+    ],
+  );
+  const valuationsAlert = useMemo<SubpageTabAlert | undefined>(
+    () =>
+      valuationIssues.hasIssues && valuationIssues.tone && valuationIssues.label
+        ? { tone: valuationIssues.tone, label: valuationIssues.label }
+        : undefined,
+    [valuationIssues],
+  );
   const portfolioTabs = useMemo(
     () =>
       resolvePortfolioTabs(
@@ -722,12 +758,14 @@ export function FirePortfolioView({
         accounts.length,
         summary.totalBalance,
         assetsWithAllocationsCount,
+        valuationsAlert,
       ),
     [
       accounts.length,
       assetsWithAllocationsCount,
       portfolio.assets.length,
       summary.totalBalance,
+      valuationsAlert,
     ],
   );
 

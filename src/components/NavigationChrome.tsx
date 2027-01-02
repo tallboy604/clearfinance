@@ -12,7 +12,7 @@ import {
   Undo2,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { TodoDot } from "./TodoMarker";
+import { type MarkerTone, TodoDot } from "./TodoMarker";
 
 export interface BackupButtonCopy {
   loadLabel: string;
@@ -101,6 +101,7 @@ export function SidebarNavButton({
   title,
   ariaLabel,
   showCollapsedDot,
+  collapsedDotTone = "amber",
   expandedTrailing,
   truncateLabel = false,
   onClick,
@@ -112,6 +113,7 @@ export function SidebarNavButton({
   title?: string;
   ariaLabel: string;
   showCollapsedDot?: boolean;
+  collapsedDotTone?: MarkerTone;
   expandedTrailing?: ReactNode;
   truncateLabel?: boolean;
   onClick: () => void;
@@ -133,7 +135,12 @@ export function SidebarNavButton({
       {collapsed ? (
         <>
           <Icon className="w-4 h-4 shrink-0" />
-          {showCollapsedDot && <TodoDot className="absolute top-1.5 right-2" />}
+          {showCollapsedDot && (
+            <TodoDot
+              tone={collapsedDotTone}
+              className="absolute top-1.5 right-2"
+            />
+          )}
         </>
       ) : (
         <>
@@ -523,6 +530,7 @@ export interface MobileBottomNavItemConfig<TTab extends string> {
   title?: string;
   ariaLabel?: string;
   showDot?: boolean;
+  dotTone?: MarkerTone;
 }
 
 export function MobileBottomNavBar<TTab extends string>({
@@ -570,7 +578,10 @@ export function MobileBottomNavBar<TTab extends string>({
               <span className="relative inline-flex">
                 <Icon className="w-4 h-4" />
                 {item.showDot && (
-                  <TodoDot className="absolute -top-0.5 -right-1.5" />
+                  <TodoDot
+                    tone={item.dotTone}
+                    className="absolute -top-0.5 -right-1.5"
+                  />
                 )}
               </span>
               <span
