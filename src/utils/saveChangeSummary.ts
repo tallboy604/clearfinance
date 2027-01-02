@@ -905,7 +905,7 @@ export function summarizeFireChangesSinceSave(
     summarizeFirePortfolioAssetsDiff(saved, current),
     summarizeSimpleEntityDiff(
       "fire_securities",
-      "Stocks & ETFs",
+      "Stocks/ETFs",
       saved.portfolio.securities ?? [],
       current.portfolio.securities ?? [],
     ),

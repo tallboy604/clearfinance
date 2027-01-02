@@ -1,4 +1,5 @@
 import {
+  ArrowUpDown,
   Check,
   ChevronDown,
   ChevronRight,
@@ -37,9 +38,11 @@ import {
 } from "../utils/firePortfolio";
 import {
   fetchStockQuote,
-  fetchStockQuotes,
+  fetchStockQuotesWithRouting,
   formatBatchQuoteSummary,
-  resolveActiveQuoteConfig,
+  resolveQuoteConfigForSymbol,
+  STOCK_QUOTE_PROVIDERS,
+  type StockQuoteDocConfig,
   type StockQuoteProvider,
 } from "../utils/stockQuotes";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -77,6 +80,227 @@ interface SecuritySummaryEntry {
   totalValue: number;
 }
 
+type SecurityMappingFilter = "all" | "mapped" | "unmapped";
+type SecuritySortOption =
+  | "symbol_asc"
+  | "symbol_desc"
+  | "name_asc"
+  | "value_desc"
+  | "value_asc"
+  | "share_desc"
+  | "price_desc"
+  | "date_desc";
+
+function compareSecurityEntries(
+  a: SecuritySummaryEntry,
+  b: SecuritySummaryEntry,
+  sortBy: SecuritySortOption,
+): number {
+  switch (sortBy) {
+    case "symbol_desc":
+      return b.security.symbol.localeCompare(a.security.symbol, undefined, {
+        sensitivity: "base",
+      });
+    case "name_asc":
+      return a.security.name.localeCompare(b.security.name, undefined, {
+        sensitivity: "base",
+      });
+    case "value_desc":
+      return b.totalValue - a.totalValue;
+    case "value_asc":
+      return a.totalValue - b.totalValue;
+    case "share_desc":
+      return b.totalValue - a.totalValue;
+    case "price_desc":
+      return b.security.unitPrice - a.security.unitPrice;
+    case "date_desc":
+      return (b.security.priceAsOfDate || "").localeCompare(
+        a.security.priceAsOfDate || "",
+      );
+    default:
+      return a.security.symbol.localeCompare(b.security.symbol, undefined, {
+        sensitivity: "base",
+      });
+  }
+}
+
+function filterAndSortSecurityEntries(
+  entries: SecuritySummaryEntry[],
+  searchQuery: string,
+  mappingFilter: SecurityMappingFilter,
+  sortBy: SecuritySortOption,
+): SecuritySummaryEntry[] {
+  const q = searchQuery.trim().toLowerCase();
+  const filtered = entries.filter((entry) => {
+    if (mappingFilter === "mapped" && entry.linkedAssets.length === 0) {
+      return false;
+    }
+    if (mappingFilter === "unmapped" && entry.linkedAssets.length > 0) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      entry.security.symbol.toLowerCase().includes(q) ||
+      entry.security.name.toLowerCase().includes(q) ||
+      (entry.security.notes ?? "").toLowerCase().includes(q)
+    );
+  });
+  return [...filtered].sort((a, b) => compareSecurityEntries(a, b, sortBy));
+}
+
+interface QuoteStatusState {
+  tone: "success" | "warning" | "error";
+  title: string;
+  errors?: Array<{ symbol: string; error: string }>;
+  missingKey?: boolean;
+}
+
+const QUOTE_STATUS_CLASSES: Record<QuoteStatusState["tone"], string> = {
+  success:
+    "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300",
+  warning:
+    "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300",
+  error:
+    "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300",
+};
+
+function QuoteStatusBanner({
+  status,
+  onDismiss,
+  onGoToQuoteSettings,
+}: {
+  status: QuoteStatusState;
+  onDismiss: () => void;
+  onGoToQuoteSettings?: () => void;
+}) {
+  return (
+    <div
+      className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1.5 ${QUOTE_STATUS_CLASSES[status.tone]}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="font-medium">{status.title}</span>
+          {status.missingKey && onGoToQuoteSettings && (
+            <button
+              type="button"
+              onClick={onGoToQuoteSettings}
+              className="font-semibold underline whitespace-nowrap cursor-pointer"
+            >
+              Configure API key
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss quote status message"
+          className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {status.errors && status.errors.length > 0 && (
+        <ul className="space-y-0.5 text-[11px] opacity-90">
+          {status.errors.map((item) => (
+            <li key={`${item.symbol}-${item.error}`}>
+              <span className="font-mono font-semibold">{item.symbol}</span>:{" "}
+              {item.error}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function SecuritiesFilterSortBar({
+  searchQuery,
+  mappingFilter,
+  sortBy,
+  filteredCount,
+  totalCount,
+  onChangeSearch,
+  onChangeMappingFilter,
+  onChangeSort,
+}: {
+  searchQuery: string;
+  mappingFilter: SecurityMappingFilter;
+  sortBy: SecuritySortOption;
+  filteredCount: number;
+  totalCount: number;
+  onChangeSearch: (value: string) => void;
+  onChangeMappingFilter: (value: SecurityMappingFilter) => void;
+  onChangeSort: (value: SecuritySortOption) => void;
+}) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+      <div className="relative flex-1 min-w-0 sm:max-w-xs">
+        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="search"
+          value={searchQuery}
+          onChange={(e) => onChangeSearch(e.target.value)}
+          placeholder="Filter ticker or name…"
+          aria-label="Filter stocks and ETFs"
+          className="w-full min-h-[34px] pl-8.5 pr-3 py-1.5 text-xs bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+        />
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <fieldset
+          aria-label="Filter by mapping status"
+          className="m-0 inline-flex items-center gap-0.5 p-0.5 bg-slate-100 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 rounded-xl"
+        >
+          {(
+            [
+              { id: "all", label: "All" },
+              { id: "mapped", label: "Mapped" },
+              { id: "unmapped", label: "Unmapped" },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeMappingFilter(opt.id)}
+              className={`min-h-[28px] px-2.5 py-1 rounded-lg text-[11px] font-medium cursor-pointer transition-colors ${
+                mappingFilter === opt.id
+                  ? "bg-white dark:bg-[#161D22] text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </fieldset>
+
+        <label className="inline-flex items-center gap-1.5 min-h-[34px] px-2.5 bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl text-[11px] text-slate-500 dark:text-slate-400">
+          <ArrowUpDown className="w-3.5 h-3.5 shrink-0" />
+          <span className="sr-only">Sort stocks and ETFs</span>
+          <select
+            value={sortBy}
+            onChange={(e) => onChangeSort(e.target.value as SecuritySortOption)}
+            className="bg-transparent text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none cursor-pointer pr-1"
+          >
+            <option value="symbol_asc">Symbol (A–Z)</option>
+            <option value="symbol_desc">Symbol (Z–A)</option>
+            <option value="name_asc">Name (A–Z)</option>
+            <option value="value_desc">Value (High–Low)</option>
+            <option value="value_asc">Value (Low–High)</option>
+            <option value="share_desc">Share % (High–Low)</option>
+            <option value="price_desc">Price (High–Low)</option>
+            <option value="date_desc">Date (Newest)</option>
+          </select>
+        </label>
+
+        <span className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {filteredCount}
+          {filteredCount !== totalCount ? ` of ${totalCount}` : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function formatUnitPrice(amount: number, currency: string): string {
   const safe = Number.isFinite(amount) ? Math.max(0, amount) : 0;
   try {
@@ -110,14 +334,14 @@ function SecurityAllocationSummary({ security }: { security: FireSecurity }) {
 
   if (classBreakdown.items.length === 0 && geoBreakdown.items.length === 0) {
     return (
-      <p className="text-[11px] text-amber-600 dark:text-amber-400">
-        No asset class allocation set yet — edit to assign mix.
+      <p className="text-[10px] sm:text-[11px] text-amber-600 dark:text-amber-400 leading-tight">
+        No allocation set — edit to assign mix.
       </p>
     );
   }
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1 sm:space-y-1.5">
       {classBreakdown.items.length > 0 && (
         <div className="space-y-1">
           <div className="h-1.5 w-full rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 flex">
@@ -132,14 +356,14 @@ function SecurityAllocationSummary({ security }: { security: FireSecurity }) {
               />
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600 dark:text-slate-300">
+          <div className="flex flex-wrap items-center gap-x-2 sm:gap-x-3 gap-y-0.5 text-[9.5px] sm:text-[11px] text-slate-600 dark:text-slate-300 leading-tight">
             {classBreakdown.items.map((item) => (
               <span
                 key={item.assetClassId}
                 className="inline-flex items-center gap-1"
               >
                 <span
-                  className="w-2 h-2 rounded-full shrink-0"
+                  className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full shrink-0"
                   style={{ backgroundColor: item.color }}
                 />
                 <span>{item.shortName}</span>
@@ -158,11 +382,11 @@ function SecurityAllocationSummary({ security }: { security: FireSecurity }) {
       )}
 
       {geoBreakdown.items.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0.5 text-[9.5px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
           {geoBreakdown.items.map((geo, idx) => (
             <span
               key={geo.geographyId}
-              className="inline-flex items-center gap-1"
+              className="inline-flex items-center gap-0.5 sm:gap-1"
             >
               {idx > 0 && <span aria-hidden="true">·</span>}
               <span>{geo.shortName}</span>
@@ -208,20 +432,20 @@ function SecurityLinkedHoldingRow({
     <button
       type="button"
       onClick={() => onOpenEditAsset(asset)}
-      className="w-full text-left px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors cursor-pointer"
+      className="w-full text-left px-2 sm:px-3 py-1.5 sm:py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 sm:gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/45 transition-colors cursor-pointer"
     >
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+        <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+          <span className="text-[11px] sm:text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
             {asset.name}
           </span>
           {asset.overrideSecurityAllocations && (
-            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+            <span className="text-[9.5px] sm:text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
               Custom split
             </span>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-x-1 sm:gap-x-1.5 gap-y-0.5 text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400">
           <span className="truncate">
             {inst} · {acctName}
           </span>
@@ -231,7 +455,7 @@ function SecurityLinkedHoldingRow({
             people={people}
             jointOwnerIds={jointOwnerIds}
             iconClassName="w-2.5 h-2.5 shrink-0"
-            className="text-[10px] font-medium px-1.5 py-0.5 rounded"
+            className="text-[9.5px] sm:text-[10px] font-medium px-1 sm:px-1.5 py-0.5 rounded"
             showJointIcon
           >
             {ownerLabel}
@@ -239,11 +463,11 @@ function SecurityLinkedHoldingRow({
         </div>
       </div>
 
-      <div className="text-right shrink-0">
-        <p className="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100 privacy-blur">
+      <div className="flex sm:block items-baseline justify-between gap-2 sm:text-right shrink-0">
+        <p className="font-mono tabular-nums text-[11px] sm:text-xs font-semibold text-slate-900 dark:text-slate-100 privacy-blur">
           {fmt(computedValue)}
         </p>
-        <p className="font-mono tabular-nums text-[10.5px] text-slate-500 dark:text-slate-400">
+        <p className="font-mono tabular-nums text-[10px] sm:text-[10.5px] text-slate-500 dark:text-slate-400">
           {formatSecurityUnits(units)} units
         </p>
       </div>
@@ -268,6 +492,7 @@ function SecurityCard({
   onCancelInlinePriceEdit,
   isRefreshingPrice,
   isBatchRefreshing,
+  quoteProviderLabel,
   onRefreshPrice,
   onOpenEditSecurity,
   onRequestDeleteSecurity,
@@ -282,6 +507,7 @@ function SecurityCard({
   inlinePriceDraft: string;
   isRefreshingPrice: boolean;
   isBatchRefreshing: boolean;
+  quoteProviderLabel: string;
   accountById: Map<string, FireAccount>;
   people: FirePerson[];
   fmt: (n: number) => string;
@@ -301,91 +527,24 @@ function SecurityCard({
     totalPortfolioBalance > 0 ? (totalValue / totalPortfolioBalance) * 100 : 0;
 
   return (
-    <article className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs">
-      <div className="p-3.5 sm:p-4 space-y-3">
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 font-mono text-xs font-bold tracking-wide">
-                {security.symbol}
-              </span>
-              <h3 className="font-display font-semibold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate">
-                {security.name}
-              </h3>
-            </div>
-            {security.notes && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {security.notes}
-              </p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between sm:justify-end gap-2 shrink-0">
-            {isEditingPrice ? (
-              <div className="inline-flex items-center gap-1">
-                <NumericInput
-                  value={
-                    inlinePriceDraft.trim() === ""
-                      ? null
-                      : Number(inlinePriceDraft)
-                  }
-                  min={0}
-                  step={0.01}
-                  autoFocus
-                  allowEmpty
-                  onEmpty={() => onChangeInlinePrice("")}
-                  onChange={(n) => onChangeInlinePrice(String(n))}
-                  ariaLabel={`Unit price for ${security.symbol}`}
-                  className="w-24 sm:w-28"
-                  inputClassName="min-h-[30px] border-blue-500 rounded-lg px-2 py-1 text-xs text-right"
-                />
-                <button
-                  type="button"
-                  onClick={onCommitInlinePriceEdit}
-                  aria-label={`Save price for ${security.symbol}`}
-                  className="w-7 h-7 rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onCancelInlinePriceEdit}
-                  aria-label={`Cancel editing price for ${security.symbol}`}
-                  className="w-7 h-7 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={onStartInlinePriceEdit}
-                title="Update unit price"
-                className="group text-right px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-blue-400 dark:hover:border-blue-600 transition-colors cursor-pointer"
-              >
-                <div className="flex items-center justify-end gap-1.5">
-                  <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-50">
-                    {formatUnitPrice(security.unitPrice, currency)}
-                  </span>
-                  <Pencil className="w-3 h-3 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400" />
-                </div>
-                <p className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 leading-tight">
-                  per unit · {security.priceAsOfDate}
-                </p>
-              </button>
-            )}
-
-            <div className="flex items-center gap-0.5">
+    <article className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-xs min-w-0">
+      <div className="p-2 sm:p-3 space-y-1.5 sm:space-y-2.5">
+        <div className="space-y-0.5 sm:space-y-1 min-w-0">
+          <div className="flex items-center justify-between gap-1 sm:gap-1.5">
+            <span className="font-mono text-[11px] sm:text-xs font-bold tracking-wide text-blue-700 dark:text-blue-300 truncate min-w-0 max-w-[140px]">
+              {security.symbol}
+            </span>
+            <div className="flex items-center gap-0 sm:gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={onRefreshPrice}
                 disabled={isRefreshingPrice || isBatchRefreshing}
                 aria-label={`Refresh price for ${security.symbol}`}
-                title={`Lookup latest price for ${security.symbol}`}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                title={`Lookup latest price for ${security.symbol} via ${quoteProviderLabel}`}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isRefreshingPrice ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`}
+                  className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${isRefreshingPrice ? "animate-spin text-blue-600 dark:text-blue-400" : ""}`}
                 />
               </button>
               <button
@@ -393,45 +552,115 @@ function SecurityCard({
                 onClick={onOpenEditSecurity}
                 aria-label={`Edit ${security.symbol}`}
                 title={`Edit ${security.symbol}`}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5" />
+                <Pencil className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={onRequestDeleteSecurity}
                 aria-label={`Delete ${security.symbol}`}
                 title={`Delete ${security.symbol}`}
-                className="w-8 h-8 rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center transition-colors cursor-pointer"
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 flex items-center justify-center transition-colors cursor-pointer"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
               </button>
             </div>
           </div>
+          <h3
+            title={security.name}
+            className="font-display font-semibold text-[11px] sm:text-[13px] text-slate-900 dark:text-slate-50 truncate leading-tight sm:leading-snug"
+          >
+            {security.name}
+          </h3>
+          {security.notes && (
+            <p
+              title={security.notes}
+              className="text-[9.5px] sm:text-[10.5px] text-slate-500 dark:text-slate-400 truncate"
+            >
+              {security.notes}
+            </p>
+          )}
         </div>
 
-        <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800/80 px-3 py-2 text-xs">
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Total Units
+        <div>
+          {isEditingPrice ? (
+            <div className="flex items-center gap-1">
+              <NumericInput
+                value={
+                  inlinePriceDraft.trim() === ""
+                    ? null
+                    : Number(inlinePriceDraft)
+                }
+                min={0}
+                step={0.01}
+                autoFocus
+                allowEmpty
+                onEmpty={() => onChangeInlinePrice("")}
+                onChange={(n) => onChangeInlinePrice(String(n))}
+                ariaLabel={`Unit price for ${security.symbol}`}
+                className="flex-1 min-w-0"
+                inputClassName="min-h-[28px] sm:min-h-[30px] border-blue-500 rounded-lg px-1.5 sm:px-2 py-0.5 sm:py-1 text-[11px] sm:text-xs text-right"
+              />
+              <button
+                type="button"
+                onClick={onCommitInlinePriceEdit}
+                aria-label={`Save price for ${security.symbol}`}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg bg-blue-600 hover:bg-blue-700 text-white flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onCancelInlinePriceEdit}
+                aria-label={`Cancel editing price for ${security.symbol}`}
+                className="w-6 h-6 sm:w-7 sm:h-7 rounded-md sm:rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+              >
+                <X className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={onStartInlinePriceEdit}
+              title="Update unit price"
+              className="group w-full flex flex-col items-start gap-0 sm:flex-row sm:items-center sm:justify-between sm:gap-2 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 hover:border-blue-400 dark:hover:border-blue-600 transition-colors cursor-pointer"
+            >
+              <span className="text-[9.5px] sm:text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400 truncate order-2 sm:order-1">
+                {security.priceAsOfDate}
+              </span>
+              <span className="w-full sm:w-auto inline-flex items-center justify-between sm:justify-end gap-1 shrink-0 order-1 sm:order-2">
+                <span className="font-mono tabular-nums text-[11.5px] sm:text-xs font-bold text-slate-900 dark:text-slate-50">
+                  {formatUnitPrice(security.unitPrice, currency)}
+                </span>
+                <Pencil className="w-2.5 h-2.5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0" />
+              </span>
+            </button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-2 gap-y-1 sm:gap-1.5 rounded-lg bg-slate-50/70 dark:bg-slate-900/40 border border-slate-100 dark:border-slate-800/80 px-2 sm:px-2.5 py-1.5 text-[10px] sm:text-[11px]">
+          <div className="min-w-0 order-2 sm:order-1">
+            <p className="text-[9px] sm:text-[9.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Units
             </p>
-            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
+            <p className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100 truncate">
               {formatSecurityUnits(totalUnits)}
             </p>
           </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Combined Value
+          <div className="min-w-0 col-span-2 sm:col-span-1 order-1 sm:order-2 flex items-baseline justify-between gap-1.5 sm:block border-b sm:border-b-0 border-slate-200/70 dark:border-slate-800 pb-1 sm:pb-0">
+            <p className="text-[9px] sm:text-[9.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Value
             </p>
-            <p className="font-mono tabular-nums font-bold text-slate-900 dark:text-slate-50 mt-0.5 privacy-blur">
+            <p className="font-mono tabular-nums text-[11px] font-bold text-slate-900 dark:text-slate-50 truncate privacy-blur">
               {fmt(totalValue)}
             </p>
           </div>
-          <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Portfolio Share
+          <div className="text-right min-w-0 order-3">
+            <p className="text-[9px] sm:text-[9.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Share
             </p>
-            <p className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200 mt-0.5">
+            <p className="font-mono tabular-nums font-semibold text-slate-700 dark:text-slate-200 truncate">
               {totalPortfolioBalance > 0 ? `${sharePct.toFixed(1)}%` : "—"}
             </p>
           </div>
@@ -441,33 +670,33 @@ function SecurityCard({
       </div>
 
       <div className="border-t border-slate-100 dark:border-slate-800/90 bg-slate-50/40 dark:bg-slate-900/20">
-        <div className="px-3.5 py-2 flex items-center justify-between gap-2">
+        <div className="px-2 sm:px-3 py-1 sm:py-1.5 flex items-center justify-between gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onToggleExpand}
             aria-expanded={isExpanded}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer"
+            className="inline-flex items-center gap-0.5 sm:gap-1 text-[10px] sm:text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 cursor-pointer min-w-0"
           >
             {isExpanded ? (
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronDown className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
             ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+              <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
             )}
-            <Link2 className="w-3.5 h-3.5 text-slate-400" />
-            <span>
+            <Link2 className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-slate-400 shrink-0" />
+            <span className="truncate">
               {linkedAssets.length === 0
-                ? "No mapped holdings yet"
-                : `${linkedAssets.length} mapped ${linkedAssets.length === 1 ? "holding" : "holdings"}`}
+                ? "Unmapped"
+                : `${linkedAssets.length} ${linkedAssets.length === 1 ? "holding" : "holdings"}`}
             </span>
           </button>
 
           <button
             type="button"
             onClick={onOpenAddAssetWithSecurity}
-            className="text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            className="text-[10px] sm:text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-0.5 cursor-pointer whitespace-nowrap shrink-0"
           >
-            <Plus className="w-3 h-3" />
-            Map holding
+            <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
+            Map
           </button>
         </div>
 
@@ -508,6 +737,9 @@ export function FireSecuritiesTab({
   onGoToQuoteSettings,
 }: FireSecuritiesTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [mappingFilter, setMappingFilter] =
+    useState<SecurityMappingFilter>("all");
+  const [sortBy, setSortBy] = useState<SecuritySortOption>("symbol_asc");
   const [securityModalRequest, setSecurityModalRequest] =
     useState<SecurityModalRequest>(null);
   const [editingPriceId, setEditingPriceId] = useState<string | null>(null);
@@ -571,24 +803,15 @@ export function FireSecuritiesTab({
       });
   }, [portfolio.assets, securities]);
 
-  const filteredEntries = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return securityEntries;
-    return securityEntries.filter(
-      (entry) =>
-        entry.security.symbol.toLowerCase().includes(q) ||
-        entry.security.name.toLowerCase().includes(q) ||
-        (entry.security.notes ?? "").toLowerCase().includes(q),
-    );
-  }, [searchQuery, securityEntries]);
-
-  const totalMappedHoldingsCount = useMemo(
-    () => securityEntries.reduce((sum, e) => sum + e.linkedAssets.length, 0),
-    [securityEntries],
-  );
-  const totalMappedValue = useMemo(
-    () => securityEntries.reduce((sum, e) => sum + e.totalValue, 0),
-    [securityEntries],
+  const filteredEntries = useMemo(
+    () =>
+      filterAndSortSecurityEntries(
+        securityEntries,
+        searchQuery,
+        mappingFilter,
+        sortBy,
+      ),
+    [mappingFilter, searchQuery, securityEntries, sortBy],
   );
 
   const handleSaveSecurity = (security: FireSecurity, isNew: boolean) => {
@@ -631,22 +854,35 @@ export function FireSecuritiesTab({
     setInlinePriceDraft("");
   };
 
-  const activeQuoteConfig = resolveActiveQuoteConfig({
+  const quoteConfig: StockQuoteDocConfig = {
     provider: stockQuoteProvider,
     alphaVantageApiKey,
     finnhubApiKey,
-  });
+  };
+
+  const batchProviderLabels = useMemo(() => {
+    const labels = new Set<string>();
+    for (const sec of securities) {
+      labels.add(
+        resolveQuoteConfigForSymbol(sec.symbol, {
+          provider: stockQuoteProvider,
+          alphaVantageApiKey,
+          finnhubApiKey,
+        }).meta.label,
+      );
+    }
+    return Array.from(labels).join(" & ");
+  }, [alphaVantageApiKey, finnhubApiKey, securities, stockQuoteProvider]);
 
   const handleRefreshSingleSecurity = async (sec: FireSecurity) => {
-    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
-      provider: stockQuoteProvider,
-      alphaVantageApiKey,
-      finnhubApiKey,
-    });
+    const { provider, apiKey, meta } = resolveQuoteConfigForSymbol(
+      sec.symbol,
+      quoteConfig,
+    );
     if (!apiKey) {
       setQuoteStatus({
         tone: "warning",
-        title: `Add your ${meta.label} API key in Settings → Stock Quotes to look up prices.`,
+        title: `Add your ${meta.label} API key in Settings → Stock Quotes to look up ${sec.symbol}.`,
         missingKey: true,
       });
       return;
@@ -697,17 +933,58 @@ export function FireSecuritiesTab({
     });
   };
 
+  const inspectBatchQuoteKeys = () => {
+    const missingProviders = new Set<StockQuoteProvider>();
+    let hasAnyKey = false;
+    for (const sec of securities) {
+      const resolved = resolveQuoteConfigForSymbol(sec.symbol, quoteConfig);
+      if (resolved.apiKey) hasAnyKey = true;
+      else missingProviders.add(resolved.provider);
+    }
+    return { hasAnyKey, missingProviders };
+  };
+
+  const applyBatchUpdates = (
+    updatesById: Map<string, { price: number; asOfDate: string | null }>,
+  ) => {
+    if (updatesById.size === 0) return;
+    const todayIso = getTodayIsoDate();
+    onUpdatePortfolio(
+      (prev) => {
+        let next = prev;
+        for (const sec of prev.securities ?? []) {
+          const quote = updatesById.get(sec.id);
+          if (!quote) continue;
+          const updated: FireSecurity = {
+            ...sec,
+            unitPrice: quote.price,
+            priceAsOfDate: quote.asOfDate ?? todayIso,
+          };
+          next = upsertSecurityAndSyncPortfolio({
+            prev: next,
+            security: updated,
+            isNew: false,
+            accounts,
+            institutionRanges: institutionActiveRanges,
+          });
+        }
+        return next;
+      },
+      `Refresh ${updatesById.size} stock/ETF ${updatesById.size === 1 ? "price" : "prices"}`,
+    );
+  };
+
   const handleRefreshAllPrices = async () => {
     if (securities.length === 0) return;
-    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
-      provider: stockQuoteProvider,
-      alphaVantageApiKey,
-      finnhubApiKey,
-    });
-    if (!apiKey) {
+
+    const { hasAnyKey, missingProviders } = inspectBatchQuoteKeys();
+    if (!hasAnyKey) {
+      const missingLabel = Array.from(missingProviders)
+        .map((p) => STOCK_QUOTE_PROVIDERS[p].label)
+        .join(" & ");
       setQuoteStatus({
         tone: "warning",
-        title: `Add your ${meta.label} API key in Settings → Stock Quotes to refresh prices.`,
+        title: `Add your ${missingLabel} API ${missingProviders.size === 1 ? "key" : "keys"} in Settings → Stock Quotes to refresh prices.`,
         missingKey: true,
       });
       return;
@@ -723,10 +1000,9 @@ export function FireSecuritiesTab({
       symbol: securities[0].symbol,
     });
 
-    const batch = await fetchStockQuotes(
+    const batch = await fetchStockQuotesWithRouting(
       securities.map((s) => ({ id: s.id, symbol: s.symbol })),
-      provider,
-      apiKey,
+      quoteConfig,
       {
         signal: controller.signal,
         onProgress: (completed, total, currentSymbol) => {
@@ -756,37 +1032,16 @@ export function FireSecuritiesTab({
       }
     }
 
-    if (updatesById.size > 0) {
-      const todayIso = getTodayIsoDate();
-      onUpdatePortfolio(
-        (prev) => {
-          let next = prev;
-          for (const sec of prev.securities ?? []) {
-            const quote = updatesById.get(sec.id);
-            if (!quote) continue;
-            const updated: FireSecurity = {
-              ...sec,
-              unitPrice: quote.price,
-              priceAsOfDate: quote.asOfDate ?? todayIso,
-            };
-            next = upsertSecurityAndSyncPortfolio({
-              prev: next,
-              security: updated,
-              isNew: false,
-              accounts,
-              institutionRanges: institutionActiveRanges,
-            });
-          }
-          return next;
-        },
-        `Refresh ${updatesById.size} stock/ETF ${updatesById.size === 1 ? "price" : "prices"}`,
-      );
-    }
+    applyBatchUpdates(updatesById);
 
-    const summary = formatBatchQuoteSummary(batch, provider);
+    const summary = formatBatchQuoteSummary(
+      batch,
+      stockQuoteProvider ?? "finnhub",
+    );
     setQuoteStatus({
       tone: summary.tone,
       title: summary.title,
+      ...(missingProviders.size > 0 ? { missingKey: true } : {}),
       ...(errors.length > 0 ? { errors } : {}),
     });
   };
@@ -807,7 +1062,7 @@ export function FireSecuritiesTab({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
         <div className="min-w-0">
           <h2 className="font-display font-bold text-lg text-slate-900 dark:text-slate-50 tracking-tight">
-            Stocks & ETFs
+            Stocks/ETFs
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Maintain share prices and asset allocations once — linked holdings
@@ -833,7 +1088,7 @@ export function FireSecuritiesTab({
                 type="button"
                 onClick={() => void handleRefreshAllPrices()}
                 disabled={refreshingSecurityId !== null}
-                title={`Manually fetch latest prices from ${activeQuoteConfig.meta.label} (uses 1 request per ticker)`}
+                title={`Manually fetch latest prices from ${batchProviderLabels} (uses 1 request per ticker)`}
                 className="min-h-[34px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#161D22] hover:bg-slate-50 dark:hover:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 <RefreshCw className="w-3.5 h-3.5 shrink-0" />
@@ -852,48 +1107,11 @@ export function FireSecuritiesTab({
       </div>
 
       {quoteStatus && (
-        <div
-          className={`rounded-xl border px-3.5 py-2.5 text-xs space-y-1.5 ${
-            quoteStatus.tone === "success"
-              ? "bg-emerald-50 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300"
-              : quoteStatus.tone === "warning"
-                ? "bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900 text-amber-800 dark:text-amber-300"
-                : "bg-red-50 dark:bg-red-950/30 border-red-200 dark:border-red-900 text-red-700 dark:text-red-300"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span className="font-medium">{quoteStatus.title}</span>
-              {quoteStatus.missingKey && onGoToQuoteSettings && (
-                <button
-                  type="button"
-                  onClick={onGoToQuoteSettings}
-                  className="font-semibold underline whitespace-nowrap cursor-pointer"
-                >
-                  Configure API key
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => setQuoteStatus(null)}
-              aria-label="Dismiss quote status message"
-              className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/10 shrink-0 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-          {quoteStatus.errors && quoteStatus.errors.length > 0 && (
-            <ul className="space-y-0.5 text-[11px] opacity-90">
-              {quoteStatus.errors.map((item) => (
-                <li key={`${item.symbol}-${item.error}`}>
-                  <span className="font-mono font-semibold">{item.symbol}</span>
-                  : {item.error}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <QuoteStatusBanner
+          status={quoteStatus}
+          onDismiss={() => setQuoteStatus(null)}
+          onGoToQuoteSettings={onGoToQuoteSettings}
+        />
       )}
 
       {securities.length === 0 ? (
@@ -903,7 +1121,7 @@ export function FireSecuritiesTab({
           </div>
           <div className="space-y-1 max-w-md mx-auto">
             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Track shared Stocks & ETFs in one place
+              Track shared Stocks/ETFs in one place
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Hold the same ETF (like XEQT.TO or VOO) in multiple accounts? Add
@@ -922,53 +1140,25 @@ export function FireSecuritiesTab({
         </section>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Tracked Stocks & ETFs
-              </p>
-              <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
-                {securities.length}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Mapped Holdings Value
-              </p>
-              <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5 privacy-blur">
-                {fmt(totalMappedValue)}
-              </p>
-            </div>
-            <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl px-3.5 py-2.5">
-              <p className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Mapped Account Holdings
-              </p>
-              <p className="font-mono tabular-nums font-bold text-lg text-slate-900 dark:text-slate-50 mt-0.5">
-                {totalMappedHoldingsCount}
-              </p>
-            </div>
-          </div>
-
-          {securities.length > 3 && (
-            <div className="relative max-w-sm">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search ticker or security name…"
-                aria-label="Search stocks and ETFs"
-                className="w-full min-h-[36px] pl-8.5 pr-3 py-1.5 text-xs bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 rounded-xl text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
-          )}
+          <SecuritiesFilterSortBar
+            searchQuery={searchQuery}
+            mappingFilter={mappingFilter}
+            sortBy={sortBy}
+            filteredCount={filteredEntries.length}
+            totalCount={securities.length}
+            onChangeSearch={setSearchQuery}
+            onChangeMappingFilter={setMappingFilter}
+            onChangeSort={setSortBy}
+          />
 
           {filteredEntries.length === 0 ? (
             <div className="bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-              No stocks or ETFs match &ldquo;{searchQuery}&rdquo;.
+              {searchQuery.trim()
+                ? `No stocks or ETFs match “${searchQuery}”.`
+                : `No ${mappingFilter} stocks or ETFs.`}
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2 sm:gap-3 items-start">
               {filteredEntries.map((entry) => {
                 const secId = entry.security.id;
                 const isExpanded = expandedSecurityIds.has(secId);
@@ -983,6 +1173,12 @@ export function FireSecuritiesTab({
                     inlinePriceDraft={inlinePriceDraft}
                     isRefreshingPrice={refreshingSecurityId === secId}
                     isBatchRefreshing={isBatchRefreshing}
+                    quoteProviderLabel={
+                      resolveQuoteConfigForSymbol(
+                        entry.security.symbol,
+                        quoteConfig,
+                      ).meta.label
+                    }
                     accountById={accountById}
                     people={people}
                     fmt={fmt}

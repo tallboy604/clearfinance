@@ -78,8 +78,8 @@ export type { FirePortfolioSubTab };
 const PORTFOLIO_TABS: ReadonlyArray<SubpageTabItem<FirePortfolioSubTab>> = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "assets", label: "Assets", icon: Wallet },
-  { id: "securities", label: "Stocks & ETFs", icon: LineChart },
   { id: "valuations", label: "Valuations", icon: History },
+  { id: "securities", label: "Stocks/ETFs", icon: LineChart },
 ];
 
 interface FirePortfolioViewProps {

@@ -38,6 +38,7 @@ import { DEFAULT_FIRE_MODELING_SETTINGS } from "../utils/fireModeling";
 import {
   collectInstitutions,
   getInstitutionKey,
+  isAssetActiveOnDate,
   normalizeIsoDateOrNull,
 } from "../utils/firePortfolio";
 import { normalizeTaxBrackets } from "../utils/fireTax";
@@ -830,17 +831,37 @@ function normalizeValuationAssetDatesRecord(
   return cleanAssetDates;
 }
 
+function filterRecordByValuesKeys<T>(
+  record: Record<string, T>,
+  values: Record<string, number>,
+): Record<string, T> {
+  const filtered: Record<string, T> = {};
+  for (const [assetId, entry] of Object.entries(record)) {
+    if (Object.hasOwn(values, assetId)) {
+      filtered[assetId] = entry;
+    }
+  }
+  return filtered;
+}
+
 function normalizePortfolioValuationItem(
   v: FirePortfolioValuation,
 ): FirePortfolioValuation {
-  const cleanAssetDates = normalizeValuationAssetDatesRecord(v.assetDates);
+  const cleanValues = normalizeValuationValuesRecord(v.values);
+  const cleanAssetDates = filterRecordByValuesKeys(
+    normalizeValuationAssetDatesRecord(v.assetDates),
+    cleanValues,
+  );
   const cleanSecurityPrices = normalizeValuationValuesRecord(v.securityPrices);
-  const cleanAssetUnits = normalizeValuationValuesRecord(v.assetUnits);
+  const cleanAssetUnits = filterRecordByValuesKeys(
+    normalizeValuationValuesRecord(v.assetUnits),
+    cleanValues,
+  );
   const note = normalizeTrimmedString(v.note);
   return {
     id: normalizeTrimmedString(v.id) ?? generateId("val"),
     date: v.date.slice(0, 10),
-    values: normalizeValuationValuesRecord(v.values),
+    values: cleanValues,
     ...(Object.keys(cleanAssetDates).length > 0
       ? { assetDates: cleanAssetDates }
       : {}),
@@ -923,11 +944,70 @@ function seedValuationIfEmpty(
   });
 }
 
+function syncNormalizedSecuritiesFromLatestValuation(
+  rawSecurities: FireSecurity[],
+  latestVal: FirePortfolioValuation | null,
+): FireSecurity[] {
+  if (!latestVal?.securityPrices) return rawSecurities;
+  const prices = latestVal.securityPrices;
+  return rawSecurities.map((sec) =>
+    Object.hasOwn(prices, sec.id)
+      ? {
+          ...sec,
+          unitPrice: prices[sec.id] ?? sec.unitPrice,
+          priceAsOfDate: latestVal.date,
+        }
+      : sec,
+  );
+}
+
+function syncAssetWithLatestNormalizedValuation(params: {
+  asset: FirePortfolioAsset;
+  latestVal: FirePortfolioValuation;
+  enforceActiveRanges: boolean;
+  accountById: Map<string, FireAccount>;
+  institutionActiveRanges: Record<string, FireActiveDateRange>;
+}): FirePortfolioAsset {
+  const {
+    asset,
+    latestVal,
+    enforceActiveRanges,
+    accountById,
+    institutionActiveRanges,
+  } = params;
+  const isInactive =
+    enforceActiveRanges &&
+    !isAssetActiveOnDate(
+      asset,
+      latestVal.date,
+      accountById,
+      institutionActiveRanges,
+    );
+  const nextVal = isInactive
+    ? 0
+    : Object.hasOwn(latestVal.values, asset.id)
+      ? latestVal.values[asset.id]
+      : asset.value;
+  const hasUnits =
+    Boolean(asset.securityId) &&
+    Boolean(latestVal.assetUnits) &&
+    Object.hasOwn(latestVal.assetUnits ?? {}, asset.id);
+  const nextUnits = hasUnits ? latestVal.assetUnits?.[asset.id] : asset.units;
+  return {
+    ...asset,
+    value: nextVal,
+    ...(asset.securityId && nextUnits !== undefined
+      ? { units: nextUnits }
+      : {}),
+  };
+}
+
 function normalizeFirePortfolioSection(
   rawPortfolioInput: unknown,
   rawSnapshots: unknown,
   accounts: FireAccount[],
   normalizedPeople: FireIncomeWorksheet["people"],
+  institutionActiveRanges: Record<string, FireActiveDateRange>,
 ): FirePortfolio {
   const rawPortfolio =
     rawPortfolioInput && typeof rawPortfolioInput === "object"
@@ -987,36 +1067,22 @@ function normalizeFirePortfolioSection(
   seedValuationIfEmpty(valuations, assets, asOfDate);
 
   const latestVal = valuations[valuations.length - 1] ?? null;
-  const syncedSecurities = latestVal?.securityPrices
-    ? rawSecurities.map((sec) =>
-        Object.hasOwn(latestVal.securityPrices ?? {}, sec.id)
-          ? {
-              ...sec,
-              unitPrice: latestVal.securityPrices?.[sec.id] ?? sec.unitPrice,
-              priceAsOfDate: latestVal.date,
-            }
-          : sec,
-      )
-    : rawSecurities;
+  const syncedSecurities = syncNormalizedSecuritiesFromLatestValuation(
+    rawSecurities,
+    latestVal,
+  );
+  const enforceActiveRanges =
+    accountById.size > 0 || Object.keys(institutionActiveRanges).length > 0;
   const syncedAssets = latestVal
-    ? assets.map((asset) => {
-        const nextVal = Object.hasOwn(latestVal.values, asset.id)
-          ? latestVal.values[asset.id]
-          : asset.value;
-        const nextUnits =
-          asset.securityId &&
-          latestVal.assetUnits &&
-          Object.hasOwn(latestVal.assetUnits, asset.id)
-            ? latestVal.assetUnits[asset.id]
-            : asset.units;
-        return {
-          ...asset,
-          value: nextVal,
-          ...(asset.securityId && nextUnits !== undefined
-            ? { units: nextUnits }
-            : {}),
-        };
-      })
+    ? assets.map((asset) =>
+        syncAssetWithLatestNormalizedValuation({
+          asset,
+          latestVal,
+          enforceActiveRanges,
+          accountById,
+          institutionActiveRanges,
+        }),
+      )
     : assets;
 
   return {
@@ -1240,11 +1306,15 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
     obj.incomeWorksheet,
     assumptions,
   );
+  const institutionActiveRanges = normalizeInstitutionActiveRanges(
+    obj.institutionActiveRanges,
+  );
   const portfolio = normalizeFirePortfolioSection(
     obj.portfolio,
     obj.snapshots,
     accounts,
     incomeWorksheet.people,
+    institutionActiveRanges,
   );
 
   const rawInstitutions = Array.isArray(obj.institutions)
@@ -1256,9 +1326,6 @@ export function normalizeFireDocument(raw: unknown): FireDocument {
     rawInstitutions,
     accounts,
     portfolio.assets,
-  );
-  const institutionActiveRanges = normalizeInstitutionActiveRanges(
-    obj.institutionActiveRanges,
   );
   const setupChecklist = normalizeSetupChecklistState(obj.setupChecklist);
   const modelingSettings = normalizeModelingSettingsState(obj.modelingSettings);

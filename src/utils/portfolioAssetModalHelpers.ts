@@ -25,6 +25,7 @@ import {
   syncPortfolioWithValuations,
   upsertValuationForDate,
 } from "./firePortfolio";
+import { removeAssetFromValuation } from "./firePortfolioViewHelpers";
 import { evaluateBasicArithmetic } from "./mathEval";
 
 export const ASSET_CLASS_ALLOCATION_PRESETS: ReadonlyArray<{
@@ -523,38 +524,6 @@ function updateAssetRecord(params: {
   );
 }
 
-function deleteAssetFromSnapshot(
-  snapshot: ValuationSnapshotItem,
-  assetId: string,
-): ValuationSnapshotItem {
-  const nextValues = { ...snapshot.values };
-  delete nextValues[assetId];
-  const nextAssetDates = snapshot.assetDates
-    ? { ...snapshot.assetDates }
-    : undefined;
-  if (nextAssetDates) {
-    delete nextAssetDates[assetId];
-  }
-  const nextAssetUnits = snapshot.assetUnits
-    ? { ...snapshot.assetUnits }
-    : undefined;
-  if (nextAssetUnits) {
-    delete nextAssetUnits[assetId];
-  }
-  return {
-    ...snapshot,
-    values: nextValues,
-    assetDates:
-      nextAssetDates && Object.keys(nextAssetDates).length > 0
-        ? nextAssetDates
-        : undefined,
-    assetUnits:
-      nextAssetUnits && Object.keys(nextAssetUnits).length > 0
-        ? nextAssetUnits
-        : undefined,
-  };
-}
-
 function applyLinkedRowToSnapshot(
   snapshot: ValuationSnapshotItem,
   draftRow: DraftAssetValuationEntry,
@@ -592,7 +561,7 @@ function applyDraftRowToSnapshot(params: {
 }): ValuationSnapshotItem {
   const { snapshot, draftRow, assetId, linkedSecurity } = params;
   if (draftRow.isDeleted) {
-    return deleteAssetFromSnapshot(snapshot, assetId);
+    return removeAssetFromValuation(snapshot, assetId);
   }
   if (linkedSecurity) {
     return applyLinkedRowToSnapshot(

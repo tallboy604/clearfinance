@@ -45,7 +45,7 @@ import {
   type ValViewAssetsInfo,
 } from "../utils/firePortfolioViewHelpers";
 import { NumericInput } from "./NumericInput";
-import { PersonBadge } from "./PersonBadge";
+import { PersonIcon } from "./PersonBadge";
 
 function getDeltaToneClass(amount: number, soft = false): string {
   if (amount > 0) {
@@ -656,8 +656,23 @@ function NewValuationAssetRow({
       }`}
     >
       <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 min-w-0">
-        <div className="font-semibold text-slate-900 dark:text-slate-100 leading-snug">
-          {asset.name}
+        <div className="flex items-center gap-1.5 flex-wrap font-semibold text-slate-900 dark:text-slate-100 leading-snug">
+          <span>{asset.name}</span>
+          {ownerLabel && (
+            <span
+              title={ownerLabel}
+              className="inline-flex items-center shrink-0"
+            >
+              <PersonIcon
+                personId={ownerId}
+                people={people}
+                jointOwnerIds={jointOwnerIds}
+                className="w-3.5 h-3.5 shrink-0"
+                showJointIcon
+              />
+              <span className="sr-only">{ownerLabel}</span>
+            </span>
+          )}
         </div>
         <div className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 leading-tight flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5">
           <span>{asset.institution}</span>
@@ -666,42 +681,13 @@ function NewValuationAssetRow({
               · {linkedSecurity.symbol}
             </span>
           )}
-          <span className="sm:hidden">· {typeLabel}</span>
-          {ownerLabel && (
-            <span className="md:hidden inline-flex items-center">
-              <PersonBadge
-                personId={ownerId}
-                people={people}
-                jointOwnerIds={jointOwnerIds}
-                iconClassName="w-2.5 h-2.5 shrink-0"
-                className="text-[10px] font-medium px-1.5 py-0.5 rounded"
-                showJointIcon
-              >
-                {ownerLabel}
-              </PersonBadge>
-            </span>
-          )}
+          <span>· {typeLabel}</span>
           {inactiveHint && (
             <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
               · {inactiveHint}
             </span>
           )}
         </div>
-      </td>
-      <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
-        {typeLabel}
-      </td>
-      <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-        <PersonBadge
-          personId={ownerId}
-          people={people}
-          jointOwnerIds={jointOwnerIds}
-          iconClassName="w-3 h-3 shrink-0"
-          className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
-          showJointIcon
-        >
-          {ownerLabel}
-        </PersonBadge>
       </td>
       {draftValuationPriorSnapshot && (
         <td className="px-3 py-2 text-right font-mono tabular-nums text-slate-500 dark:text-slate-400 hidden sm:table-cell whitespace-nowrap">
@@ -1029,12 +1015,6 @@ function NewValuationForm({
               <tr className="bg-slate-50/70 dark:bg-slate-900/40 border-b border-slate-200 dark:border-slate-800 text-[10.5px] sm:text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                 <th className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-left">
                   Asset
-                </th>
-                <th className="px-3 py-2 text-left hidden sm:table-cell">
-                  Type
-                </th>
-                <th className="px-3 py-2 text-left hidden md:table-cell">
-                  Owner
                 </th>
                 {draftValuationPriorSnapshot && (
                   <th className="px-3 py-2 text-right hidden sm:table-cell whitespace-nowrap">
@@ -1874,12 +1854,6 @@ function ValViewAssetRow({
           )}
         </div>
       </td>
-      <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500 hidden sm:table-cell whitespace-nowrap text-[11px]">
-        —
-      </td>
-      <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500 hidden md:table-cell whitespace-nowrap text-[11px]">
-        —
-      </td>
       <td className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 text-right font-mono tabular-nums whitespace-nowrap">
         <ValViewAssetBalanceCell
           row={row}
@@ -1949,9 +1923,7 @@ function ValViewAccountRow({
   onStartInlineEdit: (row: ValAssetRow) => void;
   onDeleteAssetValue: (valuationId: string, assetId: string) => void;
 }) {
-  const hasMeta = Boolean(
-    group.ownerLabel || group.inactiveHint || group.typeLabel,
-  );
+  const hasMeta = Boolean(group.inactiveHint || group.typeLabel);
   return (
     <>
       <tr
@@ -1979,61 +1951,44 @@ function ValViewAccountRow({
               )}
             </button>
             <div className="min-w-0">
-              <div className="flex items-baseline gap-1.5 flex-wrap leading-snug">
+              <div className="flex items-center gap-1.5 flex-wrap leading-snug">
                 <span className="font-medium text-slate-900 dark:text-slate-100">
                   {group.accountLabel}
                 </span>
+                {group.ownerLabel && (
+                  <span
+                    title={group.ownerLabel}
+                    className="inline-flex items-center shrink-0"
+                  >
+                    <PersonIcon
+                      personId={group.ownerId}
+                      people={people}
+                      jointOwnerIds={group.jointOwnerIds}
+                      className="w-3.5 h-3.5 shrink-0"
+                      showJointIcon
+                    />
+                    <span className="sr-only">{group.ownerLabel}</span>
+                  </span>
+                )}
                 <span className="text-[10px] font-normal text-slate-400 dark:text-slate-500">
                   {group.assets.length}{" "}
                   {group.assets.length === 1 ? "asset" : "assets"}
                 </span>
               </div>
               {hasMeta && (
-                <div className="md:hidden flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
-                  {group.ownerLabel && (
-                    <PersonBadge
-                      personId={group.ownerId}
-                      people={people}
-                      jointOwnerIds={group.jointOwnerIds}
-                      iconClassName="w-2.5 h-2.5 shrink-0"
-                      className="text-[10px] font-medium px-1.5 py-0.5 rounded"
-                      showJointIcon
-                    >
-                      {group.ownerLabel}
-                    </PersonBadge>
-                  )}
-                  {group.typeLabel && (
-                    <span className="sm:hidden">{group.typeLabel}</span>
-                  )}
+                <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 mt-0.5 text-[10.5px] text-slate-500 dark:text-slate-400 leading-tight">
+                  {group.typeLabel && <span>{group.typeLabel}</span>}
                   {group.inactiveHint && (
                     <span className="font-mono tabular-nums text-rose-600 dark:text-rose-400">
-                      · {group.inactiveHint}
+                      {group.typeLabel
+                        ? `· ${group.inactiveHint}`
+                        : group.inactiveHint}
                     </span>
                   )}
                 </div>
               )}
-              {group.inactiveHint && (
-                <div className="hidden md:block text-[10.5px] font-mono tabular-nums text-rose-600 dark:text-rose-400 leading-tight">
-                  {group.inactiveHint}
-                </div>
-              )}
             </div>
           </div>
-        </td>
-        <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden sm:table-cell whitespace-nowrap">
-          {group.typeLabel}
-        </td>
-        <td className="px-3 py-2 text-slate-600 dark:text-slate-300 hidden md:table-cell whitespace-nowrap">
-          <PersonBadge
-            personId={group.ownerId}
-            people={people}
-            jointOwnerIds={group.jointOwnerIds}
-            iconClassName="w-3 h-3 shrink-0"
-            className="text-[11px] font-medium px-1.5 py-0.5 rounded-md"
-            showJointIcon
-          >
-            {group.ownerLabel}
-          </PersonBadge>
         </td>
         <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
           <div className="pr-[22px]">
@@ -2192,8 +2147,6 @@ function ValViewFiSection({
             )}
           </div>
         </td>
-        <td className="px-3 py-2 hidden sm:table-cell" />
-        <td className="px-3 py-2 hidden md:table-cell" />
         <td className="px-2.5 py-1.5 sm:px-3 sm:py-2 text-right font-mono tabular-nums whitespace-nowrap">
           <div className="pr-[22px]">
             <div className="font-bold leading-tight text-slate-900 dark:text-slate-50">
@@ -2426,10 +2379,6 @@ function ValViewTable({
                 )}
               </div>
             </th>
-            <th className="px-3 py-2.5 text-left hidden sm:table-cell">Type</th>
-            <th className="px-3 py-2.5 text-left hidden md:table-cell">
-              Owner
-            </th>
             <th className="px-2.5 py-1.5 sm:px-3 sm:py-2.5 text-right whitespace-nowrap">
               <div className="pr-[22px]">
                 <span className="sm:hidden">Balance</span>
@@ -2481,8 +2430,6 @@ function ValViewTable({
                 Total ({selectedValuationPoint.date})
               </span>
             </td>
-            <td className="hidden sm:table-cell" />
-            <td className="hidden md:table-cell" />
             <td className="px-2.5 py-2 sm:px-3 sm:py-2.5 text-right font-mono tabular-nums text-xs sm:text-sm text-slate-900 dark:text-slate-50 whitespace-nowrap">
               <div className="pr-[22px]">
                 <div>{fmtNum(selectedValuationPoint.totalBalance)}</div>

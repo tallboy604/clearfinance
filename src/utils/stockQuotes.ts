@@ -15,6 +15,7 @@ export const ALPHA_VANTAGE_BATCH_DELAY_MS = 1100;
 
 export const FINNHUB_API_KEY_STORAGE_KEY = "clear_fire_finnhub_api_key";
 export const FINNHUB_ENDPOINT = "https://finnhub.io/api/v1/quote";
+export const FINNHUB_SEARCH_ENDPOINT = "https://finnhub.io/api/v1/search";
 export const FINNHUB_SIGNUP_URL = "https://finnhub.io/register";
 export const FINNHUB_BATCH_DELAY_MS = 250;
 
@@ -38,7 +39,7 @@ export const STOCK_QUOTE_PROVIDERS: Readonly<
     label: "Finnhub",
     rateLimitSummary: "60 requests/minute",
     rateLimitDetail:
-      "Free tier allows 60 requests per minute and works well for US stocks and ETFs (like VOO or AAPL). Some non-US/TSX (.TO) tickers require a paid Finnhub plan.",
+      "Free tier allows 60 requests per minute and works well for US stocks and ETFs (like VOO or AAPL). Tickers ending in .TO automatically use Alpha Vantage for price lookups.",
     signupUrl: FINNHUB_SIGNUP_URL,
     placeholder: "Paste your Finnhub API key",
     batchDelayMs: FINNHUB_BATCH_DELAY_MS,
@@ -48,7 +49,7 @@ export const STOCK_QUOTE_PROVIDERS: Readonly<
     label: "Alpha Vantage",
     rateLimitSummary: "25 requests/day",
     rateLimitDetail:
-      "Free tier allows 25 requests per day (1 request/second), including TSX tickers like XEQT.TO.",
+      "Free tier allows 25 requests per day (1 request/second). Automatically used for TSX tickers ending in .TO (like XEQT.TO).",
     signupUrl: ALPHA_VANTAGE_SIGNUP_URL,
     placeholder: "Paste your Alpha Vantage API key",
     batchDelayMs: ALPHA_VANTAGE_BATCH_DELAY_MS,
@@ -76,6 +77,7 @@ export interface SecurityQuoteTarget {
 export interface SecurityQuoteBatchItem {
   id: string;
   symbol: string;
+  provider?: StockQuoteProvider;
   result: QuoteLookupResult;
 }
 
@@ -253,6 +255,38 @@ export function resolveActiveQuoteConfig(
 
 export function normalizeTickerSymbol(raw: string): string {
   return raw.trim().replace(/\s+/g, "").toUpperCase();
+}
+
+export function isTsxTickerSymbol(raw: string): boolean {
+  return normalizeTickerSymbol(raw).endsWith(".TO");
+}
+
+export function resolveQuoteProviderForSymbol(
+  rawSymbol: string,
+  config: StockQuoteDocConfig = {},
+  storage?: Pick<Storage, "getItem"> | null,
+): StockQuoteProvider {
+  if (isTsxTickerSymbol(rawSymbol)) {
+    return "alpha_vantage";
+  }
+  return resolveStockQuoteProvider(config, storage);
+}
+
+export function resolveQuoteConfigForSymbol(
+  rawSymbol: string,
+  config: StockQuoteDocConfig = {},
+  storage?: Pick<Storage, "getItem"> | null,
+): {
+  provider: StockQuoteProvider;
+  apiKey: string;
+  meta: StockQuoteProviderMeta;
+} {
+  const provider = resolveQuoteProviderForSymbol(rawSymbol, config, storage);
+  return {
+    provider,
+    apiKey: resolveProviderApiKey(provider, config, storage),
+    meta: STOCK_QUOTE_PROVIDERS[provider],
+  };
 }
 
 export function validateTickerSymbol(
@@ -778,6 +812,171 @@ export async function fetchAlphaVantageQuotes(
   return fetchStockQuotes(securities, "alpha_vantage", rawApiKey, options);
 }
 
+export interface FetchStockQuotesWithRoutingOptions
+  extends FetchStockQuotesOptions {
+  storage?: Pick<Storage, "getItem"> | null;
+}
+
+function getMissingKeyError(provider: StockQuoteProvider): QuoteLookupResult {
+  return {
+    ok: false,
+    error: `Add your ${STOCK_QUOTE_PROVIDERS[provider].label} API key in Settings → Stock Quotes to look up prices.`,
+  };
+}
+
+function getRateLimitSkippedError(
+  provider: StockQuoteProvider,
+): QuoteLookupResult {
+  const meta = STOCK_QUOTE_PROVIDERS[provider];
+  return {
+    ok: false,
+    error: `${meta.label} rate limit reached (${meta.rateLimitSummary}). Skipped.`,
+    isRateLimit: true,
+  };
+}
+
+function computeProviderDelayMs(
+  provider: StockQuoteProvider,
+  lastCallAt: number | undefined,
+  delayOverride: number | undefined,
+): number {
+  if (lastCallAt === undefined) return 0;
+  const targetDelay =
+    delayOverride ?? STOCK_QUOTE_PROVIDERS[provider].batchDelayMs;
+  if (targetDelay <= 0) return 0;
+  const elapsed = Date.now() - lastCallAt;
+  return Math.max(0, targetDelay - elapsed);
+}
+
+function getRoutedSkipResult(
+  provider: StockQuoteProvider,
+  apiKey: string,
+  rateLimitedProviders: Set<StockQuoteProvider>,
+): QuoteLookupResult | null {
+  if (!apiKey) return getMissingKeyError(provider);
+  if (rateLimitedProviders.has(provider)) {
+    return getRateLimitSkippedError(provider);
+  }
+  return null;
+}
+
+function recordRoutedBatchResult(
+  batch: SecurityQuoteBatchResult,
+  sec: SecurityQuoteTarget,
+  provider: StockQuoteProvider,
+  result: QuoteLookupResult,
+  rateLimitedProviders: Set<StockQuoteProvider>,
+): void {
+  batch.results.push({ id: sec.id, symbol: sec.symbol, provider, result });
+  if (result.ok) {
+    batch.succeededCount += 1;
+    return;
+  }
+  batch.failedCount += 1;
+  if (result.isRateLimit) {
+    batch.rateLimited = true;
+    rateLimitedProviders.add(provider);
+  }
+}
+
+async function waitForProviderDelay(
+  provider: StockQuoteProvider,
+  lastCallByProvider: Map<StockQuoteProvider, number>,
+  options: FetchStockQuotesWithRoutingOptions,
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  const waitMs = computeProviderDelayMs(
+    provider,
+    lastCallByProvider.get(provider),
+    options.delayMs,
+  );
+  if (waitMs > 0) {
+    await sleep(waitMs);
+  }
+  return Boolean(options.signal?.aborted);
+}
+
+export async function fetchStockQuotesWithRouting(
+  securities: ReadonlyArray<SecurityQuoteTarget>,
+  config: StockQuoteDocConfig = {},
+  options: FetchStockQuotesWithRoutingOptions = {},
+): Promise<SecurityQuoteBatchResult> {
+  const total = securities.length;
+  if (total === 0) return createEmptyBatchResult();
+
+  const sleep = options.sleepImpl ?? defaultSleep;
+  const batch = createEmptyBatchResult();
+  const rateLimitedProviders = new Set<StockQuoteProvider>();
+  const lastCallByProvider = new Map<StockQuoteProvider, number>();
+
+  for (let i = 0; i < total; i += 1) {
+    if (options.signal?.aborted) {
+      batch.cancelled = true;
+      batch.skippedCount += total - i;
+      break;
+    }
+
+    const sec = securities[i];
+    const resolved = resolveQuoteConfigForSymbol(
+      sec.symbol,
+      config,
+      options.storage,
+    );
+    const skipResult = getRoutedSkipResult(
+      resolved.provider,
+      resolved.apiKey,
+      rateLimitedProviders,
+    );
+    if (skipResult) {
+      batch.results.push({
+        id: sec.id,
+        symbol: sec.symbol,
+        provider: resolved.provider,
+        result: skipResult,
+      });
+      batch.skippedCount += 1;
+      continue;
+    }
+
+    const abortedAfterWait = await waitForProviderDelay(
+      resolved.provider,
+      lastCallByProvider,
+      options,
+      sleep,
+    );
+    if (abortedAfterWait) {
+      batch.cancelled = true;
+      batch.skippedCount += total - i;
+      break;
+    }
+
+    options.onProgress?.(i, total, sec.symbol);
+    const result = await fetchStockQuote(
+      sec.symbol,
+      resolved.provider,
+      resolved.apiKey,
+      { fetchImpl: options.fetchImpl, signal: options.signal },
+    );
+    lastCallByProvider.set(resolved.provider, Date.now());
+
+    if (options.signal?.aborted) {
+      batch.cancelled = true;
+      batch.skippedCount += total - i;
+      break;
+    }
+
+    recordRoutedBatchResult(
+      batch,
+      sec,
+      resolved.provider,
+      result,
+      rateLimitedProviders,
+    );
+  }
+
+  return batch;
+}
+
 function formatPriceNoun(count: number): string {
   return count === 1 ? "price" : "prices";
 }
@@ -796,20 +995,48 @@ function formatCancelledBatchSummary(batch: SecurityQuoteBatchResult): {
   };
 }
 
+function collectBatchProviders(
+  batch: SecurityQuoteBatchResult,
+  fallback: StockQuoteProvider,
+): StockQuoteProvider[] {
+  const seen = new Set<StockQuoteProvider>();
+  for (const item of batch.results) {
+    if (item.provider) seen.add(item.provider);
+  }
+  return seen.size > 0 ? Array.from(seen) : [fallback];
+}
+
+function formatProviderLabels(providers: StockQuoteProvider[]): string {
+  return providers.map((p) => STOCK_QUOTE_PROVIDERS[p].label).join(" & ");
+}
+
 function formatRateLimitBatchSummary(
   batch: SecurityQuoteBatchResult,
-  provider: StockQuoteProvider,
+  fallbackProvider: StockQuoteProvider,
 ): {
   title: string;
   tone: "warning" | "error";
 } {
-  const meta = STOCK_QUOTE_PROVIDERS[provider];
+  const rateLimitedProviders = Array.from(
+    new Set(
+      batch.results
+        .filter((item) => !item.result.ok && item.result.isRateLimit)
+        .map((item) => item.provider ?? fallbackProvider),
+    ),
+  );
+  const providers =
+    rateLimitedProviders.length > 0 ? rateLimitedProviders : [fallbackProvider];
+  const label = formatProviderLabels(providers);
+  const limitDetail =
+    providers.length === 1
+      ? ` Free tier allows ${STOCK_QUOTE_PROVIDERS[providers[0]].rateLimitSummary}.`
+      : "";
   const parts: string[] = [];
   if (batch.succeededCount > 0) parts.push(`updated ${batch.succeededCount}`);
   if (batch.skippedCount > 0) parts.push(`skipped ${batch.skippedCount}`);
   const detail = parts.length > 0 ? ` (${parts.join(", ")})` : "";
   return {
-    title: `${meta.label} rate limit reached${detail}. Free tier allows ${meta.rateLimitSummary}.`,
+    title: `${label} rate limit reached${detail}.${limitDetail}`,
     tone: batch.succeededCount > 0 ? "warning" : "error",
   };
 }
@@ -824,8 +1051,14 @@ export function formatBatchQuoteSummary(
   if (batch.cancelled) return formatCancelledBatchSummary(batch);
   if (batch.rateLimited) return formatRateLimitBatchSummary(batch, provider);
 
-  const label = STOCK_QUOTE_PROVIDERS[provider].label;
+  const label = formatProviderLabels(collectBatchProviders(batch, provider));
   if (batch.succeededCount > 0 && batch.failedCount === 0) {
+    if (batch.skippedCount > 0) {
+      return {
+        title: `Updated ${batch.succeededCount} ${formatPriceNoun(batch.succeededCount)} from ${label}; ${batch.skippedCount} skipped.`,
+        tone: "warning",
+      };
+    }
     return {
       title: `Updated ${batch.succeededCount} ${formatPriceNoun(batch.succeededCount)} from ${label}.`,
       tone: "success",
@@ -844,4 +1077,250 @@ export function formatBatchQuoteSummary(
       ? `Could not update ${formatPriceNoun(batch.failedCount)} from ${label}.`
       : "No stock or ETF prices were updated.";
   return { title, tone: "error" };
+}
+
+export type SecurityNameLookupResult =
+  | { ok: true; symbol: string; name: string; provider: StockQuoteProvider }
+  | {
+      ok: false;
+      error: string;
+      isRateLimit?: boolean;
+      missingKey?: boolean;
+    };
+
+export function buildFinnhubSearchUrl(symbol: string, apiKey: string): string {
+  const url = new URL(FINNHUB_SEARCH_ENDPOINT);
+  url.searchParams.set("q", symbol);
+  url.searchParams.set("token", apiKey);
+  return url.toString();
+}
+
+export function buildAlphaVantageSearchUrl(
+  symbol: string,
+  apiKey: string,
+): string {
+  const url = new URL(ALPHA_VANTAGE_ENDPOINT);
+  url.searchParams.set("function", "SYMBOL_SEARCH");
+  url.searchParams.set("keywords", symbol);
+  url.searchParams.set("apikey", apiKey);
+  return url.toString();
+}
+
+function matchesFinnhubSymbol(
+  item: Record<string, unknown>,
+  normalizedSymbol: string,
+): boolean {
+  const sym =
+    typeof item.symbol === "string" ? normalizeTickerSymbol(item.symbol) : "";
+  if (sym === normalizedSymbol) return true;
+  const displaySym =
+    typeof item.displaySymbol === "string"
+      ? normalizeTickerSymbol(item.displaySymbol)
+      : "";
+  return displaySym === normalizedSymbol;
+}
+
+function pickBestFinnhubSearchMatch(
+  items: unknown[],
+  normalizedSymbol: string,
+): string | null {
+  let fallback: string | null = null;
+  for (const item of items) {
+    if (!isPlainRecord(item)) continue;
+    const desc =
+      typeof item.description === "string" ? item.description.trim() : "";
+    if (!desc) continue;
+    if (matchesFinnhubSymbol(item, normalizedSymbol)) return desc;
+    if (!fallback) fallback = desc;
+  }
+  return fallback;
+}
+
+export function parseFinnhubNameSearchResponse(
+  payload: unknown,
+  requestedSymbol: string,
+): SecurityNameLookupResult {
+  const normalizedSymbol = normalizeTickerSymbol(requestedSymbol);
+  if (!isPlainRecord(payload)) {
+    return {
+      ok: false,
+      error: "Received an unexpected search response format from Finnhub.",
+    };
+  }
+  if (typeof payload.error === "string" && payload.error.trim()) {
+    const isRateLimit = payload.error.toLowerCase().includes("limit");
+    return {
+      ok: false,
+      error: isRateLimit
+        ? "Finnhub rate limit reached. Wait a moment and try again."
+        : `Finnhub could not search for "${normalizedSymbol}".`,
+      ...(isRateLimit ? { isRateLimit: true } : {}),
+    };
+  }
+  const results = Array.isArray(payload.result) ? payload.result : [];
+  const name = pickBestFinnhubSearchMatch(results, normalizedSymbol);
+  if (!name) {
+    return {
+      ok: false,
+      error: `No name match found on Finnhub for "${normalizedSymbol}".`,
+    };
+  }
+  return { ok: true, symbol: normalizedSymbol, name, provider: "finnhub" };
+}
+
+function pickBestAlphaVantageSearchMatch(
+  items: unknown[],
+  normalizedSymbol: string,
+): string | null {
+  let fallback: string | null = null;
+  for (const item of items) {
+    if (!isPlainRecord(item)) continue;
+    const rawName = item["2. name"];
+    const name = typeof rawName === "string" ? rawName.trim() : "";
+    if (!name) continue;
+    const rawSym = item["1. symbol"];
+    const sym = typeof rawSym === "string" ? normalizeTickerSymbol(rawSym) : "";
+    if (sym === normalizedSymbol) return name;
+    if (!fallback) fallback = name;
+  }
+  return fallback;
+}
+
+export function parseAlphaVantageNameSearchResponse(
+  payload: unknown,
+  requestedSymbol: string,
+): SecurityNameLookupResult {
+  const normalizedSymbol = normalizeTickerSymbol(requestedSymbol);
+  if (!isPlainRecord(payload)) {
+    return {
+      ok: false,
+      error:
+        "Received an unexpected search response format from Alpha Vantage.",
+    };
+  }
+  const rateLimitError = extractAlphaVantageRateLimitMessage(payload);
+  if (rateLimitError) {
+    return { ok: false, error: rateLimitError, isRateLimit: true };
+  }
+  const matches = Array.isArray(payload.bestMatches) ? payload.bestMatches : [];
+  const name = pickBestAlphaVantageSearchMatch(matches, normalizedSymbol);
+  if (!name) {
+    return {
+      ok: false,
+      error: `No name match found on Alpha Vantage for "${normalizedSymbol}".`,
+    };
+  }
+  return {
+    ok: true,
+    symbol: normalizedSymbol,
+    name,
+    provider: "alpha_vantage",
+  };
+}
+
+async function fetchSingleProviderSecurityName(
+  symbol: string,
+  provider: StockQuoteProvider,
+  apiKey: string,
+  fetchFn: typeof fetch,
+  signal?: AbortSignal,
+): Promise<SecurityNameLookupResult> {
+  const url =
+    provider === "finnhub"
+      ? buildFinnhubSearchUrl(symbol, apiKey)
+      : buildAlphaVantageSearchUrl(symbol, apiKey);
+  try {
+    const response = await fetchFn(url, {
+      method: "GET",
+      signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) {
+      const mapped = mapQuoteHttpError(response.status, provider, symbol);
+      return {
+        ok: false,
+        error: mapped.ok ? "Lookup failed." : mapped.error,
+        ...(!mapped.ok && mapped.isRateLimit ? { isRateLimit: true } : {}),
+      };
+    }
+    const payload: unknown = await response.json();
+    const parsed =
+      provider === "finnhub"
+        ? parseFinnhubNameSearchResponse(payload, symbol)
+        : parseAlphaVantageNameSearchResponse(payload, symbol);
+    if (!parsed.ok) {
+      return {
+        ...parsed,
+        error: sanitizeQuoteErrorMessage(parsed.error, apiKey),
+      };
+    }
+    return parsed;
+  } catch (err) {
+    const netErr = formatQuoteNetworkError(err, provider, apiKey, signal);
+    return {
+      ok: false,
+      error: netErr.ok ? "Network error." : netErr.error,
+    };
+  }
+}
+
+export async function fetchSecurityNameWithPriority(
+  rawSymbol: string,
+  config: StockQuoteDocConfig = {},
+  options: FetchStockQuoteOptions = {},
+  storage?: Pick<Storage, "getItem"> | null,
+): Promise<SecurityNameLookupResult> {
+  const symbolCheck = validateTickerSymbol(rawSymbol);
+  if (!symbolCheck.ok) {
+    return { ok: false, error: symbolCheck.error };
+  }
+
+  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  if (typeof fetchFn !== "function") {
+    return {
+      ok: false,
+      error: "Network requests are not available in this environment.",
+    };
+  }
+
+  if (options.signal?.aborted) {
+    return { ok: false, error: "Name lookup cancelled." };
+  }
+
+  const finnhubKey = resolveFinnhubApiKey(config.finnhubApiKey, storage);
+  const avKey = resolveAlphaVantageApiKey(config.alphaVantageApiKey, storage);
+  const candidates: Array<{ provider: StockQuoteProvider; apiKey: string }> =
+    [];
+  if (finnhubKey) candidates.push({ provider: "finnhub", apiKey: finnhubKey });
+  if (avKey) candidates.push({ provider: "alpha_vantage", apiKey: avKey });
+
+  if (candidates.length === 0) {
+    return {
+      ok: false,
+      missingKey: true,
+      error:
+        "Add a Finnhub or Alpha Vantage API key in Settings → Stock Quotes to look up names.",
+    };
+  }
+
+  let lastError: SecurityNameLookupResult = {
+    ok: false,
+    error: `Could not find a name for "${symbolCheck.symbol}".`,
+  };
+  for (const candidate of candidates) {
+    if (options.signal?.aborted) {
+      return { ok: false, error: "Name lookup cancelled." };
+    }
+    const result = await fetchSingleProviderSecurityName(
+      symbolCheck.symbol,
+      candidate.provider,
+      candidate.apiKey,
+      fetchFn,
+      options.signal,
+    );
+    if (result.ok) return result;
+    lastError = result;
+  }
+
+  return lastError;
 }

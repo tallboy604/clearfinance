@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizeFireDocument } from "../../services/fireStorage";
 import type {
   FireAccount,
   FirePortfolio,
@@ -14,8 +15,10 @@ import {
 import {
   computePortfolioCompareDelta,
   computePortfolioGrowthStats,
+  removeAssetFromValuation,
   resolveInlineBalanceEdit,
 } from "../firePortfolioViewHelpers";
+import { applyAssetEditToPortfolio } from "../portfolioAssetModalHelpers";
 
 const xeqt: FireSecurity = {
   id: "sec_xeqt",
@@ -556,6 +559,233 @@ describe("firePortfolioViewHelpers", () => {
 
       // Assert
       expect(result).toEqual({ nextUnits: 0, nextVal: 0 });
+    });
+  });
+
+  describe("removeAssetFromValuation and JSON persistence", () => {
+    it("removes values, assetDates, and assetUnits for an asset and omits emptied optional maps", () => {
+      // Arrange
+      const valuation = {
+        id: "v1",
+        date: "2026-06-01",
+        values: { a_out: 5000, a_keep: 10000 },
+        assetDates: { a_out: "2026-06-01" },
+        assetUnits: { a_out: 100 },
+        securityPrices: { sec_xeqt: 32.5 },
+        note: "Mid-year",
+      };
+
+      // Act
+      const updated = removeAssetFromValuation(valuation, "a_out");
+
+      // Assert
+      expect(updated.values).toEqual({ a_keep: 10000 });
+      expect("assetDates" in updated).toBe(false);
+      expect("assetUnits" in updated).toBe(false);
+      expect(updated.securityPrices).toEqual({ sec_xeqt: 32.5 });
+      expect(updated.note).toBe("Mid-year");
+    });
+
+    it("cleans up orphaned assetDates and assetUnits keys even when values no longer contains the asset", () => {
+      // Arrange
+      const valuation = {
+        id: "v1",
+        date: "2026-06-01",
+        values: { a_keep: 10000 },
+        assetDates: { a_out: "2026-06-01", a_keep: "2026-06-01" },
+        assetUnits: { a_out: 50 },
+      };
+
+      // Act
+      const updated = removeAssetFromValuation(valuation, "a_out");
+
+      // Assert
+      expect(updated.assetDates).toEqual({ a_keep: "2026-06-01" });
+      expect("assetUnits" in updated).toBe(false);
+    });
+
+    it("persists deleted out-of-range valuation removal through JSON serialization and normalizeFireDocument", () => {
+      // Arrange
+      const closedAccount: FireAccount = {
+        id: "acct_closed",
+        name: "Closed RRSP",
+        institution: "Questrade",
+        ownerId: null,
+        category: "investment",
+        taxType: "rrsp",
+        includeInFirePortfolio: true,
+        activeTo: "2026-01-31",
+      };
+      const outAsset = makeAsset({
+        id: "a_out",
+        accountId: "acct_closed",
+        securityId: "sec_xeqt",
+        units: 100,
+        value: 3250,
+      });
+      const keepAsset = makeAsset({
+        id: "a_keep",
+        name: "Cash",
+        value: 10000,
+      });
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        securities: [xeqt],
+        assets: [outAsset, keepAsset],
+        valuations: [
+          {
+            id: "v_after",
+            date: "2026-06-01",
+            values: { a_out: 3250, a_keep: 10000 },
+            assetDates: { a_out: "2026-06-01", a_keep: "2026-06-01" },
+            assetUnits: { a_out: 100 },
+          },
+        ],
+      };
+
+      // Act
+      const synced = syncPortfolioWithValuations(
+        {
+          ...portfolio,
+          valuations: (portfolio.valuations ?? []).map((v) =>
+            v.id === "v_after" ? removeAssetFromValuation(v, "a_out") : v,
+          ),
+        },
+        [closedAccount],
+      );
+      const serialized = JSON.stringify({
+        version: 3,
+        currency: "CAD",
+        accounts: [closedAccount],
+        portfolio: synced,
+      });
+      const reloaded = normalizeFireDocument(JSON.parse(serialized));
+
+      // Assert
+      const reloadedVal = reloaded.portfolio.valuations?.[0];
+      expect(reloadedVal?.values).toEqual({ a_keep: 10000 });
+      expect(reloadedVal?.assetDates).toEqual({ a_keep: "2026-06-01" });
+      expect(reloadedVal?.assetUnits).toBeUndefined();
+      expect(
+        reloaded.portfolio.assets.find((a) => a.id === "a_out")?.value,
+      ).toBe(0);
+    });
+
+    it("persists out-of-range valuation deleted from edit modal through JSON round-trip", () => {
+      // Arrange
+      const closedAccount: FireAccount = {
+        id: "acct_closed",
+        name: "Closed RRSP",
+        institution: "Questrade",
+        ownerId: null,
+        category: "investment",
+        taxType: "rrsp",
+        includeInFirePortfolio: true,
+        activeTo: "2026-01-31",
+      };
+      const outAsset = makeAsset({
+        id: "a_out",
+        accountId: "acct_closed",
+        value: 5000,
+      });
+      const portfolio: FirePortfolio = {
+        asOfDate: "2026-06-01",
+        assets: [outAsset],
+        valuations: [
+          {
+            id: "v_ok",
+            date: "2026-01-15",
+            values: { a_out: 4800 },
+            assetDates: { a_out: "2026-01-15" },
+          },
+          {
+            id: "v_after",
+            date: "2026-06-01",
+            values: { a_out: 5000 },
+            assetDates: { a_out: "2026-06-01" },
+          },
+        ],
+      };
+
+      // Act
+      const updated = applyAssetEditToPortfolio({
+        prev: portfolio,
+        editingAssetId: "a_out",
+        selectedAccount: closedAccount,
+        trimmedName: outAsset.name,
+        allocations: [],
+        geographyAllocations: [],
+        draftAssetValuations: [
+          {
+            key: "v_after",
+            valuationId: "v_after",
+            date: "2026-06-01",
+            amount: "5000",
+            initialAmount: "5000",
+            units: "",
+            initialUnits: "",
+            unitPriceOnDate: null,
+            isRecorded: true,
+            staleSourceDate: null,
+            isNew: false,
+            isDeleted: true,
+          },
+        ],
+        accounts: [closedAccount],
+      });
+      const reloaded = normalizeFireDocument(
+        JSON.parse(
+          JSON.stringify({
+            version: 3,
+            currency: "CAD",
+            accounts: [closedAccount],
+            portfolio: updated,
+          }),
+        ),
+      );
+
+      // Assert
+      const afterVal = reloaded.portfolio.valuations?.find(
+        (v) => v.id === "v_after",
+      );
+      const okVal = reloaded.portfolio.valuations?.find((v) => v.id === "v_ok");
+      expect(afterVal?.values).toEqual({});
+      expect(afterVal?.assetDates).toBeUndefined();
+      expect(okVal?.values).toEqual({ a_out: 4800 });
+    });
+
+    it("prunes orphaned assetDates and assetUnits on load while retaining entries with value zero", () => {
+      // Arrange
+      const rawDoc = {
+        version: 3,
+        currency: "CAD",
+        accounts: [],
+        portfolio: {
+          asOfDate: "2026-06-01",
+          assets: [
+            makeAsset({ id: "a_zero", value: 0 }),
+            makeAsset({ id: "a_deleted", value: 0 }),
+          ],
+          valuations: [
+            {
+              id: "v1",
+              date: "2026-06-01",
+              values: { a_zero: 0 },
+              assetDates: { a_zero: "2026-06-01", a_deleted: "2026-06-01" },
+              assetUnits: { a_zero: 0, a_deleted: 25 },
+            },
+          ],
+        },
+      };
+
+      // Act
+      const normalized = normalizeFireDocument(rawDoc);
+
+      // Assert
+      const val = normalized.portfolio.valuations?.[0];
+      expect(val?.values).toEqual({ a_zero: 0 });
+      expect(val?.assetDates).toEqual({ a_zero: "2026-06-01" });
+      expect(val?.assetUnits).toEqual({ a_zero: 0 });
     });
   });
 });

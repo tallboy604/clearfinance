@@ -1177,34 +1177,47 @@ export function updateValuationSecurityPriceInSnapshot(params: {
   };
 }
 
+function omitRecordKey<T>(
+  record: Record<string, T> | undefined,
+  key: string,
+): { next: Record<string, T> | undefined; removed: boolean } {
+  if (!record || !Object.hasOwn(record, key)) {
+    return { next: record, removed: false };
+  }
+  const next = { ...record };
+  delete next[key];
+  return {
+    next: Object.keys(next).length > 0 ? next : undefined,
+    removed: true,
+  };
+}
+
 export function removeAssetFromValuation(
   valuation: FirePortfolioValuation,
   assetId: string,
 ): FirePortfolioValuation {
-  if (!Object.hasOwn(valuation.values, assetId)) return valuation;
-  const nextValues = { ...valuation.values };
-  delete nextValues[assetId];
-  const nextAssetDates = valuation.assetDates
-    ? { ...valuation.assetDates }
-    : undefined;
-  if (nextAssetDates) {
-    delete nextAssetDates[assetId];
+  const hasValue = Object.hasOwn(valuation.values, assetId);
+  const datesResult = omitRecordKey(valuation.assetDates, assetId);
+  const unitsResult = omitRecordKey(valuation.assetUnits, assetId);
+  if (!hasValue && !datesResult.removed && !unitsResult.removed) {
+    return valuation;
   }
-  const nextAssetUnits = valuation.assetUnits
-    ? { ...valuation.assetUnits }
-    : undefined;
-  if (nextAssetUnits) {
-    delete nextAssetUnits[assetId];
+
+  const nextValues = hasValue ? { ...valuation.values } : valuation.values;
+  if (hasValue) {
+    delete nextValues[assetId];
   }
+
   return {
-    ...valuation,
+    id: valuation.id,
+    date: valuation.date,
     values: nextValues,
-    ...(nextAssetDates && Object.keys(nextAssetDates).length > 0
-      ? { assetDates: nextAssetDates }
-      : { assetDates: undefined }),
-    ...(nextAssetUnits && Object.keys(nextAssetUnits).length > 0
-      ? { assetUnits: nextAssetUnits }
-      : { assetUnits: undefined }),
+    ...(datesResult.next ? { assetDates: datesResult.next } : {}),
+    ...(valuation.securityPrices
+      ? { securityPrices: valuation.securityPrices }
+      : {}),
+    ...(unitsResult.next ? { assetUnits: unitsResult.next } : {}),
+    ...(valuation.note !== undefined ? { note: valuation.note } : {}),
   };
 }
 

@@ -1,4 +1,4 @@
-import { Info, RefreshCw, Trash2, X } from "lucide-react";
+import { Info, RefreshCw, Search, Trash2, X } from "lucide-react";
 import type React from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FirePortfolioAsset, FireSecurity } from "../types/fire";
@@ -20,8 +20,10 @@ import {
   sumPositiveRecordValues,
 } from "../utils/portfolioAssetModalHelpers";
 import {
+  fetchSecurityNameWithPriority,
   fetchStockQuote,
-  resolveActiveQuoteConfig,
+  resolveQuoteConfigForSymbol,
+  STOCK_QUOTE_PROVIDERS,
   type StockQuoteProvider,
 } from "../utils/stockQuotes";
 import {
@@ -104,22 +106,182 @@ function QuoteLookupControls({
       </div>
 
       {feedback && (
-        <div
-          className={`text-[11px] rounded-lg px-2.5 py-1.5 border flex flex-wrap items-center justify-between gap-2 ${LOOKUP_FEEDBACK_STYLES[feedback.tone]}`}
-        >
-          <span>{feedback.message}</span>
-          {feedback.missingKey && onOpenSettings && (
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              className="font-semibold underline whitespace-nowrap cursor-pointer"
-            >
-              Open Settings
-            </button>
-          )}
-        </div>
+        <LookupFeedbackBanner
+          feedback={feedback}
+          onOpenSettings={onOpenSettings}
+        />
       )}
     </>
+  );
+}
+
+function LookupFeedbackBanner({
+  feedback,
+  onOpenSettings,
+}: {
+  feedback: LookupFeedback;
+  onOpenSettings?: () => void;
+}) {
+  return (
+    <div
+      className={`text-[11px] rounded-lg px-2.5 py-1.5 border flex flex-wrap items-center justify-between gap-2 ${LOOKUP_FEEDBACK_STYLES[feedback.tone]}`}
+    >
+      <span>{feedback.message}</span>
+      {feedback.missingKey && onOpenSettings && (
+        <button
+          type="button"
+          onClick={onOpenSettings}
+          className="font-semibold underline whitespace-nowrap cursor-pointer"
+        >
+          Open Settings
+        </button>
+      )}
+    </div>
+  );
+}
+
+function SecurityNameField({
+  inputId,
+  value,
+  isLookingUp,
+  disabled,
+  onChange,
+  onLookup,
+}: {
+  inputId: string;
+  value: string;
+  isLookingUp: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  onLookup: () => void;
+}) {
+  return (
+    <div>
+      <label
+        htmlFor={inputId}
+        className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
+      >
+        Fund / Security Name
+      </label>
+      <div className="flex items-center gap-1.5">
+        <input
+          id={inputId}
+          type="text"
+          required
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="e.g., iShares Core Equity ETF"
+          className="flex-1 min-w-0 min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
+        />
+        <button
+          type="button"
+          onClick={onLookup}
+          disabled={disabled}
+          aria-label="Lookup fund or security name"
+          title="Lookup fund/security name (prioritizes Finnhub)"
+          className="min-h-[34px] sm:min-h-[38px] px-2.5 rounded-lg sm:rounded-xl bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 hover:border-blue-400 dark:hover:border-blue-600 text-[11px] font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 disabled:opacity-45 transition-colors cursor-pointer disabled:cursor-not-allowed whitespace-nowrap shrink-0"
+        >
+          {isLookingUp ? (
+            <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />
+          ) : (
+            <Search className="w-3.5 h-3.5 shrink-0" />
+          )}
+          <span className="hidden sm:inline">Lookup</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SecurityModalFooter({
+  mode,
+  canSubmit,
+  editingSecurity,
+  onClose,
+  onRequestDelete,
+}: {
+  mode: "add" | "edit";
+  canSubmit: boolean;
+  editingSecurity: FireSecurity | null;
+  onClose: () => void;
+  onRequestDelete?: (security: FireSecurity) => void;
+}) {
+  return (
+    <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
+      <div>
+        {editingSecurity && onRequestDelete && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onRequestDelete(editingSecurity);
+            }}
+            className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5 shrink-0" />
+            <span>Delete</span>
+          </button>
+        )}
+      </div>
+
+      <div className="flex items-center justify-end gap-2 ml-auto">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-h-[32px] sm:min-h-[34px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          disabled={!canSubmit}
+          className="min-h-[32px] sm:min-h-[34px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
+        >
+          {mode === "add" ? "Add Stock / ETF" : "Save Stock / ETF"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SecurityModalHeader({
+  mode,
+  editingSecurity,
+  linkedAssetsCount,
+  onClose,
+}: {
+  mode: "add" | "edit";
+  editingSecurity: FireSecurity | null;
+  linkedAssetsCount: number;
+  onClose: () => void;
+}) {
+  return (
+    <div className="px-3.5 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
+      <div className="min-w-0">
+        <h2
+          id="fire-security-modal-title"
+          className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate"
+        >
+          {mode === "add" ? "Add Stock / ETF" : "Edit Stock / ETF"}
+        </h2>
+        {editingSecurity && (
+          <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
+            {editingSecurity.symbol} ·{" "}
+            {linkedAssetsCount === 0
+              ? "Not mapped to any assets yet"
+              : `${linkedAssetsCount} mapped ${linkedAssetsCount === 1 ? "holding" : "holdings"}`}
+          </p>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="Close modal"
+        className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+      >
+        <X className="w-4 h-4" />
+      </button>
+    </div>
   );
 }
 
@@ -157,12 +319,14 @@ export function FireSecurityModal({
   >({});
   const [showGeoSection, setShowGeoSection] = useState(false);
   const [isLookingUp, setIsLookingUp] = useState(false);
-  const [lookupFeedback, setLookupFeedback] = useState<{
-    tone: "success" | "warning" | "error";
-    message: string;
-    missingKey?: boolean;
-  } | null>(null);
+  const [isLookingUpName, setIsLookingUpName] = useState(false);
+  const [nameLookupFeedback, setNameLookupFeedback] =
+    useState<LookupFeedback | null>(null);
+  const [lookupFeedback, setLookupFeedback] = useState<LookupFeedback | null>(
+    null,
+  );
   const lookupAbortRef = useRef<AbortController | null>(null);
+  const nameLookupAbortRef = useRef<AbortController | null>(null);
 
   const mode = request?.mode ?? null;
   const editingSecurity = request?.mode === "edit" ? request.security : null;
@@ -170,14 +334,19 @@ export function FireSecurityModal({
   useEffect(() => {
     return () => {
       lookupAbortRef.current?.abort();
+      nameLookupAbortRef.current?.abort();
     };
   }, []);
 
   useEffect(() => {
     lookupAbortRef.current?.abort();
     lookupAbortRef.current = null;
+    nameLookupAbortRef.current?.abort();
+    nameLookupAbortRef.current = null;
     setIsLookingUp(false);
+    setIsLookingUpName(false);
     setLookupFeedback(null);
+    setNameLookupFeedback(null);
     if (!request) return;
     if (request.mode === "add") {
       setSymbol("");
@@ -293,18 +462,21 @@ export function FireSecurityModal({
     onClose();
   };
 
-  const activeQuoteConfig = resolveActiveQuoteConfig({
+  const priceQuoteConfig = resolveQuoteConfigForSymbol(trimmedSymbol, {
     provider: stockQuoteProvider,
     alphaVantageApiKey,
     finnhubApiKey,
   });
 
   const handleLookupPrice = async () => {
-    const { provider, apiKey, meta } = resolveActiveQuoteConfig({
-      provider: stockQuoteProvider,
-      alphaVantageApiKey,
-      finnhubApiKey,
-    });
+    const { provider, apiKey, meta } = resolveQuoteConfigForSymbol(
+      trimmedSymbol,
+      {
+        provider: stockQuoteProvider,
+        alphaVantageApiKey,
+        finnhubApiKey,
+      },
+    );
     if (!apiKey) {
       setLookupFeedback({
         tone: "warning",
@@ -348,6 +520,43 @@ export function FireSecurityModal({
     });
   };
 
+  const handleLookupName = async () => {
+    nameLookupAbortRef.current?.abort();
+    const controller = new AbortController();
+    nameLookupAbortRef.current = controller;
+    setIsLookingUpName(true);
+    setNameLookupFeedback(null);
+
+    const result = await fetchSecurityNameWithPriority(
+      trimmedSymbol,
+      {
+        provider: stockQuoteProvider,
+        alphaVantageApiKey,
+        finnhubApiKey,
+      },
+      { signal: controller.signal },
+    );
+
+    if (nameLookupAbortRef.current !== controller) return;
+    nameLookupAbortRef.current = null;
+    setIsLookingUpName(false);
+
+    if (!result.ok) {
+      setNameLookupFeedback({
+        tone: result.isRateLimit || result.missingKey ? "warning" : "error",
+        message: result.error,
+        missingKey: result.missingKey,
+      });
+      return;
+    }
+
+    setName(result.name);
+    setNameLookupFeedback({
+      tone: "success",
+      message: `Found name via ${STOCK_QUOTE_PROVIDERS[result.provider].label}. Save to apply.`,
+    });
+  };
+
   return (
     <ModalDialog
       open={Boolean(request && mode)}
@@ -356,32 +565,12 @@ export function FireSecurityModal({
       panelClassName="max-h-[92vh] sm:max-h-[88vh] rounded-xl sm:rounded-2xl"
       ariaLabelledBy="fire-security-modal-title"
     >
-      <div className="px-3.5 py-2.5 sm:px-5 sm:py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2.5 shrink-0">
-        <div className="min-w-0">
-          <h2
-            id="fire-security-modal-title"
-            className="font-display font-bold text-sm sm:text-base text-slate-900 dark:text-slate-50 truncate"
-          >
-            {mode === "add" ? "Add Stock / ETF" : "Edit Stock / ETF"}
-          </h2>
-          {editingSecurity && (
-            <p className="text-[10.5px] sm:text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums truncate">
-              {editingSecurity.symbol} ·{" "}
-              {linkedAssets.length === 0
-                ? "Not mapped to any assets yet"
-                : `${linkedAssets.length} mapped ${linkedAssets.length === 1 ? "holding" : "holdings"}`}
-            </p>
-          )}
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close modal"
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
+      <SecurityModalHeader
+        mode={mode}
+        editingSecurity={editingSecurity}
+        linkedAssetsCount={linkedAssets.length}
+        onClose={onClose}
+      />
 
       <form
         onSubmit={handleSubmit}
@@ -408,24 +597,29 @@ export function FireSecurityModal({
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={nameInputId}
-                className="block text-[10.5px] sm:text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5 sm:mb-1"
-              >
-                Fund / Security Name
-              </label>
-              <input
-                id={nameInputId}
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g., iShares Core Equity ETF"
-                className="w-full min-h-[34px] sm:min-h-[38px] bg-white dark:bg-[#1B2329] border border-slate-200 dark:border-slate-700 rounded-lg sm:rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-xs sm:text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600/30"
-              />
-            </div>
+            <SecurityNameField
+              inputId={nameInputId}
+              value={name}
+              isLookingUp={isLookingUpName}
+              disabled={isLookingUpName || !trimmedSymbol}
+              onChange={setName}
+              onLookup={() => void handleLookupName()}
+            />
           </div>
+
+          {nameLookupFeedback && (
+            <LookupFeedbackBanner
+              feedback={nameLookupFeedback}
+              onOpenSettings={
+                onGoToQuoteSettings
+                  ? () => {
+                      onClose();
+                      onGoToQuoteSettings();
+                    }
+                  : undefined
+              }
+            />
+          )}
 
           {duplicateSymbol && (
             <p className="text-[11px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 rounded-lg px-2.5 py-1.5">
@@ -479,7 +673,7 @@ export function FireSecurityModal({
             </div>
 
             <QuoteLookupControls
-              providerLabel={activeQuoteConfig.meta.label}
+              providerLabel={priceQuoteConfig.meta.label}
               isLookingUp={isLookingUp}
               disabled={isLookingUp || !trimmedSymbol}
               feedback={lookupFeedback}
@@ -554,40 +748,13 @@ export function FireSecurityModal({
           )}
         </div>
 
-        <div className="px-3.5 py-2.5 sm:px-5 sm:py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-white dark:bg-[#161D22] shrink-0">
-          <div>
-            {editingSecurity && onRequestDelete && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onRequestDelete(editingSecurity);
-                }}
-                className="min-h-[32px] sm:min-h-[34px] px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Delete</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end gap-2 ml-auto">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[32px] sm:min-h-[34px] px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium bg-white dark:bg-[#161D22] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!canSubmit}
-              className="min-h-[32px] sm:min-h-[34px] px-3.5 sm:px-4 py-1 sm:py-1.5 rounded-lg sm:rounded-xl text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 transition-colors whitespace-nowrap cursor-pointer shrink-0"
-            >
-              {mode === "add" ? "Add Stock / ETF" : "Save Stock / ETF"}
-            </button>
-          </div>
-        </div>
+        <SecurityModalFooter
+          mode={mode}
+          canSubmit={canSubmit}
+          editingSecurity={editingSecurity}
+          onClose={onClose}
+          onRequestDelete={onRequestDelete}
+        />
       </form>
     </ModalDialog>
   );

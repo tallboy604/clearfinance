@@ -946,7 +946,7 @@ const FIRE_SUBTAB_TITLES: Record<FireNavTab, Record<string, string>> = {
   },
   portfolio: {
     assets: "Assets",
-    securities: "Stocks & ETFs",
+    securities: "Stocks/ETFs",
     valuations: "Valuations",
     overview: "Overview",
   },

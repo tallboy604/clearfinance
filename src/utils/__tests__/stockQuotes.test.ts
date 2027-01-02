@@ -2,22 +2,31 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ALPHA_VANTAGE_API_KEY_STORAGE_KEY,
   buildAlphaVantageQuoteUrl,
+  buildAlphaVantageSearchUrl,
   buildFinnhubQuoteUrl,
+  buildFinnhubSearchUrl,
   FINNHUB_API_KEY_STORAGE_KEY,
   fetchAlphaVantageQuote,
   fetchAlphaVantageQuotes,
   fetchFinnhubQuote,
+  fetchSecurityNameWithPriority,
   fetchStockQuotes,
+  fetchStockQuotesWithRouting,
   formatBatchQuoteSummary,
   getStoredAlphaVantageApiKey,
   getStoredFinnhubApiKey,
   hasStoredAlphaVantageApiKey,
+  isTsxTickerSymbol,
   normalizeTickerSymbol,
+  parseAlphaVantageNameSearchResponse,
   parseAlphaVantageQuoteResponse,
+  parseFinnhubNameSearchResponse,
   parseFinnhubQuoteResponse,
   resolveActiveQuoteConfig,
   resolveAlphaVantageApiKey,
   resolveFinnhubApiKey,
+  resolveQuoteConfigForSymbol,
+  resolveQuoteProviderForSymbol,
   resolveStockQuoteProvider,
   type SecurityQuoteBatchResult,
   STOCK_QUOTE_PROVIDER_STORAGE_KEY,
@@ -1292,5 +1301,398 @@ describe("fetchFinnhubQuote and fetchStockQuotes", () => {
     expect(batch.succeededCount).toBe(2);
     expect(sleepImpl).toHaveBeenCalledTimes(1);
     expect(sleepImpl).toHaveBeenCalledWith(250);
+  });
+});
+
+describe("buildFinnhubSearchUrl and buildAlphaVantageSearchUrl", () => {
+  it("encodes query and token parameters for Finnhub symbol search", () => {
+    // Arrange
+    const symbol = "XEQT.TO";
+    const apiKey = "fh-key+1";
+
+    // Act
+    const url = new URL(buildFinnhubSearchUrl(symbol, apiKey));
+
+    // Assert
+    expect(url.origin).toBe("https://finnhub.io");
+    expect(url.pathname).toBe("/api/v1/search");
+    expect(url.searchParams.get("q")).toBe("XEQT.TO");
+    expect(url.searchParams.get("token")).toBe("fh-key+1");
+  });
+
+  it("encodes keywords and apikey parameters for Alpha Vantage symbol search", () => {
+    // Arrange
+    const symbol = "XEQT.TO";
+    const apiKey = "av-key+2";
+
+    // Act
+    const url = new URL(buildAlphaVantageSearchUrl(symbol, apiKey));
+
+    // Assert
+    expect(url.origin).toBe("https://www.alphavantage.co");
+    expect(url.searchParams.get("function")).toBe("SYMBOL_SEARCH");
+    expect(url.searchParams.get("keywords")).toBe("XEQT.TO");
+    expect(url.searchParams.get("apikey")).toBe("av-key+2");
+  });
+});
+
+describe("parseFinnhubNameSearchResponse", () => {
+  it("prefers an exact symbol match over the first search result", () => {
+    // Arrange
+    const payload = {
+      count: 2,
+      result: [
+        {
+          description: "Vanguard S&P 500 Index",
+          symbol: "VOOV",
+          displaySymbol: "VOOV",
+        },
+        {
+          description: "Vanguard S&P 500 ETF",
+          symbol: "VOO",
+          displaySymbol: "VOO",
+        },
+      ],
+    };
+
+    // Act
+    const result = parseFinnhubNameSearchResponse(payload, "voo");
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      symbol: "VOO",
+      name: "Vanguard S&P 500 ETF",
+      provider: "finnhub",
+    });
+  });
+
+  it("returns an error when Finnhub search returns no usable matches", () => {
+    // Arrange
+    const payload = { count: 0, result: [] };
+
+    // Act
+    const result = parseFinnhubNameSearchResponse(payload, "UNKNOWN");
+
+    // Assert
+    expect(result.ok).toBe(false);
+  });
+});
+
+describe("parseAlphaVantageNameSearchResponse", () => {
+  it("prefers an exact symbol match from bestMatches", () => {
+    // Arrange
+    const payload = {
+      bestMatches: [
+        { "1. symbol": "XEQT", "2. name": "Other Listing" },
+        {
+          "1. symbol": "XEQT.TO",
+          "2. name": "iShares Core Equity ETF Portfolio",
+        },
+      ],
+    };
+
+    // Act
+    const result = parseAlphaVantageNameSearchResponse(payload, "xeqt.to");
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      symbol: "XEQT.TO",
+      name: "iShares Core Equity ETF Portfolio",
+      provider: "alpha_vantage",
+    });
+  });
+
+  it("flags Alpha Vantage rate limit notes on name search", () => {
+    // Arrange
+    const payload = { Note: "Thank you for using Alpha Vantage!" };
+
+    // Act
+    const result = parseAlphaVantageNameSearchResponse(payload, "VOO");
+
+    // Assert
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.isRateLimit).toBe(true);
+    }
+  });
+});
+
+describe("fetchSecurityNameWithPriority", () => {
+  it("prioritizes Finnhub over Alpha Vantage when both keys are configured", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(
+      createJsonResponse({
+        result: [
+          {
+            description: "Vanguard S&P 500 ETF",
+            symbol: "VOO",
+            displaySymbol: "VOO",
+          },
+        ],
+      }),
+    );
+
+    // Act
+    const result = await fetchSecurityNameWithPriority(
+      "voo",
+      {
+        provider: "alpha_vantage",
+        finnhubApiKey: "fh-key",
+        alphaVantageApiKey: "av-key",
+      },
+      { fetchImpl },
+      storage,
+    );
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      symbol: "VOO",
+      name: "Vanguard S&P 500 ETF",
+      provider: "finnhub",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("finnhub.io");
+  });
+
+  it("falls back to Alpha Vantage when Finnhub returns no match", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createJsonResponse({ result: [] }))
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          bestMatches: [
+            {
+              "1. symbol": "XEQT.TO",
+              "2. name": "iShares Core Equity ETF Portfolio",
+            },
+          ],
+        }),
+      );
+
+    // Act
+    const result = await fetchSecurityNameWithPriority(
+      "XEQT.TO",
+      { finnhubApiKey: "fh-key", alphaVantageApiKey: "av-key" },
+      { fetchImpl },
+      storage,
+    );
+
+    // Assert
+    expect(result).toEqual({
+      ok: true,
+      symbol: "XEQT.TO",
+      name: "iShares Core Equity ETF Portfolio",
+      provider: "alpha_vantage",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns missingKey error when neither provider key is configured", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const fetchImpl = vi.fn<typeof fetch>();
+
+    // Act
+    const result = await fetchSecurityNameWithPriority(
+      "VOO",
+      {},
+      { fetchImpl },
+      storage,
+    );
+
+    // Assert
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.missingKey).toBe(true);
+    }
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe("isTsxTickerSymbol and symbol-based quote provider routing", () => {
+  it("detects .TO tickers case-insensitively with whitespace normalized", () => {
+    // Arrange
+    const tsx = " xeqt.to ";
+    const us = "VOO";
+    const otherDot = "BRK.B";
+    const falseSuffix = "TOTOR";
+
+    // Act & Assert
+    expect(isTsxTickerSymbol(tsx)).toBe(true);
+    expect(isTsxTickerSymbol(us)).toBe(false);
+    expect(isTsxTickerSymbol(otherDot)).toBe(false);
+    expect(isTsxTickerSymbol(falseSuffix)).toBe(false);
+  });
+
+  it("routes .TO tickers to Alpha Vantage even when Finnhub is the configured provider", () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const config = {
+      provider: "finnhub" as const,
+      finnhubApiKey: "fh-key",
+      alphaVantageApiKey: "av-key",
+    };
+
+    // Act
+    const tsxProvider = resolveQuoteProviderForSymbol(
+      "vfv.to",
+      config,
+      storage,
+    );
+    const usProvider = resolveQuoteProviderForSymbol("VOO", config, storage);
+
+    // Assert
+    expect(tsxProvider).toBe("alpha_vantage");
+    expect(usProvider).toBe("finnhub");
+  });
+
+  it("resolves the Alpha Vantage API key and metadata for .TO tickers", () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const config = {
+      provider: "finnhub" as const,
+      finnhubApiKey: "fh-key",
+      alphaVantageApiKey: "av-key",
+    };
+
+    // Act
+    const resolved = resolveQuoteConfigForSymbol("XEQT.TO", config, storage);
+
+    // Assert
+    expect(resolved.provider).toBe("alpha_vantage");
+    expect(resolved.apiKey).toBe("av-key");
+    expect(resolved.meta.label).toBe("Alpha Vantage");
+  });
+});
+
+describe("fetchStockQuotesWithRouting", () => {
+  it("routes US tickers to Finnhub and .TO tickers to Alpha Vantage in the same batch", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const sleepImpl = vi
+      .fn<(ms: number) => Promise<void>>()
+      .mockResolvedValue();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createJsonResponse({ c: 510, t: 1798675200 }))
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          "Global Quote": {
+            "01. symbol": "XEQT.TO",
+            "05. price": "32.50",
+            "07. latest trading day": "2026-12-31",
+          },
+        }),
+      );
+    const targets = [
+      { id: "sec-1", symbol: "VOO" },
+      { id: "sec-2", symbol: "XEQT.TO" },
+    ];
+
+    // Act
+    const batch = await fetchStockQuotesWithRouting(
+      targets,
+      {
+        provider: "finnhub",
+        finnhubApiKey: "fh-key",
+        alphaVantageApiKey: "av-key",
+      },
+      { fetchImpl, sleepImpl, storage },
+    );
+
+    // Assert
+    expect(batch.succeededCount).toBe(2);
+    expect(batch.failedCount).toBe(0);
+    expect(batch.skippedCount).toBe(0);
+    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("finnhub.io");
+    expect(String(fetchImpl.mock.calls[1]?.[0])).toContain("alphavantage.co");
+    expect(sleepImpl).not.toHaveBeenCalled();
+
+    const summary = formatBatchQuoteSummary(batch, "finnhub");
+    expect(summary.tone).toBe("success");
+    expect(summary.title).toBe(
+      "Updated 2 prices from Finnhub & Alpha Vantage.",
+    );
+  });
+
+  it("skips .TO tickers when Alpha Vantage key is missing while still updating US tickers", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(createJsonResponse({ c: 510, t: 1798675200 }));
+    const targets = [
+      { id: "sec-1", symbol: "VOO" },
+      { id: "sec-2", symbol: "XEQT.TO" },
+    ];
+
+    // Act
+    const batch = await fetchStockQuotesWithRouting(
+      targets,
+      { provider: "finnhub", finnhubApiKey: "fh-key" },
+      { fetchImpl, storage },
+    );
+
+    // Assert
+    expect(batch.succeededCount).toBe(1);
+    expect(batch.failedCount).toBe(0);
+    expect(batch.skippedCount).toBe(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(batch.results[1]?.provider).toBe("alpha_vantage");
+    expect(batch.results[1]?.result.ok).toBe(false);
+
+    const summary = formatBatchQuoteSummary(batch, "finnhub");
+    expect(summary.tone).toBe("warning");
+    expect(summary.title).toContain("1 skipped");
+  });
+
+  it("skips remaining .TO tickers on Alpha Vantage rate limit while still fetching US tickers", async () => {
+    // Arrange
+    const storage = createMemoryStorage();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        createJsonResponse({
+          Information: "Rate limit exceeded (25 requests/day).",
+        }),
+      )
+      .mockResolvedValueOnce(createJsonResponse({ c: 225, t: 1798675200 }));
+    const targets = [
+      { id: "sec-1", symbol: "XEQT.TO" },
+      { id: "sec-2", symbol: "VFV.TO" },
+      { id: "sec-3", symbol: "AAPL" },
+    ];
+
+    // Act
+    const batch = await fetchStockQuotesWithRouting(
+      targets,
+      {
+        provider: "finnhub",
+        finnhubApiKey: "fh-key",
+        alphaVantageApiKey: "av-key",
+      },
+      { fetchImpl, delayMs: 0, storage },
+    );
+
+    // Assert
+    expect(batch.succeededCount).toBe(1);
+    expect(batch.failedCount).toBe(1);
+    expect(batch.skippedCount).toBe(1);
+    expect(batch.rateLimited).toBe(true);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(String(fetchImpl.mock.calls[0]?.[0])).toContain("alphavantage.co");
+    expect(String(fetchImpl.mock.calls[1]?.[0])).toContain("finnhub.io");
+
+    const summary = formatBatchQuoteSummary(batch, "finnhub");
+    expect(summary.tone).toBe("warning");
+    expect(summary.title).toContain("Alpha Vantage rate limit reached");
+    expect(summary.title).toContain("updated 1");
+    expect(summary.title).toContain("skipped 1");
   });
 });
